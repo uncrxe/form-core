@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { modalBackdropVariants, modalDialogVariants } from '../utils/animations';
-import { DS, DS_CARD, DS_BUTTON, DS_INPUT, DS_MODAL, DS_BADGE, DS_TYPO } from '../styles/designSystem';
+import { DS_BUTTON, DS_INPUT, DS_MODAL } from '../styles/designSystem';
 
 interface ProfileTabProps {
   profile: UserProfile;
@@ -40,6 +40,13 @@ const LIFT_NAMES = {
   deadlift: 'Становая тяга',
   pullups: 'Подтягивания',
 };
+
+// Те же поверхности, что в OverviewTab (графитовая карточка + внутренний блок)
+const CARD = 'w-full bg-[#11181B] border border-[#1E282B] rounded-3xl p-4 sm:p-5 shadow-[0_4px_24px_rgba(0,0,0,0.35)]';
+const CARD_BTN = CARD + ' flex items-center justify-between text-left group hover:border-[#58C995]/40 active:scale-[0.99] transition-all cursor-pointer';
+const INNER = 'bg-[#161F23] border border-[#243136]';
+const LABEL = 'block text-[11px] sm:text-xs font-medium text-[#869194] truncate';
+const PILL = 'px-3 py-1 rounded-full bg-[#161F23] border border-[#243136] text-xs';
 
 export const ProfileTab: React.FC<ProfileTabProps> = ({
   profile,
@@ -125,7 +132,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
     <div className="w-full flex flex-col pb-4 space-y-4">
       {/* Profile Header */}
       <div className="pt-2 px-1 flex items-center justify-between">
-        <h1 className="text-2xl font-bold tracking-tight text-[#F0F3F2]">
+        <h1 className="text-2xl font-bold tracking-tight text-[#E8E9E7]">
           Профиль
         </h1>
 
@@ -140,7 +147,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
             setEditLevel(profile.experienceLevel || 'Средний');
             setIsEditingProfile(true);
           }}
-          className="h-9 px-3 bg-[#121A1C] border border-[#1C2628] rounded-xl text-xs font-semibold text-[#9AA3A5] hover:text-[#F0F3F2] flex items-center gap-1.5 transition-colors cursor-pointer"
+          className="h-9 px-3 bg-[#161F23] border border-[#243136] rounded-xl text-xs font-semibold text-[#869194] hover:text-[#E8E9E7] flex items-center gap-1.5 transition-colors cursor-pointer"
         >
           <Edit2 className="w-3.5 h-3.5 text-[#58C995]" />
           <span>Изменить</span>
@@ -148,51 +155,51 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
       </div>
 
       {/* Athlete Bio Card */}
-      <div className={DS_CARD.base + ' p-5 sm:p-6 space-y-4'}>
+      <div className={CARD + ' space-y-4'}>
         <div className="flex items-start gap-4">
           {/* Hallmark Left Inset Squircle with User Avatar */}
-          <div className={DS_CARD.iconBox + ' w-16 h-16 sm:w-20 sm:h-20'}>
-            <User className="w-8 h-8 text-[#56CC97]" />
+          <div className={'w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-[#161F23] border border-[#243136] text-[#58C995] flex items-center justify-center shrink-0'}>
+            <User className="w-8 h-8 text-[#58C995]" />
           </div>
 
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-center justify-between gap-2">
-              <span className={DS_BADGE.pill}>
+              <span className={PILL + ' font-bold text-[#58C995]'}>
                 {profile.experienceLevel || 'Средний'}
               </span>
             </div>
-            <h2 className="text-xl sm:text-2xl font-black text-[#F2F5F3] truncate tracking-tight uppercase">
+            <h2 className="text-lg sm:text-xl font-extrabold text-[#E8E9E7] truncate tracking-tight">
               {profile.name || 'Атлет FORM Core'}
             </h2>
-            <span className="text-xs sm:text-sm text-[#C9D3CE] block truncate">
+            <span className="text-xs sm:text-sm text-[#869194] block truncate">
               🎯 {profile.fitnessGoal || 'Развитие силы и выносливости'}
             </span>
           </div>
         </div>
 
         {/* 4 Stats Grid: Age, Height, Weight, Total Sessions */}
-        <div className="grid grid-cols-4 gap-2 text-center py-3 bg-[#0B1712] rounded-2xl border border-[#1E3A30]">
+        <div className="grid grid-cols-4 gap-2 text-center py-3 bg-[#161F23] rounded-2xl border border-[#243136]">
           <div>
-            <span className={DS_TYPO.subCaption + ' text-[10px] sm:text-[11px] block'}>Возраст</span>
+            <span className={LABEL}>Возраст</span>
             <span className="text-xs sm:text-sm font-bold text-[#F2F5F3] font-mono tabular-nums mt-0.5 block">
               {profile.age > 0 ? `${profile.age}` : '—'}
             </span>
           </div>
           <div>
-            <span className={DS_TYPO.subCaption + ' text-[10px] sm:text-[11px] block'}>Рост</span>
+            <span className={LABEL}>Рост</span>
             <span className="text-xs sm:text-sm font-bold text-[#F2F5F3] font-mono tabular-nums mt-0.5 block">
               {profile.heightCm > 0 ? `${profile.heightCm}` : '—'}
             </span>
           </div>
           <div>
-            <span className={DS_TYPO.subCaption + ' text-[10px] sm:text-[11px] block'}>Вес</span>
+            <span className={LABEL}>Вес</span>
             <span className="text-xs sm:text-sm font-bold text-[#F2F5F3] font-mono tabular-nums mt-0.5 block">
               {profile.weightKg > 0 ? `${profile.weightKg}` : '—'}
             </span>
           </div>
           <div>
-            <span className={DS_TYPO.subCaption + ' text-[10px] sm:text-[11px] block'}>Сессий</span>
-            <span className="text-xs sm:text-sm font-bold text-[#56CC97] font-mono tabular-nums mt-0.5 block">
+            <span className={LABEL}>Сессий</span>
+            <span className="text-xs sm:text-sm font-bold text-[#58C995] font-mono tabular-nums mt-0.5 block">
               {totalCompletedCount}
             </span>
           </div>
@@ -201,7 +208,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
 
       {/* PERSONAL FITNESS SETTINGS & EQUIPMENT ENTRANCES */}
       <div className="space-y-2.5">
-        <span className={DS_TYPO.sectionLabel}>
+        <span className="text-xs font-semibold text-[#869194] px-1">
           Персональные настройки и инвентарь
         </span>
 
@@ -209,69 +216,69 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
         <motion.button
           whileTap={{ scale: 0.985 }}
           onClick={onOpenParameters}
-          className={DS_CARD.interactive + ' flex items-center justify-between group p-4 sm:p-5'}
+          className={CARD_BTN}
         >
           <div className="space-y-1.5 min-w-0 pr-2">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-[16px] bg-[#10221A] border border-[#56CC97]/30 text-[#56CC97] flex items-center justify-center shrink-0">
-                <Sliders className="w-5 h-5 text-[#56CC97]" />
+              <div className="w-10 h-10 rounded-xl bg-[#161F23] border border-[#243136] text-[#58C995] flex items-center justify-center shrink-0">
+                <Sliders className="w-5 h-5 text-[#58C995]" />
               </div>
-              <span className="text-sm sm:text-base font-bold uppercase text-[#F2F5F3] group-hover:text-[#56CC97] transition-colors">
+              <span className="text-sm sm:text-base font-bold text-[#E8E9E7] group-hover:text-[#58C995] transition-colors">
                 Мои параметры
               </span>
             </div>
 
             <div className="flex items-center gap-1.5 flex-wrap text-xs pt-1">
-              <span className={DS_BADGE.pill}>
+              <span className={PILL + ' font-bold text-[#58C995]'}>
                 {userParams.goal || 'Цель не выбрана'}
               </span>
-              <span className="px-3 py-1 bg-[#12251E] rounded-full border border-[#1F3A30] text-[#C9D3CE]">
+              <span className={PILL + ' font-medium text-[#B6BFC1]'}>
                 {userParams.level || 'Уровень не указан'}
               </span>
-              <span className="px-3 py-1 bg-[#12251E] rounded-full border border-[#1F3A30] text-[#C9D3CE]">
+              <span className={PILL + ' font-medium text-[#B6BFC1]'}>
                 {userParams.daysPerWeek > 0 ? `${userParams.daysPerWeek} дня/нед` : 'Дни не выбраны'}
               </span>
             </div>
           </div>
 
-          <ChevronRight className="w-5 h-5 text-[#6F8A7F] group-hover:text-[#56CC97] transition-colors shrink-0" />
+          <ChevronRight className="w-5 h-5 text-[#869194] group-hover:text-[#58C995] transition-colors shrink-0" />
         </motion.button>
 
         {/* 2. Мой инвентарь */}
         <motion.button
           whileTap={{ scale: 0.985 }}
           onClick={onOpenEquipment}
-          className={DS_CARD.interactive + ' flex items-center justify-between group p-4 sm:p-5'}
+          className={CARD_BTN}
         >
           <div className="space-y-1.5 min-w-0 pr-2">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-[16px] bg-[#10221A] border border-[#56CC97]/30 text-[#56CC97] flex items-center justify-center shrink-0">
-                <Dumbbell className="w-5 h-5 text-[#56CC97]" />
+              <div className="w-10 h-10 rounded-xl bg-[#161F23] border border-[#243136] text-[#58C995] flex items-center justify-center shrink-0">
+                <Dumbbell className="w-5 h-5 text-[#58C995]" />
               </div>
-              <span className="text-sm sm:text-base font-bold uppercase text-[#F2F5F3] group-hover:text-[#56CC97] transition-colors">
+              <span className="text-sm sm:text-base font-bold text-[#E8E9E7] group-hover:text-[#58C995] transition-colors">
                 Мой инвентарь
               </span>
             </div>
 
-            <p className="text-xs sm:text-sm text-[#C9D3CE]">
+            <p className="text-xs sm:text-sm text-[#B6BFC1]">
               {activeEquipmentCount > 0 ? (
-                <>Выбрано: <span className="font-bold text-[#56CC97]">{activeEquipmentCount} предметов</span></>
+                <>Выбрано: <span className="font-bold text-[#58C995]">{activeEquipmentCount} предметов</span></>
               ) : (
-                <span className="text-[#6F8A7F]">Инвентарь не выбран (0 предметов)</span>
+                <span className="text-[#869194]">Инвентарь не выбран (0 предметов)</span>
               )}
             </p>
           </div>
 
-          <ChevronRight className="w-5 h-5 text-[#6F8A7F] group-hover:text-[#56CC97] transition-colors shrink-0" />
+          <ChevronRight className="w-5 h-5 text-[#869194] group-hover:text-[#58C995] transition-colors shrink-0" />
         </motion.button>
       </div>
 
       {/* WORKING WEIGHT PROGRESSION (1RM / ИСТОРИЯ ВЕСОВ) */}
-      <div className={`${DS_CARD.base} space-y-3`}>
+      <div className={`${CARD} space-y-3`}>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <TrendingUp className="w-4 h-4 text-[#58C995]" />
-            <span className="text-sm font-bold text-[#F0F3F2]">
+            <span className="text-sm font-bold text-[#E8E9E7]">
               Динамика рабочих весов
             </span>
           </div>
@@ -285,15 +292,15 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
         </div>
 
         {/* Lift Selector Tabs */}
-        <div className="grid grid-cols-4 gap-1 p-1 bg-[#0A1012] rounded-xl border border-[#161F21]">
+        <div className="grid grid-cols-4 gap-1 p-1 bg-[#161F23] rounded-xl border border-[#243136]">
           {(['bench', 'squat', 'deadlift', 'pullups'] as const).map((key) => (
             <button
               key={key}
               onClick={() => setSelectedLift(key)}
               className={`py-1.5 text-[11px] font-bold rounded-lg transition-all cursor-pointer ${
                 selectedLift === key
-                  ? 'bg-[#11241C] text-[#58C995] border border-[#2A5943]'
-                  : 'text-[#9AA3A5] hover:text-[#F0F3F2]'
+                  ? 'bg-[#1C272C] text-[#58C995] border border-[#243136]'
+                  : 'text-[#869194] hover:text-[#E8E9E7]'
               }`}
             >
               {key === 'bench' ? 'Жим' : key === 'squat' ? 'Присед' : key === 'deadlift' ? 'Тяга' : 'Турник'}
@@ -305,11 +312,11 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
         {hasLiftData ? (
           <div
             onClick={() => setShowDetailedProgress(true)}
-            className="bg-[#0A1012] rounded-xl p-3 border border-[#161F21] hover:border-[#31644E] transition-all cursor-pointer group shadow-xs active:scale-[0.985]"
+            className="bg-[#161F23] rounded-xl p-3 border border-[#243136] hover:border-[#58C995]/50 transition-all cursor-pointer group shadow-xs active:scale-[0.985]"
             title="Нажмите, чтобы открыть подробный интерактивный график"
           >
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs text-[#9AA3A5] group-hover:text-[#58C995] font-medium transition-colors">
+              <span className="text-xs text-[#869194] group-hover:text-[#58C995] font-medium transition-colors">
                 {currentLiftName} — прогресс:
               </span>
               <span className="text-[11px] text-[#58C995] flex items-center gap-1 font-semibold">
@@ -324,7 +331,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
 
                 return (
                   <div key={idx} className="flex-1 flex flex-col items-center gap-1 h-full justify-end">
-                    <span className="text-[10px] font-mono font-bold text-[#F0F3F2] tabular-nums">
+                    <span className="text-[10px] font-mono font-bold text-[#E8E9E7] tabular-nums">
                       {pt.maxWeight}
                     </span>
                     <div className="w-full bg-[#162124] rounded-t-md h-full max-h-16 flex items-end overflow-hidden">
@@ -340,9 +347,9 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
             </div>
           </div>
         ) : (
-          <div className="bg-[#0A1012] rounded-xl p-4 border border-[#161F21] text-center space-y-1.5">
+          <div className="bg-[#161F23] rounded-xl p-4 border border-[#243136] text-center space-y-1.5">
             <AlertCircle className="w-5 h-5 text-[#5F6B6E] mx-auto opacity-70" />
-            <p className="text-xs font-semibold text-[#F0F3F2]">
+            <p className="text-xs font-semibold text-[#E8E9E7]">
               Пока нет данных для «{currentLiftName}»
             </p>
             <p className="text-[11px] text-[#5F6B6E] max-w-xs mx-auto">
@@ -353,44 +360,44 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
       </div>
 
       {/* OVERALL ACTIVITY & REAL LIFETIME STATS */}
-      <div className={`${DS_CARD.base} space-y-3`}>
-        <span className="text-[11px] font-bold text-[#9AA3A5] uppercase tracking-wider block">
+      <div className={`${CARD} space-y-3`}>
+        <span className="text-[11px] font-bold text-[#869194] uppercase tracking-wider block">
           Общая статистика активности
         </span>
 
         <div className="grid grid-cols-2 gap-2.5">
-          <div className="bg-[#0A1012] p-3 rounded-xl border border-[#161F21]">
-            <div className="flex items-center gap-2 text-xs text-[#9AA3A5] mb-1">
+          <div className="bg-[#161F23] p-3 rounded-xl border border-[#243136]">
+            <div className="flex items-center gap-2 text-xs text-[#869194] mb-1">
               <Award className="w-3.5 h-3.5 text-[#58C995]" />
               <span>Общий тоннаж</span>
             </div>
-            <span className="text-lg font-mono font-bold text-[#F0F3F2] tabular-nums">
+            <span className="text-lg font-mono font-bold text-[#E8E9E7] tabular-nums">
               {totalTons} тонн
             </span>
           </div>
 
-          <div className="bg-[#0A1012] p-3 rounded-xl border border-[#161F21]">
-            <div className="flex items-center gap-2 text-xs text-[#9AA3A5] mb-1">
+          <div className="bg-[#161F23] p-3 rounded-xl border border-[#243136]">
+            <div className="flex items-center gap-2 text-xs text-[#869194] mb-1">
               <Zap className="w-3.5 h-3.5 text-[#58C995]" />
               <span>Регулярность</span>
             </div>
-            <span className="text-lg font-mono font-bold text-[#F0F3F2] tabular-nums">
+            <span className="text-lg font-mono font-bold text-[#E8E9E7] tabular-nums">
               {complianceRate}%
             </span>
           </div>
 
-          <div className="bg-[#0A1012] p-3 rounded-xl border border-[#161F21]">
-            <div className="flex items-center gap-2 text-xs text-[#9AA3A5] mb-1">
-              <Clock className="w-3.5 h-3.5 text-[#9AA3A5]" />
+          <div className="bg-[#161F23] p-3 rounded-xl border border-[#243136]">
+            <div className="flex items-center gap-2 text-xs text-[#869194] mb-1">
+              <Clock className="w-3.5 h-3.5 text-[#869194]" />
               <span>Ср. длительность</span>
             </div>
-            <span className="text-lg font-mono font-bold text-[#F0F3F2] tabular-nums">
+            <span className="text-lg font-mono font-bold text-[#E8E9E7] tabular-nums">
               {avgDurationMinutes > 0 ? `${avgDurationMinutes} мин` : '—'}
             </span>
           </div>
 
-          <div className="bg-[#0A1012] p-3 rounded-xl border border-[#161F21]">
-            <div className="flex items-center gap-2 text-xs text-[#9AA3A5] mb-1">
+          <div className="bg-[#161F23] p-3 rounded-xl border border-[#243136]">
+            <div className="flex items-center gap-2 text-xs text-[#869194] mb-1">
               <CheckCircle2 className="w-3.5 h-3.5 text-[#58C995]" />
               <span>Дней без пропуска</span>
             </div>
@@ -402,25 +409,25 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
       </div>
 
       {/* APP SETTINGS ENTRANCE */}
-      <div className={`${DS_CARD.base}`}>
+      <div className={CARD}>
         <button
           onClick={onOpenSettings}
-          className="w-full py-3.5 px-3.5 bg-[#0A1012] border border-[#161F21] hover:border-[#31644E] rounded-xl flex items-center justify-between text-xs text-[#F0F3F2] font-semibold transition-all cursor-pointer group"
+          className="w-full py-3.5 px-3.5 bg-[#161F23] border border-[#243136] hover:border-[#58C995]/50 rounded-xl flex items-center justify-between text-xs text-[#E8E9E7] font-semibold transition-all cursor-pointer group"
         >
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-[#11241C] border border-[#2A5943] flex items-center justify-center text-[#58C995] group-hover:scale-105 transition-transform">
+            <div className="w-8 h-8 rounded-xl bg-[#1C272C] border border-[#243136] flex items-center justify-center text-[#58C995] group-hover:scale-105 transition-transform">
               <Settings className="w-4 h-4" />
             </div>
             <div className="text-left">
-              <span className="block text-sm font-bold text-[#F0F3F2] group-hover:text-[#58C995] transition-colors">
+              <span className="block text-sm font-bold text-[#E8E9E7] group-hover:text-[#58C995] transition-colors">
                 Настройки приложения
               </span>
-              <span className="block text-[11px] text-[#9AA3A5]">
+              <span className="block text-[11px] text-[#869194]">
                 Внешний вид, таймер отдыха, вибрация, уведомления
               </span>
             </div>
           </div>
-          <ChevronRight className="w-4 h-4 text-[#9AA3A5] group-hover:text-[#58C995] transition-colors" />
+          <ChevronRight className="w-4 h-4 text-[#869194] group-hover:text-[#58C995] transition-colors" />
         </button>
       </div>
 
@@ -442,11 +449,11 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               className={DS_MODAL.dialog}
             >
               <div className={DS_MODAL.header}>
-                <h3 className="text-sm font-bold text-[#F0F3F2]">Редактирование профиля</h3>
+                <h3 className="text-sm font-bold text-[#E8E9E7]">Редактирование профиля</h3>
                 <motion.button
                   whileTap={{ scale: 0.9 }}
                   onClick={() => setIsEditingProfile(false)}
-                  className="p-1 text-[#9AA3A5] hover:text-[#F0F3F2] rounded-lg cursor-pointer"
+                  className="p-1 text-[#869194] hover:text-[#E8E9E7] rounded-lg cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </motion.button>
@@ -454,7 +461,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
 
               <form onSubmit={handleSaveProfile} className="p-4 space-y-3.5">
                 <div>
-                  <label className="block text-xs font-semibold text-[#9AA3A5] mb-1">
+                  <label className="block text-xs font-semibold text-[#869194] mb-1">
                     Имя пользователя
                   </label>
                   <input
@@ -468,7 +475,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
 
                 <div className="grid grid-cols-3 gap-2">
                   <div>
-                    <label className="block text-xs font-semibold text-[#9AA3A5] mb-1">
+                    <label className="block text-xs font-semibold text-[#869194] mb-1">
                       Возраст
                     </label>
                     <input
@@ -480,7 +487,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-[#9AA3A5] mb-1">
+                    <label className="block text-xs font-semibold text-[#869194] mb-1">
                       Рост (см)
                     </label>
                     <input
@@ -492,7 +499,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-[#9AA3A5] mb-1">
+                    <label className="block text-xs font-semibold text-[#869194] mb-1">
                       Вес (кг)
                     </label>
                     <input
@@ -508,7 +515,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
 
                 {/* Level of preparation */}
                 <div>
-                  <label className="block text-xs font-semibold text-[#9AA3A5] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#869194] mb-1.5">
                     Уровень подготовки
                   </label>
                   <div className="grid grid-cols-3 gap-1.5">
@@ -520,7 +527,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                         className={`py-2 text-xs font-bold rounded-xl transition-all border cursor-pointer ${
                           editLevel === lvl
                             ? 'bg-[#11241C] text-[#58C995] border-[#2A5943]'
-                            : 'bg-[#0A1012] text-[#9AA3A5] border-[#161F21] hover:text-[#F0F3F2]'
+                            : 'bg-[#161F23] text-[#869194] border-[#243136] hover:text-[#E8E9E7]'
                         }`}
                       >
                         {lvl}
@@ -531,7 +538,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
 
                 {/* Goal Selector */}
                 <div>
-                  <label className="block text-xs font-semibold text-[#9AA3A5] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#869194] mb-1.5">
                     Основная цель
                   </label>
                   <div className="flex flex-wrap gap-1.5 mb-2">
@@ -543,7 +550,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                         className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg border transition-all cursor-pointer ${
                           editGoal === g
                             ? 'bg-[#11241C] text-[#58C995] border-[#2A5943]'
-                            : 'bg-[#0A1012] text-[#9AA3A5] border-[#161F21]'
+                            : 'bg-[#161F23] text-[#869194] border-[#243136]'
                         }`}
                       >
                         {g}
@@ -559,7 +566,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                   />
                 </div>
 
-                <div className="flex items-center gap-2 pt-2 border-t border-[#161F21]">
+                <div className="flex items-center gap-2 pt-2 border-t border-[#243136]">
                   <button
                     type="button"
                     onClick={() => setIsEditingProfile(false)}
