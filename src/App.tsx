@@ -37,6 +37,7 @@ import { WorkoutsTab } from './components/WorkoutsTab';
 import { AnatomyTab } from './components/AnatomyTab';
 import { ProfileTab } from './components/ProfileTab';
 import { ActiveWorkoutModal } from './components/ActiveWorkoutModal';
+import { WorkoutCompletionScreen } from './components/WorkoutCompletionScreen';
 import { ProgramEditorModal } from './components/ProgramEditorModal';
 import { DayDetailsModal } from './components/DayDetailsModal';
 
@@ -183,6 +184,11 @@ function MainAppContent() {
 
   // Modals state
   const [activeWorkoutSession, setActiveWorkoutSession] = useState<WorkoutSession | null>(null);
+  const [completedWorkoutSummary, setCompletedWorkoutSummary] = useState<WorkoutSession | null>(null);
+  const [requestedWorkoutsSubTab, setRequestedWorkoutsSubTab] = useState<{
+    tab: 'programs' | 'analytics' | 'history' | 'library';
+    nonce: number;
+  } | null>(null);
   const [isResumedDraft, setIsResumedDraft] = useState<boolean>(false);
   const [editingProgram, setEditingProgram] = useState<WorkoutProgram | null | 'new'>(null);
   const [showProgramGenerator, setShowProgramGenerator] = useState<boolean>(false);
@@ -210,6 +216,7 @@ function MainAppContent() {
   // Lock body scroll when any modal is open
   const isAnyModalOpen = Boolean(
     activeWorkoutSession ||
+    completedWorkoutSummary ||
     editingProgram ||
     showProgramGenerator ||
     showEquipmentModal ||
@@ -284,8 +291,9 @@ function MainAppContent() {
       })),
     };
 
+    const startTs = now.getTime();
     const newSession: WorkoutSession = {
-      id: `session_${Date.now()}`,
+      id: `session_${startTs}`,
       programId,
       programName,
       programDayId: day.id,
@@ -294,7 +302,10 @@ function MainAppContent() {
       name: day.dayName,
       date: todayStr,
       startTime: now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
-      durationMinutes: day.estimatedDuration || 55,
+      startTimestamp: startTs,
+      pausedAtTimestamp: null,
+      accumulatedPausedMs: 0,
+      durationMinutes: 0,
       totalVolumeKg: 0,
       completedSets: 0,
       status: 'in_progress',
@@ -482,13 +493,17 @@ function MainAppContent() {
   const handleStartCustomQuickWorkout = (overrideDate?: string) => {
     const launchCustomQuick = () => {
       const now = new Date();
+      const startTs = now.getTime();
       const todayStr = overrideDate || formatLocalIsoDate(now);
       const quickSession: WorkoutSession = {
-        id: `session_${Date.now()}`,
+        id: `session_${startTs}`,
         name: 'Свободная тренировка',
         programName: 'По выбору',
         date: todayStr,
         startTime: now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
+        startTimestamp: startTs,
+        pausedAtTimestamp: null,
+        accumulatedPausedMs: 0,
         durationMinutes: 0,
         totalVolumeKg: 0,
         completedSets: 0,
@@ -528,6 +543,7 @@ function MainAppContent() {
     setIsResumedDraft(false);
     setActiveWorkoutSession(null);
     setActiveDraft(null);
+    setCompletedWorkoutSummary(completedSession);
     setRecentlyCompletedDate(completedSession.date);
     setTimeout(() => setRecentlyCompletedDate(null), 3000);
     return res;
@@ -806,6 +822,7 @@ function MainAppContent() {
                       activeDraft={activeDraft}
                       onResumeDraft={handleResumeDraft}
                       onDiscardDraft={handleDiscardDraft}
+                      requestedSubTab={requestedWorkoutsSubTab}
                     />
                   </motion.div>
                 )}
@@ -864,6 +881,20 @@ function MainAppContent() {
                   setActiveWorkoutSession(null);
                   setActiveDraft(StorageService.getActiveDraft());
                 }}
+              />
+            )}
+
+            {/* Post-Workout Completion Screen */}
+            {completedWorkoutSummary && (
+              <WorkoutCompletionScreen
+                key="modal-workout-completion"
+                session={completedWorkoutSummary}
+                onGoToHistory={() => {
+                  setCompletedWorkoutSummary(null);
+                  setActiveTab('workouts');
+                  setRequestedWorkoutsSubTab({ tab: 'history', nonce: Date.now() });
+                }}
+                onClose={() => setCompletedWorkoutSummary(null)}
               />
             )}
 

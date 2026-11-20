@@ -13,6 +13,10 @@ import { formatLocalIsoDate } from '../training-core/dateUtils';
 import { findExerciseInUnifiedCatalog } from '../training-core/catalog';
 import { normalizeMuscleKeyPure } from '../training-core/muscles';
 import {
+  resolveSessionDurationSeconds,
+  formatDurationHMS,
+} from '../training-core/workoutDuration';
+import {
   checkWorkoutLaunchSafety,
   confirmWellbeingPainArea,
   StalePainArea,
@@ -71,6 +75,10 @@ interface WorkoutsTabProps {
   activeDraft?: WorkoutSession | null;
   onResumeDraft?: (draft: WorkoutSession) => void;
   onDiscardDraft?: () => void;
+  requestedSubTab?: {
+    tab: 'programs' | 'analytics' | 'history' | 'library';
+    nonce: number;
+  } | null;
 }
 
 const CARD_SURFACE_CLASS =
@@ -94,8 +102,18 @@ export const WorkoutsTab: React.FC<WorkoutsTabProps> = ({
   activeDraft,
   onResumeDraft,
   onDiscardDraft,
+  requestedSubTab,
 }) => {
-  const [activeSubTab, setActiveSubTab] = useState<'programs' | 'analytics' | 'history' | 'library'>('programs');
+  const [activeSubTab, setActiveSubTab] = useState<'programs' | 'analytics' | 'history' | 'library'>(
+    () => requestedSubTab?.tab || 'programs'
+  );
+
+  useEffect(() => {
+    if (requestedSubTab?.tab) {
+      setActiveSubTab(requestedSubTab.tab);
+    }
+  }, [requestedSubTab]);
+
   const [selectedProgramId, setSelectedProgramId] = useState<string>(
     () => (programs.find((p) => (p.status || 'active') === 'active') || programs[0])?.id || ''
   );
@@ -1160,12 +1178,46 @@ export const WorkoutsTab: React.FC<WorkoutsTabProps> = ({
                 <div className="flex items-start gap-3">
                   {/* Duration Inset Squircle */}
                   <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-[#161F23] border border-[#243136] shrink-0 flex flex-col items-center justify-center p-2 text-center">
-                    <span className="tabular-nums font-extrabold text-[#E8E9E7] text-base sm:text-lg leading-none">
-                      {sess.durationMinutes}
-                    </span>
-                    <span className="text-[10px] font-medium text-[#869194] mt-1">
-                      мин
-                    </span>
+                    {(() => {
+                      const durSec = resolveSessionDurationSeconds(sess);
+                      if (durSec >= 3600) {
+                        const h = Math.floor(durSec / 3600);
+                        const m = Math.floor((durSec % 3600) / 60);
+                        return (
+                          <>
+                            <span className="tabular-nums font-extrabold text-[#E8E9E7] text-xs sm:text-sm leading-tight">
+                              {h}ч {m}м
+                            </span>
+                            <span className="text-[10px] font-mono text-[#58C995] mt-1 tabular-nums">
+                              {formatDurationHMS(durSec)}
+                            </span>
+                          </>
+                        );
+                      }
+                      if (durSec > 0 && durSec < 60) {
+                        return (
+                          <>
+                            <span className="tabular-nums font-extrabold text-[#E8E9E7] text-base sm:text-lg leading-none">
+                              {durSec}
+                            </span>
+                            <span className="text-[10px] font-medium text-[#869194] mt-1">
+                              сек
+                            </span>
+                          </>
+                        );
+                      }
+                      const mins = durSec > 0 ? Math.floor(durSec / 60) : (sess.durationMinutes || 0);
+                      return (
+                        <>
+                          <span className="tabular-nums font-extrabold text-[#E8E9E7] text-base sm:text-lg leading-none">
+                            {mins}
+                          </span>
+                          <span className="text-[10px] font-medium text-[#869194] mt-1">
+                            мин
+                          </span>
+                        </>
+                      );
+                    })()}
                   </div>
 
                   <div className="min-w-0 flex-1 space-y-1">

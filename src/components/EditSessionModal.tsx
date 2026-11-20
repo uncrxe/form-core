@@ -144,11 +144,15 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
     );
     const metrics = calculateWorkoutMetrics(exercises, resolvedBodyWeight);
 
+    const nextDurationMinutes = Number(durationMinutes) || 45;
+    const durationEdited = nextDurationMinutes !== (session.durationMinutes || 60);
+
     const updated: WorkoutSession = {
       ...session,
       name: name.trim(),
       date,
-      durationMinutes: Number(durationMinutes) || 45,
+      durationMinutes: nextDurationMinutes,
+      ...(durationEdited ? { durationSeconds: Math.max(0, Math.round(nextDurationMinutes * 60)) } : {}),
       notes: notes.trim(),
       exercises,
       totalVolumeKg: metrics.totalVolumeKg,

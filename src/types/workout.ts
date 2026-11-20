@@ -555,6 +555,11 @@ export interface WorkoutSession {
   date: string;
   startTime: string;
   endTime?: string;
+  startTimestamp?: number;
+  endTimestamp?: number;
+  durationSeconds?: number;
+  pausedAtTimestamp?: number | null;
+  accumulatedPausedMs?: number;
   durationMinutes: number;
   exercises: WorkoutExercise[];
   totalVolumeKg: number;

@@ -13,6 +13,14 @@ import { findExerciseInUnifiedCatalog } from '../training-core/catalog';
 import { calculateWorkoutMetrics } from '../training-core/coreMath';
 import { normalizeMuscleKeyPure, normalizeMuscleListPure } from '../training-core/muscles';
 import {
+  calculateElapsedDurationSeconds,
+  pauseWorkoutTiming,
+  resumeWorkoutTiming,
+  finalizeWorkoutTiming,
+  formatDurationCompact,
+  formatDurationHMS,
+} from '../training-core/workoutDuration';
+import {
   checkAddExerciseSafety,
   checkWeightIncreaseSafety,
   getCurrentSafetyContext,
@@ -65,18 +73,47 @@ const cloneExercisesSnapshot = (list: WorkoutExercise[]): WorkoutExercise[] =>
     sets: (ex.sets || []).map((st) => ({ ...st })),
   }));
 
+const resolveInitialTimingState = (sess: WorkoutSession) => {
+  const nowMs = Date.now();
+  const startTimestamp =
+    typeof sess.startTimestamp === 'number' && Number.isFinite(sess.startTimestamp)
+      ? sess.startTimestamp
+      : nowMs - Math.max(0, (sess.durationMinutes || 0) * 60 * 1000);
+  const accumulatedPausedMs =
+    typeof sess.accumulatedPausedMs === 'number' && Number.isFinite(sess.accumulatedPausedMs)
+      ? Math.max(0, sess.accumulatedPausedMs)
+      : 0;
+  const pausedAtTimestamp =
+    typeof sess.pausedAtTimestamp === 'number' && Number.isFinite(sess.pausedAtTimestamp)
+      ? sess.pausedAtTimestamp
+      : null;
+  const elapsedSeconds = calculateElapsedDurationSeconds(
+    { startTimestamp, accumulatedPausedMs, pausedAtTimestamp },
+    nowMs
+  );
+  return {
+    startTimestamp,
+    accumulatedPausedMs,
+    pausedAtTimestamp,
+    elapsedSeconds,
+    isRunning: pausedAtTimestamp === null,
+  };
+};
+
 export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
   session,
   onSave,
   onCancel,
   isRestoredDraft = false,
 }) => {
+  const initialTiming = useMemo(() => resolveInitialTimingState(session), [session.id]);
+
   const [exercises, setExercises] = useState<WorkoutExercise[]>(() =>
     cloneExercisesSnapshot(session.exercises || [])
   );
   const [sessionNotes, setSessionNotes] = useState<string>(session.notes || '');
-  const [secondsElapsed, setSecondsElapsed] = useState<number>(session.durationMinutes * 60 || 0);
-  const [isTimerRunning, setIsTimerRunning] = useState<boolean>(true);
+  const [secondsElapsed, setSecondsElapsed] = useState<number>(initialTiming.elapsedSeconds);
+  const [isTimerRunning, setIsTimerRunning] = useState<boolean>(initialTiming.isRunning);
   const [autosaveStatus, setAutosaveStatus] = useState<AutosaveStatus>('idle');
 
   // Vertical Zoom scale: 0.9 .. 1.15
@@ -158,6 +195,9 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
   const exercisesRef = useRef<WorkoutExercise[]>(exercises);
   const sessionNotesRef = useRef<string>(sessionNotes);
   const secondsElapsedRef = useRef<number>(secondsElapsed);
+  const startTimestampRef = useRef<number>(initialTiming.startTimestamp);
+  const accumulatedPausedMsRef = useRef<number>(initialTiming.accumulatedPausedMs);
+  const pausedAtTimestampRef = useRef<number | null>(initialTiming.pausedAtTimestamp);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingRevisionRef = useRef<number>(0);
   const lastSavedRevisionRef = useRef<number>(-1);
@@ -175,12 +215,28 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
     }
   };
 
+  const getCurrentElapsedSeconds = (nowMs: number = Date.now()) =>
+    calculateElapsedDurationSeconds(
+      {
+        startTimestamp: startTimestampRef.current,
+        accumulatedPausedMs: accumulatedPausedMsRef.current,
+        pausedAtTimestamp: pausedAtTimestampRef.current,
+      },
+      nowMs
+    );
+
   const buildDraftSnapshot = (): WorkoutSession => {
     const curSession = sessionRef.current;
-    const durationMinutes = Math.max(1, Math.round(secondsElapsedRef.current / 60));
+    const elapsedSec = getCurrentElapsedSeconds();
+    secondsElapsedRef.current = elapsedSec;
+    const durationMinutes = Math.max(1, Math.round(elapsedSec / 60));
     return {
       ...curSession,
       exercises: cloneExercisesSnapshot(exercisesRef.current),
+      startTimestamp: startTimestampRef.current,
+      accumulatedPausedMs: accumulatedPausedMsRef.current,
+      pausedAtTimestamp: pausedAtTimestampRef.current,
+      durationSeconds: elapsedSec,
       durationMinutes,
       notes: sessionNotesRef.current,
       status: 'in_progress',
@@ -338,13 +394,17 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
     loadedSessionIdRef.current = session.id;
     const nextExercises = cloneExercisesSnapshot(session.exercises || []);
     const nextNotes = session.notes || '';
-    const nextSeconds = session.durationMinutes * 60 || 0;
+    const nextTiming = resolveInitialTimingState(session);
     exercisesRef.current = nextExercises;
     sessionNotesRef.current = nextNotes;
-    secondsElapsedRef.current = nextSeconds;
+    startTimestampRef.current = nextTiming.startTimestamp;
+    accumulatedPausedMsRef.current = nextTiming.accumulatedPausedMs;
+    pausedAtTimestampRef.current = nextTiming.pausedAtTimestamp;
+    secondsElapsedRef.current = nextTiming.elapsedSeconds;
     setExercises(nextExercises);
     setSessionNotes(nextNotes);
-    setSecondsElapsed(nextSeconds);
+    setSecondsElapsed(nextTiming.elapsedSeconds);
+    setIsTimerRunning(nextTiming.isRunning);
     isFinishedRef.current = false;
     isFinishingRef.current = false;
     pendingRevisionRef.current = 0;
@@ -369,22 +429,75 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
     }
   }, [secondsElapsed]);
 
-  // Workout duration stopwatch
+  // Timestamp-based workout stopwatch (survives app minimize / background suspension)
+  const syncElapsedFromTimestamps = () => {
+    const nextSeconds = getCurrentElapsedSeconds(Date.now());
+    secondsElapsedRef.current = nextSeconds;
+    setSecondsElapsed((prev) => (prev === nextSeconds ? prev : nextSeconds));
+  };
+
   useEffect(() => {
-    let interval: NodeJS.Timeout | null = null;
+    syncElapsedFromTimestamps();
+
+    let interval: ReturnType<typeof setInterval> | null = null;
     if (isTimerRunning) {
-      interval = setInterval(() => {
-        setSecondsElapsed((prev) => {
-          const next = prev + 1;
-          secondsElapsedRef.current = next;
-          return next;
-        });
-      }, 1000);
+      interval = setInterval(syncElapsedFromTimestamps, 500);
     }
+
+    const handleVisibilityOrFocus = () => {
+      syncElapsedFromTimestamps();
+    };
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', handleVisibilityOrFocus);
+    }
+
     return () => {
       if (interval) clearInterval(interval);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      }
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', handleVisibilityOrFocus);
+      }
     };
-  }, [isTimerRunning]);
+  }, [isTimerRunning, session.id]);
+
+  const handleToggleTimerRunning = () => {
+    const nowMs = Date.now();
+    if (pausedAtTimestampRef.current !== null || !isTimerRunning) {
+      const resumed = resumeWorkoutTiming(
+        {
+          startTimestamp: startTimestampRef.current,
+          accumulatedPausedMs: accumulatedPausedMsRef.current,
+          pausedAtTimestamp: pausedAtTimestampRef.current,
+        },
+        nowMs
+      );
+      startTimestampRef.current = resumed.startTimestamp;
+      accumulatedPausedMsRef.current = resumed.accumulatedPausedMs;
+      pausedAtTimestampRef.current = null;
+      setIsTimerRunning(true);
+    } else {
+      const paused = pauseWorkoutTiming(
+        {
+          startTimestamp: startTimestampRef.current,
+          accumulatedPausedMs: accumulatedPausedMsRef.current,
+          pausedAtTimestamp: pausedAtTimestampRef.current,
+        },
+        nowMs
+      );
+      startTimestampRef.current = paused.startTimestamp;
+      accumulatedPausedMsRef.current = paused.accumulatedPausedMs;
+      pausedAtTimestampRef.current = paused.pausedAtTimestamp;
+      setIsTimerRunning(false);
+    }
+    syncElapsedFromTimestamps();
+    scheduleDebouncedAutosave();
+  };
 
   // Rest timer countdown
   useEffect(() => {
@@ -720,15 +833,25 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
     detectPersonalRecordsFor(exercises, session.date);
 
   const handleConfirmFinish = () => {
+    if (isFinishedRef.current || isFinishingRef.current) return;
     setSaveError(null);
     clearDebounceTimer();
     isFinishingRef.current = true;
     // Advance revision so any concurrent/older save operation cannot overwrite completion state
     pendingRevisionRef.current += 1;
 
+    const endTs = Date.now();
+    const finalizedTiming = finalizeWorkoutTiming(
+      {
+        startTimestamp: startTimestampRef.current,
+        accumulatedPausedMs: accumulatedPausedMsRef.current,
+        pausedAtTimestamp: pausedAtTimestampRef.current,
+      },
+      endTs
+    );
+
     const latestExercises = cloneExercisesSnapshot(exercisesRef.current);
     const latestNotes = sessionNotesRef.current;
-    const latestSeconds = secondsElapsedRef.current;
     const currentSession = sessionRef.current;
 
     const currentBodyWeight = Number(StorageService.getProfile().weightKg);
@@ -739,14 +862,20 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
     const finalSession: WorkoutSession = {
       ...currentSession,
       exercises: latestExercises,
-      durationMinutes: Math.max(1, Math.round(latestSeconds / 60)),
+      startTimestamp: finalizedTiming.startTimestamp,
+      endTimestamp: finalizedTiming.endTimestamp,
+      endTime: new Date(endTs).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
+      accumulatedPausedMs: finalizedTiming.accumulatedPausedMs,
+      pausedAtTimestamp: null,
+      durationSeconds: finalizedTiming.durationSeconds,
+      durationMinutes: finalizedTiming.durationMinutes,
       totalVolumeKg: metrics.totalVolumeKg,
       completedSets: metrics.completedSets,
       totalReps: metrics.totalReps,
       bodyWeightKgAtWorkout,
       notes: latestNotes,
       status: 'completed',
-      completedAt: Date.now(),
+      completedAt: endTs,
       personalRecords: detectPersonalRecordsFor(latestExercises, currentSession.date),
     };
 
@@ -767,11 +896,16 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
     dirtyRef.current = false;
   };
 
-  // Format stopwatch string
+  // Format stopwatch string (M:SS under 1 hour, H:MM:SS at 1+ hour)
   const formatTime = (secs: number) => {
-    const m = Math.floor(secs / 60);
-    const s = secs % 60;
-    return `${m}:${s < 10 ? '0' : ''}${s}`;
+    const safe = Math.max(0, Math.floor(secs));
+    const h = Math.floor(safe / 3600);
+    const m = Math.floor((safe % 3600) / 60);
+    const s = safe % 60;
+    if (h > 0) {
+      return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+    return `${m}:${String(s).padStart(2, '0')}`;
   };
 
   // Helper for difficulty using unified catalog (198+ & custom exercises)
@@ -884,11 +1018,21 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => setIsTimerRunning(!isTimerRunning)}
-              className="px-3 py-2 rounded-full bg-[#13171B] border border-[#222B35] text-xs font-mono font-bold text-[#58C995] flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
-              title="Пауза / Продолжить таймер"
+              onClick={handleToggleTimerRunning}
+              aria-pressed={!isTimerRunning}
+              aria-label={isTimerRunning ? 'Поставить таймер на паузу' : 'Продолжить таймер'}
+              className={`px-3 py-2 rounded-full bg-[#13171B] border text-xs font-mono font-bold flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95 transition-colors ${
+                isTimerRunning
+                  ? 'border-[#222B35] text-[#58C995]'
+                  : 'border-[#E5A83B]/60 text-[#E5A83B]'
+              }`}
+              title={isTimerRunning ? 'Пауза таймера' : 'Таймер на паузе — нажмите, чтобы продолжить'}
             >
-              <Timer className="w-3.5 h-3.5" />
+              {isTimerRunning ? (
+                <Timer className="w-3.5 h-3.5" />
+              ) : (
+                <Pause className="w-3.5 h-3.5" />
+              )}
               <span>{formatTime(secondsElapsed)}</span>
             </button>
 
@@ -1717,7 +1861,9 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
                 <div>
                   <span className="text-[10px] text-[#869194] block">Время</span>
                   <span className="text-sm font-extrabold text-white tabular-nums font-mono">
-                    {Math.max(1, Math.round(secondsElapsed / 60))} мин
+                    {secondsElapsed >= 60
+                      ? formatDurationCompact(secondsElapsed)
+                      : formatDurationHMS(secondsElapsed)}
                   </span>
                 </div>
                 <div>
