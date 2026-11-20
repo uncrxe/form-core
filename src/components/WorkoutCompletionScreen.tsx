@@ -1,21 +1,33 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { CheckCircle2, X } from 'lucide-react';
-import { WorkoutSession } from '../types/workout';
+import { CheckCircle2, X, Check } from 'lucide-react';
+import {
+  WorkoutSession,
+  PostWorkoutWellbeingScore,
+  POST_WORKOUT_WELLBEING_LABELS,
+} from '../types/workout';
 import {
   resolveSessionDurationSeconds,
   formatDurationCompact,
   formatDurationHMS,
 } from '../training-core/workoutDuration';
+import { resolveSessionWellbeing } from '../training-core/adaptiveLoad';
 
 interface WorkoutCompletionScreenProps {
   session: WorkoutSession;
+  onRecordWellbeing: (
+    sessionId: string,
+    payload: { status: 'rated' | 'skipped'; rating?: PostWorkoutWellbeingScore }
+  ) => { ok: boolean; error?: string | null; alreadyRecorded?: boolean; session?: WorkoutSession };
   onGoToHistory: () => void;
   onClose: () => void;
 }
 
+const WELLBEING_SCORES: PostWorkoutWellbeingScore[] = [1, 2, 3, 4, 5];
+
 export const WorkoutCompletionScreen: React.FC<WorkoutCompletionScreenProps> = ({
   session,
+  onRecordWellbeing,
   onGoToHistory,
   onClose,
 }) => {
@@ -26,6 +38,39 @@ export const WorkoutCompletionScreen: React.FC<WorkoutCompletionScreenProps> = (
     : formatDurationHMS(totalSeconds);
   const secondaryClockText = showCompactPrimary ? formatDurationHMS(totalSeconds) : null;
 
+  const existingWellbeing = resolveSessionWellbeing(session);
+
+  const [selectedScore, setSelectedScore] = useState<PostWorkoutWellbeingScore | null>(null);
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSelectedScore(null);
+    setFeedbackError(null);
+  }, [session.id]);
+
+  const handleSaveRating = () => {
+    if (!selectedScore || existingWellbeing.status !== 'unanswered') return;
+    const res = onRecordWellbeing(session.id, {
+      status: 'rated',
+      rating: selectedScore,
+    });
+    if (!res.ok && !res.alreadyRecorded) {
+      setFeedbackError(res.error || 'Не удалось сохранить оценку.');
+    } else {
+      setFeedbackError(null);
+    }
+  };
+
+  const handleSkipRating = () => {
+    if (existingWellbeing.status !== 'unanswered') return;
+    const res = onRecordWellbeing(session.id, { status: 'skipped' });
+    if (!res.ok && !res.alreadyRecorded) {
+      setFeedbackError(res.error || 'Не удалось сохранить ответ.');
+    } else {
+      setFeedbackError(null);
+    }
+  };
+
   return (
     <motion.div
       role="dialog"
@@ -34,14 +79,14 @@ export const WorkoutCompletionScreen: React.FC<WorkoutCompletionScreenProps> = (
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 bg-[#080D0E]/95 backdrop-blur-md flex items-center justify-center p-4 select-none font-sans"
+      className="fixed inset-0 z-50 bg-[#080D0E]/95 backdrop-blur-md flex items-center justify-center p-4 select-none font-sans overflow-y-auto"
     >
       <motion.div
         initial={{ opacity: 0, scale: 0.96, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.96, y: 12 }}
         transition={{ duration: 0.22, ease: 'easeOut' }}
-        className="relative w-full max-w-sm bg-[#11181B] border border-[#1E282B] rounded-3xl px-6 py-8 text-center shadow-[0_12px_40px_rgba(0,0,0,0.55)]"
+        className="relative w-full max-w-sm bg-[#11181B] border border-[#1E282B] rounded-3xl px-5 py-6 text-center shadow-[0_12px_40px_rgba(0,0,0,0.55)] max-h-[92dvh] overflow-y-auto"
       >
         <button
           type="button"
@@ -52,8 +97,8 @@ export const WorkoutCompletionScreen: React.FC<WorkoutCompletionScreenProps> = (
           <X className="w-4 h-4" />
         </button>
 
-        <div className="w-12 h-12 rounded-2xl bg-[#13201C] border border-[#58C995]/30 text-[#58C995] flex items-center justify-center mx-auto mb-5">
-          <CheckCircle2 className="w-6 h-6" />
+        <div className="w-11 h-11 rounded-2xl bg-[#13201C] border border-[#58C995]/30 text-[#58C995] flex items-center justify-center mx-auto mb-4">
+          <CheckCircle2 className="w-5 h-5" />
         </div>
 
         <h2
@@ -64,18 +109,18 @@ export const WorkoutCompletionScreen: React.FC<WorkoutCompletionScreenProps> = (
         </h2>
 
         {session.name && (
-          <p className="text-xs font-medium text-[#869194] mt-1.5 truncate">
+          <p className="text-xs font-medium text-[#869194] mt-1 truncate">
             {session.name}
           </p>
         )}
 
-        <div className="mt-7 mb-8 space-y-2">
-          <p className="text-sm font-medium text-[#869194]">
+        <div className="mt-5 mb-5 space-y-1.5">
+          <p className="text-xs sm:text-sm font-medium text-[#869194]">
             Ваша тренировка длилась
           </p>
           <div
             data-testid="completion-duration"
-            className="text-4xl sm:text-5xl font-black tracking-tight text-[#58C995] tabular-nums leading-tight"
+            className="text-3xl sm:text-4xl font-black tracking-tight text-[#58C995] tabular-nums leading-tight"
           >
             {primaryDurationText}
           </div>
@@ -89,10 +134,117 @@ export const WorkoutCompletionScreen: React.FC<WorkoutCompletionScreenProps> = (
           )}
         </div>
 
+        {/* Компактный баннер оценки самочувствия (без эмодзи) */}
+        <section
+          aria-label="Оценка самочувствия после тренировки"
+          data-testid="post-workout-wellbeing-banner"
+          className="mb-5 bg-[#161F23] border border-[#243136] rounded-2xl p-4 text-left space-y-3"
+        >
+          {existingWellbeing.status === 'rated' && existingWellbeing.score !== null ? (
+            <div
+              data-testid="wellbeing-saved-confirmation"
+              className="flex items-center justify-between gap-2 text-xs"
+            >
+              <span className="text-[#869194] font-medium">Самочувствие сохранено</span>
+              <span className="font-bold text-[#58C995] tabular-nums">
+                {existingWellbeing.score} — {POST_WORKOUT_WELLBEING_LABELS[existingWellbeing.score]}
+              </span>
+            </div>
+          ) : existingWellbeing.status === 'skipped' ? (
+            <div
+              data-testid="wellbeing-skipped-confirmation"
+              className="text-xs text-[#869194] font-medium text-center"
+            >
+              Оценка самочувствия пропущена
+            </div>
+          ) : (
+            <>
+              <h3 className="text-xs sm:text-sm font-bold text-[#E8E9E7] text-center leading-snug">
+                Как ты себя чувствуешь после тренировки?
+              </h3>
+
+              {/* 5 отдельных кнопок с цифрами */}
+              <div
+                role="radiogroup"
+                aria-label="Шкала самочувствия от 1 до 5"
+                className="grid grid-cols-5 gap-1.5"
+              >
+                {WELLBEING_SCORES.map((score) => {
+                  const isSelected = selectedScore === score;
+                  const label = POST_WORKOUT_WELLBEING_LABELS[score];
+                  return (
+                    <button
+                      key={score}
+                      type="button"
+                      role="radio"
+                      aria-checked={isSelected}
+                      aria-label={`${score} — ${label}`}
+                      data-testid={`wellbeing-score-${score}`}
+                      onClick={() => {
+                        setSelectedScore(score);
+                        if (feedbackError) setFeedbackError(null);
+                      }}
+                      className={`min-h-[44px] rounded-xl border text-base font-extrabold tabular-nums transition-colors cursor-pointer flex items-center justify-center ${
+                        isSelected
+                          ? 'bg-[#13201C] border-[#58C995] text-[#58C995]'
+                          : 'bg-[#11181B] border-[#1E282B] text-[#E8E9E7] hover:border-[#2C3A3F]'
+                      }`}
+                    >
+                      {score}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Текстовые пояснения ко всем 5 оценкам */}
+              <div className="space-y-1 pt-0.5">
+                {WELLBEING_SCORES.map((score) => {
+                  const isSelected = selectedScore === score;
+                  return (
+                    <div
+                      key={score}
+                      className={`flex items-center justify-between text-[11px] px-1.5 py-0.5 rounded-lg transition-colors ${
+                        isSelected ? 'text-[#58C995] font-bold bg-[#11181B]' : 'text-[#869194]'
+                      }`}
+                    >
+                      <span className="tabular-nums">{score} — {POST_WORKOUT_WELLBEING_LABELS[score]}</span>
+                      {isSelected && <Check className="w-3 h-3 text-[#58C995] shrink-0" />}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {feedbackError && (
+                <p className="text-[11px] text-[#FCA5A5] text-center">{feedbackError}</p>
+              )}
+
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={handleSkipRating}
+                  data-testid="wellbeing-skip-btn"
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#11181B] hover:bg-[#1C272C] border border-[#243136] text-xs font-semibold text-[#869194] hover:text-[#E8E9E7] transition-colors cursor-pointer"
+                >
+                  Пропустить
+                </button>
+                <button
+                  type="button"
+                  disabled={selectedScore === null}
+                  onClick={handleSaveRating}
+                  data-testid="wellbeing-save-btn"
+                  className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#58C995] hover:bg-[#68D7A4] disabled:bg-[#1C272C] disabled:text-[#6D777B] text-[#080D0E] font-extrabold text-xs transition-colors cursor-pointer disabled:cursor-not-allowed"
+                >
+                  Сохранить оценку
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+
         <button
           type="button"
           onClick={onGoToHistory}
-          className="w-full py-3.5 px-5 bg-[#58C995] hover:bg-[#68D7A4] text-[#080D0E] font-extrabold text-sm rounded-2xl shadow-[0_4px_24px_rgba(88,201,149,0.28)] active:scale-[0.99] transition-all cursor-pointer"
+          className="w-full min-h-[44px] py-3 px-5 bg-[#58C995] hover:bg-[#68D7A4] text-[#080D0E] font-extrabold text-sm rounded-2xl shadow-[0_4px_24px_rgba(88,201,149,0.28)] active:scale-[0.99] transition-all cursor-pointer"
         >
           К истории тренировок
         </button>

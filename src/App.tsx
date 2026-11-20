@@ -28,7 +28,11 @@ import {
   MUSCLE_DEFINITIONS,
   WeeklyScheduleDay,
   SportSession,
+  PostWorkoutWellbeingScore,
+  AdaptiveRecommendation,
+  AdaptiveRecommendationHistoryEntry,
 } from './types/workout';
+import type { AdaptiveLoadAnalysis } from './training-core/adaptiveLoad';
 import { AnimationProvider } from './context/AnimationContext';
 import { tabContentVariants } from './utils/animations';
 import { BottomNavigation, TabType } from './components/BottomNavigation';
@@ -174,6 +178,12 @@ function MainAppContent() {
   const [weeklySchedule, setWeeklySchedule] = useState<WeeklyScheduleDay[]>(StorageService.getWeeklySchedule());
   const [muscleStats, setMuscleStats] = useState(StorageService.getMuscleStats());
   const [activeDraft, setActiveDraft] = useState<WorkoutSession | null>(StorageService.getActiveDraft());
+  const [adaptiveLoadAnalysis, setAdaptiveLoadAnalysis] = useState<AdaptiveLoadAnalysis>(() =>
+    StorageService.getAdaptiveLoadAnalysis()
+  );
+  const [adaptiveHistory, setAdaptiveHistory] = useState<AdaptiveRecommendationHistoryEntry[]>(() =>
+    StorageService.getAdaptiveRecommendationsHistory()
+  );
   const [recentlyCompletedDate, setRecentlyCompletedDate] = useState<string | null>(null);
   const [storageErrorNotice, setStorageErrorNotice] = useState<string | null>(() =>
     StorageService.getLastWriteError()
@@ -253,6 +263,8 @@ function MainAppContent() {
     setWeeklySchedule(StorageService.getWeeklySchedule());
     setMuscleStats(StorageService.getMuscleStats());
     setActiveDraft(StorageService.getActiveDraft());
+    setAdaptiveLoadAnalysis(StorageService.getAdaptiveLoadAnalysis());
+    setAdaptiveHistory(StorageService.getAdaptiveRecommendationsHistory());
     setStorageErrorNotice(StorageService.getLastWriteError());
     setCorruptedKeysCount(StorageService.getCorruptedKeys().length);
   }, [currentYear]);
@@ -491,10 +503,14 @@ function MainAppContent() {
 
   // Quick start blank workout (with Safety Guard age / pain check)
   const handleStartCustomQuickWorkout = (overrideDate?: string) => {
+    const safeOverrideDate =
+      typeof overrideDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(overrideDate.trim())
+        ? overrideDate.trim()
+        : undefined;
     const launchCustomQuick = () => {
       const now = new Date();
       const startTs = now.getTime();
-      const todayStr = overrideDate || formatLocalIsoDate(now);
+      const todayStr = safeOverrideDate || formatLocalIsoDate(now);
       const quickSession: WorkoutSession = {
         id: `session_${startTs}`,
         name: 'Свободная тренировка',
@@ -705,6 +721,41 @@ function MainAppContent() {
     return res;
   };
 
+  const handleRecordPostWorkoutWellbeing = (
+    sessionId: string,
+    payload: { status: 'rated' | 'skipped'; rating?: PostWorkoutWellbeingScore }
+  ) => {
+    const res = StorageService.recordPostWorkoutWellbeing(sessionId, payload);
+    if (res.session) {
+      setCompletedWorkoutSummary(res.session);
+    }
+    if (!res.ok && !res.alreadyRecorded) {
+      setStorageErrorNotice(res.error || 'Не удалось сохранить оценку самочувствия.');
+    }
+    reloadData();
+    return res;
+  };
+
+  const handleAcceptAdaptiveRecommendation = (rec: AdaptiveRecommendation) => {
+    const res = StorageService.acceptAdaptiveRecommendation(rec);
+    if (!res.ok) {
+      setStorageErrorNotice(res.error || 'Не удалось применить рекомендацию.');
+    } else {
+      setStorageErrorNotice(null);
+    }
+    reloadData();
+  };
+
+  const handleDismissAdaptiveRecommendation = (rec: AdaptiveRecommendation) => {
+    const res = StorageService.dismissAdaptiveRecommendation(rec);
+    if (!res.ok) {
+      setStorageErrorNotice(res.error || 'Не удалось сохранить отказ от рекомендации.');
+    } else {
+      setStorageErrorNotice(null);
+    }
+    reloadData();
+  };
+
   return (
     <AnimationProvider>
       <div className="h-[100dvh] w-full bg-[#080D0E] text-[#E8E9E7] flex justify-center selection:bg-[#58C995] selection:text-black overflow-hidden">
@@ -775,6 +826,9 @@ function MainAppContent() {
                       stats={yearStats}
                       totalActivityStats={totalActivityStats}
                       weeklySchedule={weeklySchedule}
+                      adaptiveLoadAnalysis={adaptiveLoadAnalysis}
+                      onAcceptRecommendation={handleAcceptAdaptiveRecommendation}
+                      onDismissRecommendation={handleDismissAdaptiveRecommendation}
                       onDayClick={(dateStr, status) => setInspectingDay({ dateStr, status })}
                       programs={programs}
                       onStartWorkout={(workoutDay, progName) =>
@@ -788,7 +842,7 @@ function MainAppContent() {
                         setSportModalDate(date || todayStr);
                       }}
                       onCreateProgram={() => setEditingProgram('new')}
-                      onQuickStart={handleStartCustomQuickWorkout}
+                      onQuickStart={() => handleStartCustomQuickWorkout()}
                     />
                   </motion.div>
                 )}
@@ -810,7 +864,7 @@ function MainAppContent() {
                       onStartProgramWorkout={(day, pName, pId) =>
                         handleStartProgramWorkout(day, pName, pId)
                       }
-                      onStartCustomQuickWorkout={handleStartCustomQuickWorkout}
+                      onStartCustomQuickWorkout={() => handleStartCustomQuickWorkout()}
                       onCreateProgram={() => setEditingProgram('new')}
                       onGenerateProgram={() => setShowProgramGenerator(true)}
                       onEditProgram={(prog) => setEditingProgram(prog)}
@@ -823,6 +877,10 @@ function MainAppContent() {
                       onResumeDraft={handleResumeDraft}
                       onDiscardDraft={handleDiscardDraft}
                       requestedSubTab={requestedWorkoutsSubTab}
+                      adaptiveLoadAnalysis={adaptiveLoadAnalysis}
+                      adaptiveHistory={adaptiveHistory}
+                      onAcceptRecommendation={handleAcceptAdaptiveRecommendation}
+                      onDismissRecommendation={handleDismissAdaptiveRecommendation}
                     />
                   </motion.div>
                 )}
@@ -889,6 +947,7 @@ function MainAppContent() {
               <WorkoutCompletionScreen
                 key="modal-workout-completion"
                 session={completedWorkoutSummary}
+                onRecordWellbeing={handleRecordPostWorkoutWellbeing}
                 onGoToHistory={() => {
                   setCompletedWorkoutSummary(null);
                   setActiveTab('workouts');

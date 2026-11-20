@@ -1,9 +1,15 @@
 import React, { useState, useMemo } from 'react';
-import { MusclePeriod, MuscleGroup, MUSCLE_DEFINITIONS } from '../types/workout';
+import {
+  MusclePeriod,
+  MuscleGroup,
+  AdaptiveRecommendation,
+  AdaptiveRecommendationHistoryEntry,
+} from '../types/workout';
+import type { AdaptiveLoadAnalysis } from '../training-core/adaptiveLoad';
+import { AdaptiveLoadBanner } from './AdaptiveLoadBanner';
 import { StorageService } from '../services/storage';
 import {
   Activity,
-  Calendar,
   Dumbbell,
   Clock,
   TrendingUp,
@@ -11,14 +17,16 @@ import {
   Layers,
   ChevronRight,
   Flame,
-  Award,
   BarChart3,
-  Percent,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
 interface WorkoutAnalyticsViewProps {
   onStartWorkout?: () => void;
+  adaptiveLoadAnalysis?: AdaptiveLoadAnalysis | null;
+  adaptiveHistory?: AdaptiveRecommendationHistoryEntry[];
+  onAcceptRecommendation?: (rec: AdaptiveRecommendation) => void;
+  onDismissRecommendation?: (rec: AdaptiveRecommendation) => void;
 }
 
 const CARD_SURFACE_CLASS =
@@ -69,14 +77,38 @@ const MAJOR_CATEGORIES: { id: string; nameRu: string; muscles: MuscleGroup[] }[]
   },
 ];
 
-export const WorkoutAnalyticsView: React.FC<WorkoutAnalyticsViewProps> = ({ onStartWorkout }) => {
+export const WorkoutAnalyticsView: React.FC<WorkoutAnalyticsViewProps> = ({
+  onStartWorkout,
+  adaptiveLoadAnalysis,
+  adaptiveHistory,
+  onAcceptRecommendation,
+  onDismissRecommendation,
+}) => {
   const [musclePeriod, setMusclePeriod] = useState<MusclePeriod>('30d');
+  const [sportLoadPeriod, setSportLoadPeriod] = useState<'7d' | '30d'>('7d');
   const [showDetailedMuscles, setShowDetailedMuscles] = useState(false);
 
   // Compute analytics from StorageService
   const analytics = useMemo(() => {
     return StorageService.getWorkoutAnalytics(musclePeriod);
   }, [musclePeriod]);
+
+  const resolvedAdaptive = useMemo(() => {
+    return adaptiveLoadAnalysis || StorageService.getAdaptiveLoadAnalysis();
+  }, [adaptiveLoadAnalysis]);
+
+  const resolvedRecHistory = useMemo(() => {
+    return adaptiveHistory || StorageService.getAdaptiveRecommendationsHistory();
+  }, [adaptiveHistory]);
+
+  const sportBreakdown =
+    sportLoadPeriod === '7d'
+      ? resolvedAdaptive.sportBreakdown7d
+      : resolvedAdaptive.sportBreakdown30d;
+  const totalSportLoadUnits =
+    sportLoadPeriod === '7d'
+      ? resolvedAdaptive.load7dUnits
+      : resolvedAdaptive.load30dUnits;
 
   // Aggregate muscle load into major categories
   const categoriesSummary = useMemo(() => {
@@ -166,8 +198,10 @@ export const WorkoutAnalyticsView: React.FC<WorkoutAnalyticsViewProps> = ({ onSt
         </div>
       </div>
 
-      {/* Empty State if no workouts completed yet */}
-      {analytics.totalCompletedWorkouts === 0 ? (
+      {/* Empty State only if there are literally zero completed activities AND zero recommendation logs */}
+      {analytics.totalCompletedWorkouts === 0 &&
+      resolvedAdaptive.totalCompletedActivities === 0 &&
+      resolvedRecHistory.length === 0 ? (
         <div className={`${CARD_SURFACE_CLASS} p-7 text-center space-y-3`}>
           <div className="w-11 h-11 rounded-2xl bg-[#161F23] border border-[#243136] flex items-center justify-center mx-auto text-[#58C995]">
             <Activity className="w-5 h-5" />
@@ -177,7 +211,7 @@ export const WorkoutAnalyticsView: React.FC<WorkoutAnalyticsViewProps> = ({ onSt
               Пока нет завершённых тренировок
             </h3>
             <p className="text-xs text-[#869194] mt-1 max-w-xs mx-auto leading-relaxed">
-              Завершите свою первую тренировку, чтобы здесь появились графики динамики, объёма и распределения нагрузки по мышцам.
+              Завершите свою первую тренировку, чтобы здесь появились графики динамики, самочувствия и распределения нагрузки.
             </p>
           </div>
           {onStartWorkout && (
@@ -192,6 +226,211 @@ export const WorkoutAnalyticsView: React.FC<WorkoutAnalyticsViewProps> = ({ onSt
         </div>
       ) : (
         <>
+          {/* 0. FORM Adaptive Load & Post-Workout Wellbeing */}
+          {resolvedAdaptive.activeRecommendation &&
+            onAcceptRecommendation &&
+            onDismissRecommendation && (
+              <AdaptiveLoadBanner
+                recommendation={resolvedAdaptive.activeRecommendation}
+                onAccept={onAcceptRecommendation}
+                onDismiss={onDismissRecommendation}
+              />
+            )}
+
+          <div
+            data-testid="analytics-adaptive-load-section"
+            className={`${CARD_SURFACE_CLASS} space-y-3.5`}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-[#E8E9E7]">
+                  Самочувствие и адаптивная нагрузка
+                </h3>
+                <p className="text-[11px] text-[#869194] mt-0.5 leading-relaxed">
+                  {resolvedAdaptive.summaryMessage}
+                </p>
+              </div>
+            </div>
+
+            {/* Post-workout wellbeing metrics */}
+            <div className="grid grid-cols-3 gap-2">
+              <div className="rounded-2xl bg-[#161F23] border border-[#1E282B] p-3">
+                <span className="text-[11px] text-[#869194] block">Ср. оценка</span>
+                <span
+                  data-testid="wellbeing-avg-score"
+                  className="text-base sm:text-lg font-extrabold text-[#58C995] tabular-nums mt-0.5 block"
+                >
+                  {resolvedAdaptive.averageWellbeingScore !== null
+                    ? `${resolvedAdaptive.averageWellbeingScore}/5`
+                    : '—'}
+                </span>
+              </div>
+              <div className="rounded-2xl bg-[#161F23] border border-[#1E282B] p-3">
+                <span className="text-[11px] text-[#869194] block">Тяжёлых (1–2)</span>
+                <span
+                  data-testid="wellbeing-low-count"
+                  className={`text-base sm:text-lg font-extrabold tabular-nums mt-0.5 block ${
+                    resolvedAdaptive.lowRatingSessionsCount > 0 ? 'text-[#FCA5A5]' : 'text-[#E8E9E7]'
+                  }`}
+                >
+                  {resolvedAdaptive.lowRatingSessionsCount}
+                </span>
+              </div>
+              <div className="rounded-2xl bg-[#161F23] border border-[#1E282B] p-3">
+                <span className="text-[11px] text-[#869194] block">Пропущено</span>
+                <span
+                  data-testid="wellbeing-skipped-count"
+                  className="text-base sm:text-lg font-extrabold text-[#869194] tabular-nums mt-0.5 block"
+                >
+                  {resolvedAdaptive.skippedSessionsCount}
+                </span>
+              </div>
+            </div>
+
+            {/* Wellbeing dynamics */}
+            {resolvedAdaptive.wellbeingSeries.length > 0 && (
+              <div className="bg-[#161F23] border border-[#1E282B] rounded-2xl p-3 space-y-2">
+                <div className="flex items-center justify-between text-[11px] text-[#869194]">
+                  <span className="font-semibold text-[#E8E9E7]">
+                    Динамика самочувствия (последние {Math.min(8, resolvedAdaptive.wellbeingSeries.length)})
+                  </span>
+                  <span className="tabular-nums">
+                    Оценок: {resolvedAdaptive.ratedSessionsCount}
+                  </span>
+                </div>
+                <div className="grid grid-cols-8 gap-1.5 items-end h-16 pt-1">
+                  {resolvedAdaptive.wellbeingSeries.slice(-8).map((pt) => {
+                    const heightPct = Math.max(20, pt.score * 20);
+                    const barColor =
+                      pt.score <= 2
+                        ? 'bg-[#E05353]'
+                        : pt.score === 3
+                        ? 'bg-[#869194]'
+                        : 'bg-[#58C995]';
+                    return (
+                      <div
+                        key={pt.sessionId}
+                        title={`${pt.date} · ${pt.sessionName}: ${pt.score}/5 (${pt.labelRu})`}
+                        className="flex flex-col items-center justify-end h-full"
+                      >
+                        <span className="text-[10px] font-bold tabular-nums text-[#E8E9E7] mb-0.5">
+                          {pt.score}
+                        </span>
+                        <div className="w-full max-w-[20px] h-10 flex items-end">
+                          <div
+                            style={{ height: `${heightPct}%` }}
+                            className={`w-full rounded-t-md ${barColor}`}
+                          />
+                        </div>
+                        <span className="text-[9px] text-[#869194] tabular-nums mt-0.5 truncate max-w-full">
+                          {pt.date.slice(5).split('-').reverse().join('.')}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Multi-Sport Normalized Load */}
+            <div className="bg-[#161F23] border border-[#1E282B] rounded-2xl p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-bold text-[#E8E9E7] block">
+                    Суммарная нагрузка (все виды спорта)
+                  </span>
+                  <span className="text-[11px] text-[#869194] tabular-nums">
+                    {totalSportLoadUnits} у.е. · активных дней за 7д: {resolvedAdaptive.activeDays7d} · отдыха: {resolvedAdaptive.restDays7d}
+                  </span>
+                </div>
+                <div className="flex items-center p-0.5 bg-[#11181B] border border-[#1E282B] rounded-xl shrink-0">
+                  {(['7d', '30d'] as const).map((period) => (
+                    <button
+                      key={period}
+                      type="button"
+                      onClick={() => setSportLoadPeriod(period)}
+                      className={`px-2 py-1 text-[10px] font-semibold rounded-lg cursor-pointer ${
+                        sportLoadPeriod === period
+                          ? 'bg-[#161F23] text-[#58C995] font-bold'
+                          : 'text-[#869194] hover:text-[#E8E9E7]'
+                      }`}
+                    >
+                      {period === '7d' ? '7 дн.' : '30 дн.'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {sportBreakdown.length === 0 ? (
+                <p className="text-[11px] text-[#869194]">
+                  Нет завершённых тренировок за выбранный период.
+                </p>
+              ) : (
+                <div className="space-y-1.5">
+                  {sportBreakdown.map((item) => (
+                    <div key={item.sportType} className="space-y-1">
+                      <div className="flex items-center justify-between text-[11px] tabular-nums">
+                        <span className="text-[#E8E9E7] font-medium truncate pr-2">
+                          {item.labelRu} ({item.sessionsCount} тр. · {item.totalMinutes} мин)
+                        </span>
+                        <span className="text-[#58C995] font-bold shrink-0">
+                          {item.normalizedUnits} у.е. ({item.sharePercent}%)
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 bg-[#11181B] rounded-full overflow-hidden">
+                        <div
+                          style={{ width: `${Math.max(4, item.sharePercent)}%` }}
+                          className="h-full bg-[#58C995] rounded-full"
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Adaptive Recommendations History */}
+            {resolvedRecHistory.length > 0 && (
+              <div
+                data-testid="adaptive-recommendations-history"
+                className="bg-[#161F23] border border-[#1E282B] rounded-2xl p-3 space-y-2"
+              >
+                <span className="text-xs font-bold text-[#E8E9E7] block">
+                  История рекомендаций ({resolvedRecHistory.length})
+                </span>
+                <div className="space-y-2 max-h-56 overflow-y-auto">
+                  {resolvedRecHistory.slice(0, 10).map((entry) => (
+                    <div
+                      key={entry.id}
+                      className="p-2.5 rounded-xl bg-[#11181B] border border-[#1E282B] space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-bold text-[#E8E9E7] truncate">{entry.title}</span>
+                        <span
+                          className={`font-semibold shrink-0 ${
+                            entry.status === 'accepted' ? 'text-[#58C995]' : 'text-[#869194]'
+                          }`}
+                        >
+                          {entry.status === 'accepted' ? 'Принята' : 'Отклонена'}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-[10px] text-[#869194] tabular-nums">
+                        <span>{entry.decidedDate}</span>
+                      </div>
+                      {entry.appliedDetails && (
+                        <p className="text-[11px] text-[#B6BFC1] leading-snug">
+                          {entry.appliedDetails}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {analytics.totalCompletedWorkouts > 0 && (
+            <>
           {/* 1. General Statistics KPI Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             {/* Total Workouts */}
@@ -611,6 +850,8 @@ export const WorkoutAnalyticsView: React.FC<WorkoutAnalyticsViewProps> = ({ onSt
               </AnimatePresence>
             </div>
           </div>
+            </>
+          )}
         </>
       )}
     </div>

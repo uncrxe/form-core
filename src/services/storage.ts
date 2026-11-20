@@ -28,6 +28,9 @@ import {
   WellbeingCheckin,
   BodyMeasurement,
   StorageHealthReport,
+  PostWorkoutWellbeingScore,
+  AdaptiveRecommendation,
+  AdaptiveRecommendationHistoryEntry,
 } from '../types/workout';
 import { FullExerciseItem } from '../data/exerciseTypes';
 import { normalizeMuscleKeyPure } from '../training-core/muscles';
@@ -45,6 +48,13 @@ import {
   calculateWorkoutMetrics,
 } from '../training-core/coreMath';
 import { evaluateWeightIncreaseSafetyFromData } from '../training-core/safetyGuard';
+import {
+  analyzeAdaptiveLoad,
+  applyRecommendationDiffsToPrograms,
+  buildRecommendationHistoryEntry,
+  isValidWellbeingScore,
+  AdaptiveLoadAnalysis,
+} from '../training-core/adaptiveLoad';
 import {
   formatLocalIsoDate,
   parseIsoDateLocal,
@@ -108,6 +118,7 @@ const STORAGE_KEYS = {
   ACTIVE_DIRECTION: 'form_active_direction_v1',
   WELLBEING_CHECKINS: 'form_wellbeing_checkins_v1',
   BODY_MEASUREMENTS: 'form_body_measurements_v1',
+  ADAPTIVE_RECOMMENDATIONS: 'form_adaptive_recommendations_v1',
 };
 
 export function isSessionAfterReset(
@@ -1299,6 +1310,21 @@ export const StorageService = {
       }
     }
 
+    if (existingSession) {
+      if (sessionToSave.postWorkoutWellbeingStatus === undefined && existingSession.postWorkoutWellbeingStatus !== undefined) {
+        sessionToSave.postWorkoutWellbeingStatus = existingSession.postWorkoutWellbeingStatus;
+      }
+      if (sessionToSave.postWorkoutWellbeing === undefined && existingSession.postWorkoutWellbeing !== undefined) {
+        sessionToSave.postWorkoutWellbeing = existingSession.postWorkoutWellbeing;
+      }
+      if (sessionToSave.postWorkoutWellbeingAt === undefined && existingSession.postWorkoutWellbeingAt !== undefined) {
+        sessionToSave.postWorkoutWellbeingAt = existingSession.postWorkoutWellbeingAt;
+      }
+      if (sessionToSave.sessionRpe === undefined && existingSession.sessionRpe !== undefined) {
+        sessionToSave.sessionRpe = existingSession.sessionRpe;
+      }
+    }
+
     if (existingIndex >= 0) {
       list[existingIndex] = sessionToSave;
     } else {
@@ -1332,6 +1358,78 @@ export const StorageService = {
     return actRes.ok ? res : { ok: true, error: null };
   },
 
+  /**
+   * Записывает оценку самочувствия (1..5) или явный пропуск прямо в запись тренировки (form_workout_sessions).
+   * Повторная перезапись уже зафиксированного ответа (rated / skipped) заблокирована.
+   */
+  recordPostWorkoutWellbeing(
+    sessionId: string,
+    payload: {
+      status: 'rated' | 'skipped';
+      rating?: PostWorkoutWellbeingScore | number;
+      timestamp?: number;
+    }
+  ): SafeWriteResult & { alreadyRecorded?: boolean; session?: WorkoutSession } {
+    if (!sessionId) {
+      return { ok: false, error: 'Не указан идентификатор тренировки.' };
+    }
+    const list = this.getWorkoutSessions();
+    const idx = list.findIndex((s) => s.id === sessionId);
+    if (idx < 0) {
+      return { ok: false, error: 'Завершённая тренировка не найдена.' };
+    }
+
+    const existing = list[idx];
+    if (existing.status !== 'completed') {
+      return { ok: false, error: 'Оценка самочувствия доступна только для завершённой тренировки.' };
+    }
+
+    const alreadyRecorded =
+      existing.postWorkoutWellbeingStatus === 'rated' ||
+      existing.postWorkoutWellbeingStatus === 'skipped' ||
+      isValidWellbeingScore(existing.postWorkoutWellbeing);
+
+    if (alreadyRecorded) {
+      return {
+        ok: false,
+        alreadyRecorded: true,
+        session: existing,
+        error: 'Ответ о самочувствии для этой тренировки уже сохранён.',
+      };
+    }
+
+    const recordedAt =
+      typeof payload.timestamp === 'number' && Number.isFinite(payload.timestamp)
+        ? payload.timestamp
+        : Date.now();
+
+    let updatedSession: WorkoutSession;
+    if (payload.status === 'skipped') {
+      updatedSession = {
+        ...existing,
+        postWorkoutWellbeingStatus: 'skipped',
+        postWorkoutWellbeing: null,
+        postWorkoutWellbeingAt: recordedAt,
+      };
+    } else {
+      if (!isValidWellbeingScore(payload.rating)) {
+        return { ok: false, error: 'Оценка самочувствия должна быть целым числом от 1 до 5.' };
+      }
+      updatedSession = {
+        ...existing,
+        postWorkoutWellbeingStatus: 'rated',
+        postWorkoutWellbeing: payload.rating,
+        postWorkoutWellbeingAt: recordedAt,
+      };
+    }
+
+    const nextList = [...list];
+    nextList[idx] = updatedSession;
+    const res = safeSetItem(STORAGE_KEYS.WORKOUTS, JSON.stringify(nextList));
+    notifyListeners();
+    return { ...res, session: updatedSession };
+  },
+
   updateSession(session: WorkoutSession): SafeWriteResult {
     const list = this.getWorkoutSessions();
     const idx = list.findIndex((s) => s.id === session.id);
@@ -1350,6 +1448,19 @@ export const StorageService = {
     if (!incomingHasSnapshot && existingHasSnapshot) {
       sessionToSave.bodyWeightKgAtWorkout = existing.bodyWeightKgAtWorkout;
     }
+    if (sessionToSave.postWorkoutWellbeingStatus === undefined && existing.postWorkoutWellbeingStatus !== undefined) {
+      sessionToSave.postWorkoutWellbeingStatus = existing.postWorkoutWellbeingStatus;
+    }
+    if (sessionToSave.postWorkoutWellbeing === undefined && existing.postWorkoutWellbeing !== undefined) {
+      sessionToSave.postWorkoutWellbeing = existing.postWorkoutWellbeing;
+    }
+    if (sessionToSave.postWorkoutWellbeingAt === undefined && existing.postWorkoutWellbeingAt !== undefined) {
+      sessionToSave.postWorkoutWellbeingAt = existing.postWorkoutWellbeingAt;
+    }
+    if (sessionToSave.sessionRpe === undefined && existing.sessionRpe !== undefined) {
+      sessionToSave.sessionRpe = existing.sessionRpe;
+    }
+
     list[idx] = sessionToSave;
     const updatedList = this.recalculatePersonalRecordsForAllSessions(list);
     const res = safeSetItem(STORAGE_KEYS.WORKOUTS, JSON.stringify(updatedList));
@@ -2369,6 +2480,76 @@ export const StorageService = {
     return res;
   },
 
+  // =========================================================================
+  // FORM ADAPTIVE LOAD & RECOMMENDATION HISTORY
+  // =========================================================================
+  getAdaptiveRecommendationsHistory(): AdaptiveRecommendationHistoryEntry[] {
+    return safeGetJson<AdaptiveRecommendationHistoryEntry[]>(
+      STORAGE_KEYS.ADAPTIVE_RECOMMENDATIONS,
+      [],
+      { expectArray: true }
+    );
+  },
+
+  getAdaptiveLoadAnalysis(now: Date = new Date()): AdaptiveLoadAnalysis {
+    return analyzeAdaptiveLoad({
+      workouts: this.getWorkoutSessions(),
+      sports: this.getSportSessions(),
+      checkins: this.getWellbeingCheckins(),
+      programs: this.getPrograms(),
+      recommendationHistory: this.getAdaptiveRecommendationsHistory(),
+      now,
+    });
+  },
+
+  dismissAdaptiveRecommendation(
+    recommendation: AdaptiveRecommendation,
+    now: Date = new Date()
+  ): SafeWriteResult {
+    const history = this.getAdaptiveRecommendationsHistory();
+    const entry = buildRecommendationHistoryEntry(recommendation, 'dismissed', undefined, now);
+    const nextHistory = [entry, ...history];
+    const res = safeSetItem(STORAGE_KEYS.ADAPTIVE_RECOMMENDATIONS, JSON.stringify(nextHistory));
+    notifyListeners();
+    return res;
+  },
+
+  acceptAdaptiveRecommendation(
+    recommendation: AdaptiveRecommendation,
+    now: Date = new Date()
+  ): SafeWriteResult & { appliedChanges?: string[] } {
+    const programs = this.getPrograms();
+    const { updatedPrograms, appliedChangesSummary } = applyRecommendationDiffsToPrograms(
+      programs,
+      recommendation
+    );
+
+    if (appliedChangesSummary.length > 0) {
+      const progRes = safeSetItem(STORAGE_KEYS.PROGRAMS, JSON.stringify(updatedPrograms));
+      if (!progRes.ok) {
+        notifyListeners();
+        return progRes;
+      }
+    }
+
+    const appliedDetails =
+      appliedChangesSummary.length > 0
+        ? `Снижены рабочие веса: ${appliedChangesSummary.join(', ')}`
+        : recommendation.proposedChange;
+
+    const history = this.getAdaptiveRecommendationsHistory();
+    const entry = buildRecommendationHistoryEntry(
+      recommendation,
+      'accepted',
+      appliedDetails,
+      now
+    );
+    const nextHistory = [entry, ...history];
+    const res = safeSetItem(STORAGE_KEYS.ADAPTIVE_RECOMMENDATIONS, JSON.stringify(nextHistory));
+    notifyListeners();
+    return { ...res, appliedChanges: appliedChangesSummary };
+  },
+
   // STORAGE HEALTH DIAGNOSTICS & ERROR HELPERS
   getLastWriteError(): string | null {
     return getLastWriteError();
@@ -2557,6 +2738,7 @@ export const StorageService = {
       settings: this.getSettings(),
       wellbeingCheckins: this.getWellbeingCheckins(),
       bodyMeasurements: this.getBodyMeasurements(),
+      adaptiveRecommendations: this.getAdaptiveRecommendationsHistory(),
       exportedAt: new Date().toISOString(),
       version: 6,
     };
@@ -2608,6 +2790,7 @@ export const StorageService = {
     collect(STORAGE_KEYS.SETTINGS, n.settings);
     collect(STORAGE_KEYS.WELLBEING_CHECKINS, n.wellbeingCheckins);
     collect(STORAGE_KEYS.BODY_MEASUREMENTS, n.bodyMeasurements);
+    collect(STORAGE_KEYS.ADAPTIVE_RECOMMENDATIONS, n.adaptiveRecommendations);
 
     if (entries.length === 0) {
       const emptyMsg = 'Резервная копия не содержит ни одного раздела для импорта.';

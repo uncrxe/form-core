@@ -2843,9 +2843,6 @@ export async function runActiveWorkoutAutosaveTests(): Promise<TestCaseResult[]>
       const set1Btn = rootEl.querySelector(
         'button[aria-label="Подход 1"]'
       ) as HTMLButtonElement | null;
-      const closeBtn = rootEl.querySelector(
-        'button[aria-label="Прервать тренировку"]'
-      ) as HTMLButtonElement | null;
       const finishBtn = allBtns.find((b) => (b.textContent || '').trim() === 'Готово');
       const findBodyButton = (label: string) =>
         Array.from(doc.body.querySelectorAll('button')).find((b) =>
@@ -2858,7 +2855,6 @@ export async function runActiveWorkoutAutosaveTests(): Promise<TestCaseResult[]>
         weightPlusBtn,
         repsPlusBtn,
         set1Btn,
-        closeBtn,
         finishBtn,
         findBodyButton,
       };
@@ -2978,16 +2974,15 @@ export async function runActiveWorkoutAutosaveTests(): Promise<TestCaseResult[]>
       }
     );
 
-    // 2. Закрытие модального окна и размонтирование до истечения 300 мс не теряют последние правки
+    // 2. Событие pagehide и размонтирование до истечения 300 мс не теряют последние правки
     await runScenario(
-      'Закрытие модального окна («Прервать тренировку») и unmount сбрасывают pending-правки без потери данных',
+      'Событие pagehide и unmount до 300 мс синхронно сбрасывают pending-правки без потери данных',
       async () => {
-        // 2А: закрытие через подтверждение «Прервать тренировку»
+        // 2А: немедленный сброс черновика по событию pagehide до истечения 300 мс
         {
           const ctx = setupReactDomTestEnv();
           const container = ctx.dom.window.document.getElementById('root')!;
           const root = createRootFn(container);
-          let draftSeenInsideOnCancel: any = null;
 
           try {
             ctx.store.set('form_schema_version_v1', '11');
@@ -2999,9 +2994,7 @@ export async function runActiveWorkoutAutosaveTests(): Promise<TestCaseResult[]>
                 React.createElement(ActiveWorkoutModal, {
                   session,
                   onSave: () => ({ ok: true, error: null }),
-                  onCancel: () => {
-                    draftSeenInsideOnCancel = StorageService.getActiveDraft();
-                  },
+                  onCancel: () => {},
                 })
               );
             });
@@ -3012,25 +3005,17 @@ export async function runActiveWorkoutAutosaveTests(): Promise<TestCaseResult[]>
             flushSyncFn(() => controls.repsPlusBtn!.click()); // 10 -> 11
 
             if (!controls.statusText().includes('Сохранение…')) {
-              throw new Error('Перед закрытием должен быть активен статус «Сохранение…»');
+              throw new Error('Перед pagehide должен быть активен статус «Сохранение…»');
             }
 
-            // Мгновенно закрываем окно до истечения 300 мс
-            flushSyncFn(() => controls.closeBtn!.click());
-            const confirmAbortBtn = Array.from(
-              ctx.dom.window.document.body.querySelectorAll('button')
-            ).find((b) => (b.textContent || '').trim() === 'Прервать тренировку') as
-              | HTMLButtonElement
-              | undefined;
-            if (!confirmAbortBtn) {
-              throw new Error('Кнопка подтверждения «Прервать тренировку» не найдена');
-            }
-            flushSyncFn(() => confirmAbortBtn.click());
+            // Мгновенное событие pagehide до истечения 300 мс
+            ctx.dom.window.dispatchEvent(new ctx.dom.window.Event('pagehide'));
 
-            const savedSet = draftSeenInsideOnCancel?.exercises?.[0]?.sets?.[0];
+            const draftAfterPageHide = StorageService.getActiveDraft();
+            const savedSet = draftAfterPageHide?.exercises?.[0]?.sets?.[0];
             if (!savedSet || savedSet.weightKg !== 82.5 || savedSet.reps !== 11) {
               throw new Error(
-                `При мгновенном закрытии потеряны последние правки: ${JSON.stringify(savedSet)}`
+                `При мгновенном pagehide потеряны последние правки: ${JSON.stringify(savedSet)}`
               );
             }
           } finally {
@@ -3086,7 +3071,7 @@ export async function runActiveWorkoutAutosaveTests(): Promise<TestCaseResult[]>
           }
         }
 
-        return 'Закрытие через подтверждение и unmount синхронно дозаписывают актуальный черновик';
+        return 'Событие pagehide и unmount синхронно дозаписывают актуальный черновик';
       }
     );
 

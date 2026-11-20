@@ -17,6 +17,7 @@ import {
   WeeklyScheduleDay,
   AppSettings,
   DEFAULT_APP_SETTINGS,
+  AdaptiveRecommendationHistoryEntry,
 } from '../types/workout';
 import { FullExerciseItem } from '../data/exerciseTypes';
 import { normalizeMuscleKeyPure, normalizeMuscleListPure } from '../training-core/muscles';
@@ -83,6 +84,7 @@ const KNOWN_KEY_FORMATS: Record<string, KeyExpectedFormat> = {
   form_active_direction_v1: 'direction',
   form_wellbeing_checkins_v1: 'array',
   form_body_measurements_v1: 'array',
+  form_adaptive_recommendations_v1: 'array',
   form_anatomy_custom_mapping: 'object',
   form_reduced_motion: 'json_any',
   [SCHEMA_VERSION_KEY]: 'number',
@@ -2266,6 +2268,7 @@ export interface ValidatedBackupPayload {
     settings?: AppSettings;
     wellbeingCheckins?: any[];
     bodyMeasurements?: any[];
+    adaptiveRecommendations?: AdaptiveRecommendationHistoryEntry[];
   };
 }
 
@@ -2306,6 +2309,7 @@ export function validateAndMigrateBackup(jsonString: string): ValidatedBackupPay
     'customExercises',
     'wellbeingCheckins',
     'bodyMeasurements',
+    'adaptiveRecommendations',
   ]) {
     const err = checkArrayField(field);
     if (err) return { valid: false, error: err };
@@ -2431,6 +2435,11 @@ export function validateAndMigrateBackup(jsonString: string): ValidatedBackupPay
   if (Array.isArray(parsed.bodyMeasurements)) {
     normalized.bodyMeasurements = parsed.bodyMeasurements.filter((m: any) => isPlainObject(m));
   }
+  if (Array.isArray(parsed.adaptiveRecommendations)) {
+    normalized.adaptiveRecommendations = parsed.adaptiveRecommendations.filter((r: any) =>
+      isPlainObject(r)
+    ) as AdaptiveRecommendationHistoryEntry[];
+  }
 
   return { valid: true, normalized };
 }
@@ -2505,6 +2514,7 @@ const BACKUP_SECTION_BY_KEY: Record<string, string> = {
   form_app_settings_v1: 'settings',
   form_wellbeing_checkins_v1: 'wellbeingCheckins',
   form_body_measurements_v1: 'bodyMeasurements',
+  form_adaptive_recommendations_v1: 'adaptiveRecommendations',
 };
 
 export let lastEmergencyExportRawHash: string | null = null;

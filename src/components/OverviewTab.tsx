@@ -1,7 +1,13 @@
 import React from 'react';
 import { AnnualHeatmapCalendar } from './AnnualHeatmapCalendar';
-import { WorkoutProgram, WorkoutSession, WeeklyScheduleDay } from '../types/workout';
-import { StorageService } from '../services/storage';
+import {
+  WorkoutProgram,
+  WorkoutSession,
+  WeeklyScheduleDay,
+  AdaptiveRecommendation,
+} from '../types/workout';
+import type { AdaptiveLoadAnalysis } from '../training-core/adaptiveLoad';
+import { AdaptiveLoadBanner } from './AdaptiveLoadBanner';
 import { Play, Calendar, Plus, ArrowRight } from 'lucide-react';
 
 interface OverviewTabProps {
@@ -25,6 +31,9 @@ interface OverviewTabProps {
     sportCounts: Record<string, number>;
   };
   weeklySchedule?: WeeklyScheduleDay[];
+  adaptiveLoadAnalysis?: AdaptiveLoadAnalysis | null;
+  onAcceptRecommendation?: (rec: AdaptiveRecommendation) => void;
+  onDismissRecommendation?: (rec: AdaptiveRecommendation) => void;
   onDayClick: (dateStr: string, currentStatus: 'completed' | 'skipped' | 'none') => void;
   programs: WorkoutProgram[];
   onStartWorkout: (workoutDay: any, programName: string) => void;
@@ -46,6 +55,9 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
   stats,
   totalActivityStats,
   weeklySchedule = [],
+  adaptiveLoadAnalysis,
+  onAcceptRecommendation,
+  onDismissRecommendation,
   onDayClick,
   programs,
   onStartWorkout,
@@ -121,6 +133,16 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
           Тренировка завершена — запись добавлена в календарь.
         </div>
       )}
+
+      {adaptiveLoadAnalysis?.activeRecommendation &&
+        onAcceptRecommendation &&
+        onDismissRecommendation && (
+          <AdaptiveLoadBanner
+            recommendation={adaptiveLoadAnalysis.activeRecommendation}
+            onAccept={onAcceptRecommendation}
+            onDismiss={onDismissRecommendation}
+          />
+        )}
 
       {/* 2. Краткая статистика */}
       <section aria-label="Краткая статистика" className={CARD_SURFACE_CLASS}>

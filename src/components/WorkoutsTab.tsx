@@ -7,6 +7,9 @@ import {
   MuscleGroup,
   MUSCLE_DEFINITIONS,
   SPORT_DEFINITIONS,
+  AdaptiveRecommendation,
+  AdaptiveRecommendationHistoryEntry,
+  POST_WORKOUT_WELLBEING_LABELS,
 } from '../types/workout';
 import { StorageService } from '../services/storage';
 import { formatLocalIsoDate } from '../training-core/dateUtils';
@@ -16,6 +19,10 @@ import {
   resolveSessionDurationSeconds,
   formatDurationHMS,
 } from '../training-core/workoutDuration';
+import {
+  AdaptiveLoadAnalysis,
+  resolveSessionWellbeing,
+} from '../training-core/adaptiveLoad';
 import {
   checkWorkoutLaunchSafety,
   confirmWellbeingPainArea,
@@ -79,6 +86,10 @@ interface WorkoutsTabProps {
     tab: 'programs' | 'analytics' | 'history' | 'library';
     nonce: number;
   } | null;
+  adaptiveLoadAnalysis?: AdaptiveLoadAnalysis | null;
+  adaptiveHistory?: AdaptiveRecommendationHistoryEntry[];
+  onAcceptRecommendation?: (rec: AdaptiveRecommendation) => void;
+  onDismissRecommendation?: (rec: AdaptiveRecommendation) => void;
 }
 
 const CARD_SURFACE_CLASS =
@@ -103,6 +114,10 @@ export const WorkoutsTab: React.FC<WorkoutsTabProps> = ({
   onResumeDraft,
   onDiscardDraft,
   requestedSubTab,
+  adaptiveLoadAnalysis,
+  adaptiveHistory,
+  onAcceptRecommendation,
+  onDismissRecommendation,
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<'programs' | 'analytics' | 'history' | 'library'>(
     () => requestedSubTab?.tab || 'programs'
@@ -1086,7 +1101,13 @@ export const WorkoutsTab: React.FC<WorkoutsTabProps> = ({
 
       {/* SUB-TAB 2: WORKOUT ANALYTICS */}
       {activeSubTab === 'analytics' && (
-        <WorkoutAnalyticsView onStartWorkout={onStartCustomQuickWorkout} />
+        <WorkoutAnalyticsView
+          onStartWorkout={onStartCustomQuickWorkout}
+          adaptiveLoadAnalysis={adaptiveLoadAnalysis}
+          adaptiveHistory={adaptiveHistory}
+          onAcceptRecommendation={onAcceptRecommendation}
+          onDismissRecommendation={onDismissRecommendation}
+        />
       )}
 
       {/* SUB-TAB 3: EXERCISE CATALOG */}
@@ -1256,6 +1277,42 @@ export const WorkoutsTab: React.FC<WorkoutsTabProps> = ({
                     {sess.completedSets || 0} подх.
                   </div>
                 </div>
+
+                {/* Post-Workout Wellbeing Meta */}
+                {(() => {
+                  const wb = resolveSessionWellbeing(sess);
+                  if (wb.status === 'rated' && wb.score !== null) {
+                    const colorClass =
+                      wb.score <= 2
+                        ? 'text-[#FCA5A5]'
+                        : wb.score === 3
+                        ? 'text-[#B6BFC1]'
+                        : 'text-[#58C995]';
+                    return (
+                      <div
+                        data-testid={`history-wellbeing-${sess.id}`}
+                        className="flex items-center justify-between text-[11px] px-1 text-[#869194]"
+                      >
+                        <span>Самочувствие после тренировки</span>
+                        <span className={`font-bold tabular-nums ${colorClass}`}>
+                          {wb.score}/5 — {POST_WORKOUT_WELLBEING_LABELS[wb.score]}
+                        </span>
+                      </div>
+                    );
+                  }
+                  if (wb.status === 'skipped') {
+                    return (
+                      <div
+                        data-testid={`history-wellbeing-${sess.id}`}
+                        className="flex items-center justify-between text-[11px] px-1 text-[#6D777B]"
+                      >
+                        <span>Самочувствие после тренировки</span>
+                        <span>Пропущено</span>
+                      </div>
+                    );
+                  }
+                  return null;
+                })()}
               </div>
             ))
           )}

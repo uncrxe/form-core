@@ -544,6 +544,17 @@ export interface ProgramSnapshot {
   plannedExercises?: ProgramSnapshotExercise[];
 }
 
+export type PostWorkoutWellbeingScore = 1 | 2 | 3 | 4 | 5;
+export type PostWorkoutWellbeingStatus = 'rated' | 'skipped';
+
+export const POST_WORKOUT_WELLBEING_LABELS: Record<PostWorkoutWellbeingScore, string> = {
+  1: 'очень плохо',
+  2: 'плохо',
+  3: 'нормально',
+  4: 'хорошо',
+  5: 'отлично',
+};
+
 export interface WorkoutSession {
   id: string;
   programId?: string;
@@ -571,6 +582,73 @@ export interface WorkoutSession {
   status: 'completed' | 'in_progress' | 'skipped';
   personalRecords?: PersonalRecordInfo[];
   completedAt?: number;
+  /** Оценка самочувствия сразу после силовой тренировки (1..5), если пользователь поставил оценку */
+  postWorkoutWellbeing?: PostWorkoutWellbeingScore | null;
+  /** Время сохранения оценки или пропуска (epoch ms) */
+  postWorkoutWellbeingAt?: number;
+  /** Статус послетренировочного опроса самочувствия ('rated' | 'skipped') */
+  postWorkoutWellbeingStatus?: PostWorkoutWellbeingStatus;
+  /** Субъективная тяжесть силовой тренировки (RPE 1..10), не смешивается с самочувствием */
+  sessionRpe?: number;
+}
+
+export type AdaptiveRecommendationCategory =
+  | 'pain_or_severe_fatigue'
+  | 'consecutive_low_wellbeing'
+  | 'multi_sport_overload'
+  | 'non_training_fatigue';
+
+export type AdaptiveRecommendationSeverity = 'critical' | 'warning' | 'advisory';
+
+export type AdaptiveRecommendationActionKind =
+  | 'reduce_program_weights'
+  | 'add_rest_day_note'
+  | 'acknowledge_only';
+
+export interface AdaptiveRecommendationExerciseDiff {
+  programId: string;
+  programName: string;
+  dayId: string;
+  dayName: string;
+  exerciseIndex: number;
+  exerciseName: string;
+  currentWeightKg: number;
+  proposedWeightKg: number;
+}
+
+export interface AdaptiveRecommendation {
+  id: string;
+  signature: string;
+  category: AdaptiveRecommendationCategory;
+  severity: AdaptiveRecommendationSeverity;
+  title: string;
+  explanation: string;
+  evidence: string[];
+  proposedChange: string;
+  proposedActionKind: AdaptiveRecommendationActionKind;
+  weightReductionRatio?: number;
+  exerciseDiffs?: AdaptiveRecommendationExerciseDiff[];
+  medicalNotice?: string;
+  requiresMedicalAttention?: boolean;
+  createdAt: number;
+}
+
+export type AdaptiveRecommendationDecisionStatus = 'accepted' | 'dismissed';
+
+export interface AdaptiveRecommendationHistoryEntry {
+  id: string;
+  recommendationId: string;
+  signature: string;
+  category: AdaptiveRecommendationCategory;
+  severity: AdaptiveRecommendationSeverity;
+  title: string;
+  explanation: string;
+  evidence: string[];
+  proposedChange: string;
+  status: AdaptiveRecommendationDecisionStatus;
+  decidedAt: number;
+  decidedDate: string;
+  appliedDetails?: string;
 }
 
 export interface UserProfile {

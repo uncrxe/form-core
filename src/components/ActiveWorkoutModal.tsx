@@ -25,7 +25,7 @@ import {
   checkWeightIncreaseSafety,
   getCurrentSafetyContext,
 } from '../services/safetyContext';
-import { Modal, ConfirmModal, PromptModal } from './common/Modal';
+import { ConfirmModal } from './common/Modal';
 
 const LazyExerciseLibraryView = React.lazy(() =>
   import('./ExerciseLibraryView').then((m) => ({ default: m.ExerciseLibraryView }))
@@ -33,7 +33,6 @@ const LazyExerciseLibraryView = React.lazy(() =>
 import {
   X,
   Plus,
-  Minus,
   Check,
   Timer,
   Play,
@@ -42,8 +41,6 @@ import {
   BookOpen,
   Eye,
   Dumbbell,
-  Mic,
-  MicOff,
   RotateCcw,
   CheckCircle2,
   Trash2,
@@ -62,7 +59,7 @@ export type AutosaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 interface ActiveWorkoutModalProps {
   session: WorkoutSession;
   onSave: (updatedSession: WorkoutSession) => void | SafeWriteResult;
-  onCancel: () => void;
+  onCancel?: () => void;
   isRestoredDraft?: boolean;
 }
 
@@ -103,7 +100,6 @@ const resolveInitialTimingState = (sess: WorkoutSession) => {
 export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
   session,
   onSave,
-  onCancel,
   isRestoredDraft = false,
 }) => {
   const initialTiming = useMemo(() => resolveInitialTimingState(session), [session.id]);
@@ -111,13 +107,9 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
   const [exercises, setExercises] = useState<WorkoutExercise[]>(() =>
     cloneExercisesSnapshot(session.exercises || [])
   );
-  const [sessionNotes, setSessionNotes] = useState<string>(session.notes || '');
   const [secondsElapsed, setSecondsElapsed] = useState<number>(initialTiming.elapsedSeconds);
   const [isTimerRunning, setIsTimerRunning] = useState<boolean>(initialTiming.isRunning);
   const [autosaveStatus, setAutosaveStatus] = useState<AutosaveStatus>('idle');
-
-  // Vertical Zoom scale: 0.9 .. 1.15
-  const [zoomScale, setZoomScale] = useState<number>(1.0);
 
   // Modals & Sheets
   const [visualizeExercise, setVisualizeExercise] = useState<WorkoutExercise | null>(null);
@@ -126,10 +118,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
   const [editingTarget, setEditingTarget] = useState<{ exIndex: number; setIndex: number } | null>(null);
   const [editingWeightDraft, setEditingWeightDraft] = useState<string>('0');
   const [exerciseToDeleteIndex, setExerciseToDeleteIndex] = useState<number | null>(null);
-  const [showExitConfirm, setShowExitConfirm] = useState<boolean>(false);
-  const [showNotePrompt, setShowNotePrompt] = useState<boolean>(false);
   const [showRestoredToast, setShowRestoredToast] = useState<boolean>(Boolean(isRestoredDraft));
-  const [isListeningVoice, setIsListeningVoice] = useState<boolean>(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [safetyVetoNotice, setSafetyVetoNotice] = useState<string | null>(null);
   const [pendingWeightConfirm, setPendingWeightConfirm] = useState<{
@@ -193,7 +182,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
   sessionRef.current = session;
   const loadedSessionIdRef = useRef<string>(session.id);
   const exercisesRef = useRef<WorkoutExercise[]>(exercises);
-  const sessionNotesRef = useRef<string>(sessionNotes);
+  const sessionNotesRef = useRef<string>(session.notes || '');
   const secondsElapsedRef = useRef<number>(secondsElapsed);
   const startTimestampRef = useRef<number>(initialTiming.startTimestamp);
   const accumulatedPausedMsRef = useRef<number>(initialTiming.accumulatedPausedMs);
@@ -335,14 +324,6 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
     scheduleDebouncedAutosave();
   };
 
-  const updateSessionNotes = (updater: string | ((prev: string) => string)) => {
-    const next = typeof updater === 'function' ? updater(sessionNotesRef.current) : updater;
-    if (next === sessionNotesRef.current) return;
-    sessionNotesRef.current = next;
-    setSessionNotes(next);
-    scheduleDebouncedAutosave();
-  };
-
   // Toast auto-hide for restored draft
   useEffect(() => {
     if (isRestoredDraft) {
@@ -402,7 +383,6 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
     pausedAtTimestampRef.current = nextTiming.pausedAtTimestamp;
     secondsElapsedRef.current = nextTiming.elapsedSeconds;
     setExercises(nextExercises);
-    setSessionNotes(nextNotes);
     setSecondsElapsed(nextTiming.elapsedSeconds);
     setIsTimerRunning(nextTiming.isRunning);
     isFinishedRef.current = false;
@@ -719,14 +699,6 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
     setExerciseToDeleteIndex(exIdx);
   };
 
-  // Zoom handlers
-  const handleZoomIn = () => {
-    setZoomScale((prev) => Math.min(1.15, Math.round((prev + 0.05) * 100) / 100));
-  };
-  const handleZoomOut = () => {
-    setZoomScale((prev) => Math.max(0.9, Math.round((prev - 0.05) * 100) / 100));
-  };
-
   // Add exercise from catalog (preserving custom & full catalog metadata + Safety Guard veto)
   const handleAddFromCatalog = (item: any) => {
     const safetyDecision = checkAddExerciseSafety({
@@ -924,54 +896,6 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
     return { label: diff, greenBars };
   };
 
-  // Voice note recording simulation / Web Speech API handler
-  const handleToggleVoice = () => {
-    const SpeechRecognition =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-
-    if (!SpeechRecognition) {
-      setShowNotePrompt(true);
-      return;
-    }
-
-    if (isListeningVoice) {
-      setIsListeningVoice(false);
-      return;
-    }
-
-    try {
-      const recognition = new SpeechRecognition();
-      recognition.lang = 'ru-RU';
-      recognition.continuous = false;
-      recognition.interimResults = false;
-
-      recognition.onstart = () => {
-        setIsListeningVoice(true);
-        vibrateDevice(50);
-      };
-
-      recognition.onresult = (event: any) => {
-        const text = event.results[0][0].transcript;
-        if (text) {
-          updateSessionNotes((prev) => (prev ? `${prev} · ${text}` : text));
-        }
-        setIsListeningVoice(false);
-      };
-
-      recognition.onerror = () => {
-        setIsListeningVoice(false);
-      };
-
-      recognition.onend = () => {
-        setIsListeningVoice(false);
-      };
-
-      recognition.start();
-    } catch {
-      setIsListeningVoice(false);
-    }
-  };
-
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -981,104 +905,77 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
       className="fixed inset-0 z-50 bg-[#080C0E] text-[#E8E9E7] flex flex-col justify-between overflow-hidden select-none font-sans"
     >
       {/* ======================================================== */}
-      {/* 1. TOP STICKY BAR (Derived from screenshot)              */}
+      {/* 1. TOP STICKY BAR                                        */}
       {/* ======================================================== */}
       <header
-        className="relative z-30 shrink-0 px-4 pt-3 pb-2 bg-[#0A0D0F]/95 backdrop-blur-md border-b border-[#1A2229] flex flex-col gap-1.5"
+        className="relative z-30 shrink-0 px-4 pt-3 pb-2.5 bg-[#0A0D0F]/95 backdrop-blur-md border-b border-[#1A2229]"
         style={{ paddingTop: 'max(env(safe-area-inset-top, 0px), 12px)' }}
       >
-        <div className="flex items-center justify-between gap-2">
-          {/* Left: Round close button with crisp white background (from screenshot) */}
+        <div className="w-full max-w-md mx-auto flex items-center justify-between gap-3">
+          {/* Left: Workout Timer */}
           <button
             type="button"
-            onClick={() => setShowExitConfirm(true)}
-            className="w-11 h-11 rounded-full bg-white text-black font-bold shadow-md hover:bg-zinc-100 active:scale-95 transition-all flex items-center justify-center cursor-pointer shrink-0"
-            title="Прервать тренировку"
-            aria-label="Прервать тренировку"
+            onClick={handleToggleTimerRunning}
+            aria-pressed={!isTimerRunning}
+            aria-label={isTimerRunning ? 'Поставить таймер на паузу' : 'Продолжить таймер'}
+            className={`px-3.5 py-2 rounded-full bg-[#13171B] border text-xs font-mono font-bold flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95 transition-colors shrink-0 ${
+              isTimerRunning
+                ? 'border-[#222B35] text-[#58C995]'
+                : 'border-[#E5A83B]/60 text-[#E5A83B]'
+            }`}
+            title={isTimerRunning ? 'Пауза таймера' : 'Таймер на паузе — нажмите, чтобы продолжить'}
           >
-            <X className="w-5 h-5 stroke-[2.4]" />
+            {isTimerRunning ? (
+              <Timer className="w-3.5 h-3.5" />
+            ) : (
+              <Pause className="w-3.5 h-3.5" />
+            )}
+            <span>{formatTime(secondsElapsed)}</span>
           </button>
 
-          {/* Center: "visualize" white pill button (from screenshot) */}
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                const currentEx = exercises[0] || null;
-                if (currentEx) setVisualizeExercise(currentEx);
-              }}
-              className="rounded-full bg-white hover:bg-zinc-100 text-black px-7 py-2.5 font-black text-xs uppercase tracking-wider shadow-md active:scale-95 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-              title="Открыть анатомический фокус"
-            >
-              <span>visualize</span>
-            </button>
+          {/* Center: Autosave Status Indicator */}
+          <div
+            className="flex-1 min-w-0 flex items-center justify-center min-h-[16px]"
+            aria-live="polite"
+            data-testid="autosave-status"
+          >
+            {autosaveStatus === 'saving' && (
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#A6B2B5] truncate">
+                <span
+                  className="w-1.5 h-1.5 rounded-full bg-[#F59E0B] animate-pulse shrink-0"
+                  aria-hidden="true"
+                />
+                <span>Сохранение…</span>
+              </span>
+            )}
+            {autosaveStatus === 'saved' && (
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#58C995] truncate">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#58C995] shrink-0" aria-hidden="true" />
+                <span>Сохранено</span>
+              </span>
+            )}
+            {autosaveStatus === 'error' && (
+              <button
+                type="button"
+                onClick={() => flushDraftSave({ force: true })}
+                className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#FCA5A5] hover:text-white cursor-pointer truncate"
+                title="Нажмите, чтобы повторить сохранение"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-[#F87171] shrink-0" aria-hidden="true" />
+                <span>Ошибка сохранения</span>
+              </button>
+            )}
           </div>
 
-          {/* Right: Stopwatch duration & Finish Button */}
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleToggleTimerRunning}
-              aria-pressed={!isTimerRunning}
-              aria-label={isTimerRunning ? 'Поставить таймер на паузу' : 'Продолжить таймер'}
-              className={`px-3 py-2 rounded-full bg-[#13171B] border text-xs font-mono font-bold flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95 transition-colors ${
-                isTimerRunning
-                  ? 'border-[#222B35] text-[#58C995]'
-                  : 'border-[#E5A83B]/60 text-[#E5A83B]'
-              }`}
-              title={isTimerRunning ? 'Пауза таймера' : 'Таймер на паузе — нажмите, чтобы продолжить'}
-            >
-              {isTimerRunning ? (
-                <Timer className="w-3.5 h-3.5" />
-              ) : (
-                <Pause className="w-3.5 h-3.5" />
-              )}
-              <span>{formatTime(secondsElapsed)}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowFinishSummary(true)}
-              className="px-3.5 py-2 rounded-full bg-[#58C995] text-[#080D0E] font-black text-xs uppercase tracking-wider hover:bg-[#68d7a4] active:scale-95 transition-all cursor-pointer shadow-md"
-              title="Завершить тренировку"
-            >
-              Готово
-            </button>
-          </div>
-        </div>
-
-        {/* Autosave Status Indicator */}
-        <div
-          className="flex items-center justify-center min-h-[16px]"
-          aria-live="polite"
-          data-testid="autosave-status"
-        >
-          {autosaveStatus === 'saving' && (
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#A6B2B5]">
-              <span
-                className="w-1.5 h-1.5 rounded-full bg-[#F59E0B] animate-pulse"
-                aria-hidden="true"
-              />
-              <span>Сохранение…</span>
-            </span>
-          )}
-          {autosaveStatus === 'saved' && (
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#58C995]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#58C995]" aria-hidden="true" />
-              <span>Сохранено</span>
-            </span>
-          )}
-          {autosaveStatus === 'error' && (
-            <button
-              type="button"
-              onClick={() => flushDraftSave({ force: true })}
-              className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#FCA5A5] hover:text-white cursor-pointer"
-              title="Нажмите, чтобы повторить сохранение"
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-[#F87171]" aria-hidden="true" />
-              <span>Ошибка сохранения</span>
-            </button>
-          )}
+          {/* Right: Finish Button */}
+          <button
+            type="button"
+            onClick={() => setShowFinishSummary(true)}
+            className="px-4 py-2 rounded-full bg-[#58C995] text-[#080D0E] font-black text-xs uppercase tracking-wider hover:bg-[#68d7a4] active:scale-95 transition-all cursor-pointer shadow-md shrink-0"
+            title="Завершить тренировку"
+          >
+            Готово
+          </button>
         </div>
       </header>
 
@@ -1162,36 +1059,8 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
       })()}
 
       {/* ======================================================== */}
-      {/* 2. FLOATING RIGHT ZOOM DOCK (+ / −)                      */}
-      {/* ======================================================== */}
-      <aside
-        className="fixed right-3.5 top-[92px] z-30 w-11 rounded-2xl bg-white text-black shadow-lg flex flex-col items-center overflow-hidden border border-zinc-200"
-        aria-label="Масштаб"
-      >
-        <button
-          type="button"
-          onClick={handleZoomIn}
-          className="w-11 h-10 flex items-center justify-center text-black text-lg font-bold hover:bg-zinc-100 active:bg-zinc-200 transition-colors cursor-pointer"
-          title="Увеличить (+)"
-          aria-label="Увеличить"
-        >
-          <Plus className="w-4 h-4 stroke-[2.5]" />
-        </button>
-        <div className="w-7 h-[1px] bg-zinc-200" />
-        <button
-          type="button"
-          onClick={handleZoomOut}
-          className="w-11 h-10 flex items-center justify-center text-black text-lg font-bold hover:bg-zinc-100 active:bg-zinc-200 transition-colors cursor-pointer"
-          title="Уменьшить (−)"
-          aria-label="Уменьшить"
-        >
-          <Minus className="w-4 h-4 stroke-[2.5]" />
-        </button>
-      </aside>
-
-      {/* ======================================================== */}
-      {/* 3. VERTICAL FEED OF EXERCISE CARDS                       */}
-      {/* Smooth scrollable vertical list matching the prompt      */}
+      {/* 2. VERTICAL FEED OF EXERCISE CARDS                       */}
+      {/* Smooth scrollable vertical list                          */}
       {/* ======================================================== */}
       <main className="relative z-20 flex-1 overflow-y-auto px-4 py-3 w-full max-w-md mx-auto scroll-smooth no-scrollbar">
         {exercises.length === 0 ? (
@@ -1211,13 +1080,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
             </button>
           </div>
         ) : (
-          <div
-            className="w-full flex flex-col gap-4 pb-36 transition-transform duration-200"
-            style={{
-              transform: `scale(${zoomScale})`,
-              transformOrigin: 'top center',
-            }}
-          >
+          <div className="w-full flex flex-col gap-4 pb-24">
             {exercises.map((ex, exIdx) => {
               // Active set for this exercise: first uncompleted set or last set
               const activeSetIdx = ex.sets.findIndex((s) => !s.completed);
@@ -1523,8 +1386,8 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 20 }}
-            className="fixed bottom-[74px] left-4 right-4 z-40 max-w-md mx-auto"
-            style={{ bottom: 'max(env(safe-area-inset-bottom, 0px), 74px)' }}
+            className="fixed bottom-4 left-4 right-4 z-40 max-w-md mx-auto"
+            style={{ bottom: 'max(env(safe-area-inset-bottom, 0px), 16px)' }}
           >
             <div className="bg-[#11171A]/95 backdrop-blur-md rounded-[24px] border border-[#202E34] px-4 py-3 flex items-center justify-between text-white shadow-2xl">
               <button
@@ -1574,68 +1437,6 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
           </motion.div>
         )}
       </AnimatePresence>
-
-      {/* ======================================================== */}
-      {/* 5. BOTTOM BAR: Voice Note & Catalog Quick Trigger        */}
-      {/* ======================================================== */}
-      <footer
-        className="relative z-30 shrink-0 px-4 pb-3 pt-1 w-full max-w-md mx-auto bg-[#080C0E]/95 backdrop-blur-md border-t border-[#1A2529]"
-        style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 12px)' }}
-      >
-        <div className="bg-[#14181C] border border-[#222B35] rounded-full p-2 flex items-center justify-between shadow-2xl">
-          {/* Left (+) Button: Open Exercise Library */}
-          <button
-            type="button"
-            onClick={() => setShowAddExercisePicker(true)}
-            className="w-10 h-10 rounded-full bg-[#1C232B] border border-[#27323D] shadow-sm flex items-center justify-center text-[#E8E9E7] hover:text-[#58C995] hover:border-[#58C995] active:scale-95 transition-all cursor-pointer"
-            title="Добавить упражнение из каталога (+)"
-            aria-label="Добавить упражнение"
-          >
-            <Plus className="w-5 h-5 stroke-[2.2]" />
-          </button>
-
-          {/* Middle: "Зажмите и говорите" or current note */}
-          <button
-            type="button"
-            onClick={() => setShowNotePrompt(true)}
-            className="flex-1 px-4 text-left truncate cursor-pointer active:opacity-75 transition-opacity"
-            title="Нажмите для ввода заметки"
-          >
-            <span className="text-xs sm:text-sm text-[#8E9CA3] font-medium truncate block">
-              {isListeningVoice
-                ? '🎙 Слушаю... говорите'
-                : sessionNotes
-                ? `Заметка: ${sessionNotes}`
-                : 'Зажмите и говорите'}
-            </span>
-          </button>
-
-          {/* Right Action: Voice Input Microphone & Waveform */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={handleToggleVoice}
-              className={`w-10 h-10 rounded-full flex items-center justify-center transition-all cursor-pointer ${
-                isListeningVoice
-                  ? 'bg-[#E05353] text-white animate-pulse'
-                  : 'bg-[#1C232B] text-[#E8E9E7] hover:bg-[#252F39] active:scale-95'
-              }`}
-              title="Голосовой ввод"
-              aria-label="Микрофон"
-            >
-              {isListeningVoice ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-            </button>
-            <div className="w-10 h-10 rounded-full bg-black text-[#58C995] flex items-center justify-center shadow-inner">
-              <span className="flex items-center gap-0.5 h-3.5" aria-hidden="true">
-                <span className="w-0.5 h-2 bg-[#58C995] rounded-full" />
-                <span className="w-0.5 h-3.5 bg-[#58C995] rounded-full" />
-                <span className="w-0.5 h-1.5 bg-[#58C995] rounded-full" />
-                <span className="w-0.5 h-3 bg-[#58C995] rounded-full" />
-              </span>
-            </div>
-          </div>
-        </div>
-      </footer>
 
       {/* ======================================================== */}
       {/* 6. VISUALIZE ANATOMICAL MODAL                             */}
@@ -1996,38 +1797,6 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
         confirmText="Удалить упражнение"
         cancelText="Отмена"
         variant="danger"
-      />
-
-      {/* Confirmation Modal: Exit / Abort Workout */}
-      <ConfirmModal
-        isOpen={showExitConfirm}
-        onClose={() => setShowExitConfirm(false)}
-        onConfirm={() => {
-          flushDraftSave({ force: true });
-          setShowExitConfirm(false);
-          onCancel();
-        }}
-        title="Прервать тренировку?"
-        description="Текущий прогресс и выполненные подходы автоматически сохраняются в черновик. Вы сможете продолжить её в любое время."
-        confirmText="Прервать тренировку"
-        cancelText="Продолжить"
-        variant="warning"
-      />
-
-      {/* Prompt Modal: Session Notes */}
-      <PromptModal
-        isOpen={showNotePrompt}
-        onClose={() => setShowNotePrompt(false)}
-        onSubmit={(val) => {
-          updateSessionNotes(val);
-          setShowNotePrompt(false);
-        }}
-        title="Заметка к тренировке"
-        description="Добавьте примечание о самочувствии, рабочем оборудовании или нюансах выполнения."
-        initialValue={sessionNotes}
-        placeholder="Например: жим шел уверенно, в 3 подходе добавил паузу внизу..."
-        confirmText="Сохранить заметку"
-        cancelText="Отмена"
       />
 
       {/* Safety Guard: Confirm Anomalous Weight Jump */}
