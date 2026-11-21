@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.formcore.app',
-  appName: 'FORM',
+  appName: 'form',
   webDir: 'dist',
   backgroundColor: '#080D0E',
   android: {
