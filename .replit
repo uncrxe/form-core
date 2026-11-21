@@ -1,0 +1,5 @@
+run = "bun run dev"
+
+[[ports]]
+localPort = 3000
+externalPort = 80
