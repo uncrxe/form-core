@@ -393,7 +393,7 @@ export const WorkoutsTab: React.FC<WorkoutsTabProps> = ({
   return (
     <div className="w-full flex flex-col pb-4 space-y-3 font-sans select-none">
       {/* 1. Header & Title with Quick Start button */}
-      <div className="flex items-center justify-between gap-3 pt-1 px-0.5">
+      <div className="flex items-center justify-between gap-3 pt-2 px-0.5">
         <h1 className="text-xl sm:text-2xl font-black tracking-tight text-[#E8E9E7]">
           Тренировки
         </h1>

@@ -23,6 +23,7 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
     <nav
       aria-label="Основная навигация"
       className="fixed bottom-3 left-3 right-3 z-40 max-w-md mx-auto pointer-events-auto"
+      style={{ bottom: 'max(env(safe-area-inset-bottom, 0px), 12px)' }}
     >
       <div className="bg-[#11181B]/95 backdrop-blur-xl border border-[#1E282B] rounded-full p-1 shadow-[0_12px_32px_rgba(0,0,0,0.65)] grid grid-cols-4 items-center gap-1">
         {tabs.map((tab) => {

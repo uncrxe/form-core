@@ -758,9 +758,9 @@ function MainAppContent() {
 
   return (
     <AnimationProvider>
-      <div className="h-[100dvh] w-full bg-[#080D0E] text-[#E8E9E7] flex justify-center selection:bg-[#58C995] selection:text-black overflow-hidden">
+      <div className="h-full min-h-[100dvh] w-full bg-[#080D0E] text-[#E8E9E7] flex justify-center selection:bg-[#58C995] selection:text-black overflow-hidden">
         {/* Mobile Smartphone Frame Container */}
-        <div className="w-full max-w-md h-full bg-[#080D0E] flex flex-col relative px-3.5 sm:px-4 pt-2 pb-0 border-x border-[#161E21] shadow-2xl overflow-hidden">
+        <div className="w-full max-w-md h-full bg-[#080D0E] flex flex-col relative px-3.5 sm:px-4 pt-0 pb-0 sm:border-x sm:border-[#161E21] shadow-2xl overflow-hidden">
           {(storageErrorNotice || corruptedKeysCount > 0) && (
             <div
               role="alert"
@@ -815,7 +815,7 @@ function MainAppContent() {
                     initial="initial"
                     animate="animate"
                     exit="exit"
-                    className="w-full pb-28 pt-1"
+                    className="w-full pb-28 pt-[env(safe-area-inset-top,0px)]"
                   >
                     <OverviewTab
                       year={currentYear}
@@ -854,7 +854,7 @@ function MainAppContent() {
                     initial="initial"
                     animate="animate"
                     exit="exit"
-                    className="w-full pb-28 pt-1"
+                    className="w-full pb-28 pt-[env(safe-area-inset-top,0px)]"
                   >
                     <WorkoutsTab
                       programs={programs}
@@ -892,7 +892,7 @@ function MainAppContent() {
                     initial="initial"
                     animate="animate"
                     exit="exit"
-                    className="w-full pb-24 pt-1"
+                    className="w-full pb-24 pt-[env(safe-area-inset-top,0px)]"
                   >
                     <AnatomyTab />
                   </motion.div>
@@ -905,7 +905,7 @@ function MainAppContent() {
                     initial="initial"
                     animate="animate"
                     exit="exit"
-                    className="w-full pb-28 pt-1"
+                    className="w-full pb-28 pt-[env(safe-area-inset-top,0px)]"
                   >
                     <ProfileTab
                       profile={profile}

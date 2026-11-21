@@ -113,7 +113,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
   return (
     <div className="w-full flex flex-col pb-4 space-y-3">
       {/* 1. Верхняя часть: FORM с мятной точкой и дата */}
-      <header className="flex items-center justify-between gap-3 pt-1 px-0.5">
+      <header className="flex items-center justify-between gap-3 pt-2 px-0.5">
         <div className="flex items-center gap-1.5">
           <span className="text-xl sm:text-2xl font-black tracking-tight text-[#E8E9E7] whitespace-nowrap">
             FORM

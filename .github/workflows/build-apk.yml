@@ -40,6 +40,9 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
+      - name: Configure Android Fullscreen / Immersive Mode
+        run: node scripts/configure-android-fullscreen.mjs android
+
       - name: Build APK
         run: |
           cd android

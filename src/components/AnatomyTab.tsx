@@ -1469,7 +1469,7 @@ export const AnatomyTab: React.FC = () => {
       onTouchEnd={handleTouchEnd}
     >
       {/* Header & Controls: Title, Period selector & Reset (Swipe left/right controls drawer) */}
-      <div className="pt-1 px-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+      <div className="pt-2 px-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#F0F3F2] flex items-center gap-2.5">
             <Activity className="w-5 h-5 sm:w-6 sm:h-6 text-[#58C995]" />
