@@ -29,7 +29,7 @@ const HOST = getCliArg('--host') || process.env.HOST || '0.0.0.0';
 // API endpoint for AI program generation
 app.post('/api/generate-program', async (req, res) => {
   try {
-    const { goal, availableEquipmentIds, daysPerWeek, duration, experience, preferredDays, notes } = req.body;
+    const { goal, availableEquipmentIds, daysPerWeek, duration, experience, preferredDays, location, notes } = req.body;
     const apiKey = process.env.GEMINI_API_KEY;
 
     if (!apiKey || apiKey === 'MY_GEMINI_API_KEY' || apiKey.trim() === '') {
@@ -55,13 +55,21 @@ app.post('/api/generate-program', async (req, res) => {
       other: 'Другой инвентарь',
     };
 
-    const equipmentNames = Array.isArray(availableEquipmentIds) && availableEquipmentIds.length > 0
-      ? availableEquipmentIds.map((id: string) => EQUIPMENT_NAMES_RU[id] || id).join(', ')
+    const equipmentList: string[] = Array.isArray(availableEquipmentIds) ? availableEquipmentIds : [];
+    const equipmentNames = equipmentList.length > 0
+      ? equipmentList.map((id: string) => EQUIPMENT_NAMES_RU[id] || id).join(', ')
       : 'Только собственный вес (нет инвентаря)';
+
+    const locText = typeof location === 'string' && location.trim() ? location.trim() : 'Не указаны (определи по инвентарю)';
+    const isGymSetup =
+      locText.toLowerCase().includes('зал') ||
+      equipmentList.includes('gym_machines') ||
+      equipmentList.includes('barbell');
 
     const ai = new GoogleGenAI({ apiKey });
     const prompt = `Ты — элитный тренер по бодибилдингу и силовой подготовке. Составь научно обоснованную программу тренировок на русском языке:
 - Цель: ${goal || 'Набор мышечной массы'}
+- Условия тренировок: ${locText}
 - Строго доступный инвентарь (подбирай упражнения ТОЛЬКО из этого списка, никакого другого оборудования): ${equipmentNames}
 - Количество тренировок в неделю: ${daysPerWeek || 3}
 - Длительность одного занятия: ${duration || 60} минут
@@ -71,8 +79,13 @@ app.post('/api/generate-program', async (req, res) => {
 
 Требования:
 1. Обязательно учитывай время восстановления мышц: не ставь одни и те же основные мышечные группы подряд.
-2. Подбери оптимальное количество подходов (3-4) и повторений под цель.
-3. Укажи правильные мышечные группы (строго из списка: chest, back, shoulders, biceps, triceps, quads, hamstrings, glutes, calves, abs, lowerback, traps).
+2. Подбери оптимальное количество подходов (3-4) и повторений под цель и уровень подготовки.
+3. ${
+      isGymSetup
+        ? 'В тренажёрном зале отдавай приоритет упражнениям со штангой, гантелями и тренажёрами. Не предлагай простые домашние упражнения (например, обычные отжимания или приседания без веса) вместо полноценных упражнений на ту же мышечную группу; допускай их только как дополнительные при необходимости.'
+        : 'Для домашних/уличных тренировок используй исключительно доступный пользователю инвентарь и упражнения с собственным весом.'
+    }
+4. Укажи правильные мышечные группы (строго из списка: chest, lats, shoulders, rear_delts, biceps, triceps, quads, hamstrings, glutes, calves, abs, lowerback, traps).
 
 Верни СТРОГО чистый JSON по следующей схеме (без markdown разметки):
 {

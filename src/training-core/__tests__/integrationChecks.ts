@@ -2764,6 +2764,436 @@ export async function runProgramGeneratorIntegrationTests(): Promise<TestCaseRes
     )
   );
 
+  // 6. Режим зала vs дома в generateWorkoutProgram (обновление одиночных домашних упражнений от AI и разрешение доп. упражнений)
+  results.push(
+    await runCase(
+      'Условия тренировок: в полном зале простые отжимания/приседания без веса не подменяют силовые, но допустимы как доп. упражнения',
+      async () => {
+        // А) Зал (full_gym + location: 'В зале'): одиночные домашние упражнения от AI заменяются на зальные,
+        // а дополнительное домашнее упражнение при уже имеющемся жиме штанги сохраняется
+        await withMockEnv(
+          async () => ({
+            ok: true,
+            json: async () => ({
+              success: true,
+              program: {
+                name: 'AI Gym Test',
+                workouts: [
+                  {
+                    dayName: 'День 1: Грудь и Ноги',
+                    targetMuscleGroups: ['chest', 'quads'],
+                    exercises: [
+                      { name: 'Отжимания классические', targetMuscle: 'chest', sets: 3, reps: 15 },
+                      { name: 'Приседания с собственным весом', targetMuscle: 'quads', sets: 3, reps: 15 },
+                    ],
+                  },
+                  {
+                    dayName: 'День 2: Грудь (База + Дополнение)',
+                    targetMuscleGroups: ['chest'],
+                    exercises: [
+                      { name: 'Жим штанги лёжа', targetMuscle: 'chest', sets: 4, reps: 8 },
+                      { name: 'Отжимания классические', targetMuscle: 'chest', sets: 3, reps: 15 },
+                    ],
+                  },
+                ],
+              },
+            }),
+          }),
+          async () => {
+            StorageService.updateProfile({ age: 30, weightKg: 80 });
+            StorageService.applyEquipmentPreset('full_gym');
+            StorageService.saveUserParameters({
+              ...StorageService.getUserParameters(),
+              location: 'В зале',
+              level: 'Средний',
+            });
+
+            const res = await generateWorkoutProgram({
+              goal: 'Развитие мышц',
+              daysPerWeek: 2,
+              duration: 60,
+              experience: 'Средний (1-3 года)',
+              preferredDays: ['Пн', 'Чт'],
+            });
+
+            const day1 = res.program.workouts[0].exercises;
+            if (day1.some((e) => e.requiredEquipment === 'bodyweight')) {
+              throw new Error(
+                `В полноценном зале одиночные домашние упражнения должны были замениться на зальные: ${day1.map((e) => `${e.name}(${e.requiredEquipment})`).join(', ')}`
+              );
+            }
+
+            const day2Names = res.program.workouts[1].exercises.map((e) => e.name);
+            if (!day2Names.includes('Жим штанги лёжа') || !day2Names.includes('Отжимания классические')) {
+              throw new Error(
+                `Дополнительные домашние упражнения при наличии основного зального должны допускаться: ${day2Names.join(', ')}`
+              );
+            }
+          }
+        );
+
+        // Б) Домашний режим (fallback на алгоритмический генератор с home_minimal + location: 'Дома')
+        await withMockEnv(
+          async () => ({
+            ok: true,
+            json: async () => ({ success: false, fallback: true }),
+          }),
+          async () => {
+            StorageService.updateProfile({ age: 26, weightKg: 70 });
+            StorageService.applyEquipmentPreset('home_minimal');
+            StorageService.saveUserParameters({
+              ...StorageService.getUserParameters(),
+              location: 'Дома',
+              level: 'Начинающий',
+            });
+
+            const homeRes = await generateWorkoutProgram({
+              goal: 'Общая физическая подготовка',
+              daysPerWeek: 3,
+              duration: 45,
+              experience: 'Новичок (до 6 месяцев)',
+              preferredDays: ['Пн', 'Ср', 'Пт'],
+            });
+
+            const allowedHome = new Set(['bodyweight', 'pullup_bar', 'resistance_bands', 'jump_rope']);
+            const homeAll = homeRes.program.workouts.flatMap((w) => w.exercises);
+            if (homeAll.length === 0) {
+              throw new Error('Домашний режим должен сгенерировать упражнения');
+            }
+            for (const ex of homeAll) {
+              if (!allowedHome.has(ex.requiredEquipment || '')) {
+                throw new Error(`Домашний режим использовал недоступное оборудование: ${ex.name} (${ex.requiredEquipment})`);
+              }
+            }
+          }
+        );
+
+        return 'Интеграция зального приоритета, допустимых дополнений и домашнего режима подтверждена';
+      }
+    )
+  );
+
+  // 7. API generateWorkoutProgram: пустые, пробельные и некорректные значения location и experience
+  results.push(
+    await runCase(
+      'API generateWorkoutProgram: пустые, пробельные и некорректные location и experience безопасно определяют среду и уровень по умолчанию',
+      async () => {
+        // А) Fallback на локальный генератор с full_gym и пробелами в location / experience
+        await withMockEnv(
+          async () => ({
+            ok: true,
+            json: async () => ({ success: false, fallback: true }),
+          }),
+          async () => {
+            StorageService.updateProfile({ age: 30, weightKg: 80 });
+            StorageService.applyEquipmentPreset('full_gym');
+            StorageService.saveUserParameters({
+              ...StorageService.getUserParameters(),
+              location: '   ' as any,
+              level: '   ' as any,
+            });
+
+            const res = await generateWorkoutProgram({
+              goal: 'Развитие мышц',
+              daysPerWeek: 3,
+              duration: 60,
+              experience: '   ',
+              location: '   ',
+              preferredDays: ['Пн', 'Ср', 'Пт'],
+            });
+
+            if (!res.program.name.includes('Средний')) {
+              throw new Error(`При пустом/пробельном experience ожидался дефолт 'Средний': ${res.program.name}`);
+            }
+            const chestEx = res.program.workouts[0].exercises.find((e) =>
+              e.targetMuscle.startsWith('chest')
+            );
+            if (!chestEx || chestEx.requiredEquipment !== 'barbell') {
+              throw new Error(
+                `При full_gym и пробельной location среда должна определяться как зал (barbell), получено: ${chestEx?.name} (${chestEx?.requiredEquipment})`
+              );
+            }
+          }
+        );
+
+        // Б) AI-путь с некорректными типами/значениями location и experience при full_gym
+        await withMockEnv(
+          async () => ({
+            ok: true,
+            json: async () => ({
+              success: true,
+              program: {
+                name: 'AI Invalid Params Gym Test',
+                workouts: [
+                  {
+                    dayName: 'День 1',
+                    targetMuscleGroups: ['chest'],
+                    exercises: [
+                      { name: 'Отжимания классические', targetMuscle: 'chest', sets: 3, reps: 15 },
+                    ],
+                  },
+                ],
+              },
+            }),
+          }),
+          async () => {
+            StorageService.updateProfile({ age: 29, weightKg: 78 });
+            StorageService.applyEquipmentPreset('full_gym');
+            StorageService.saveUserParameters({
+              ...StorageService.getUserParameters(),
+              location: '' as any,
+              level: '' as any,
+            });
+
+            const res = await generateWorkoutProgram({
+              goal: 'Развитие мышц',
+              daysPerWeek: 2,
+              duration: 60,
+              experience: 42 as any,
+              location: 'Марс_999' as any,
+              preferredDays: ['Пн', 'Чт'],
+            });
+
+            const ex = res.program.workouts[0].exercises[0];
+            if (!ex || ex.requiredEquipment === 'bodyweight') {
+              throw new Error(
+                `При full_gym и некорректных location/experience AI-путь должен определить среду зала и заменить одиночные отжимания на силовой вариант, получено: ${ex?.name}`
+              );
+            }
+          }
+        );
+
+        // В) Fallback с home_minimal и невалидными location/experience -> строгий домашний режим
+        await withMockEnv(
+          async () => ({
+            ok: true,
+            json: async () => ({ success: false, fallback: true }),
+          }),
+          async () => {
+            StorageService.updateProfile({ age: 25, weightKg: 70 });
+            StorageService.applyEquipmentPreset('home_minimal');
+            StorageService.saveUserParameters({
+              ...StorageService.getUserParameters(),
+              location: '' as any,
+              level: '' as any,
+            });
+
+            const homeRes = await generateWorkoutProgram({
+              goal: 'Общая физическая подготовка',
+              daysPerWeek: 3,
+              duration: 60,
+              experience: 'unknown_level_xyz',
+              location: null as any,
+              preferredDays: ['Пн', 'Ср', 'Пт'],
+            });
+
+            const allowedHome = new Set(['bodyweight', 'pullup_bar', 'resistance_bands', 'jump_rope']);
+            const allEx = homeRes.program.workouts.flatMap((w) => w.exercises);
+            if (allEx.length === 0 || allEx.some((e) => !allowedHome.has(e.requiredEquipment || ''))) {
+              throw new Error(
+                `При home_minimal и невалидной location должен выбираться только домашний инвентарь`
+              );
+            }
+          }
+        );
+
+        return 'API корректно обрабатывает пустые, пробельные и некорректные значения location и experience';
+      }
+    )
+  );
+
+  // 8. API generateWorkoutProgram: исключение всех зальных упражнений для группы мышц через excludedExercises
+  results.push(
+    await runCase(
+      'API generateWorkoutProgram: при исключении всех зальных упражнений группы мышц выбирается безопасный резерв без обхода Safety Guard',
+      async () => {
+        const catalog = getUnifiedCatalog(StorageService.getCustomExercises());
+        const excludedNonBodyweightChest = Array.from(
+          new Set(
+            catalog
+              .filter(
+                (entry) =>
+                  entry.primaryMuscle.startsWith('chest') &&
+                  entry.requiredEquipment !== 'bodyweight'
+              )
+              .map((entry) => entry.name)
+          )
+        );
+        const excludedNormSet = new Set(
+          excludedNonBodyweightChest.map((n) => n.trim().toLowerCase().replace(/ё/g, 'е'))
+        );
+
+        // А) AI-путь: AI предлагает исключённый жим штанги, а все зальные жимы/сведения груди заблокированы
+        await withMockEnv(
+          async () => ({
+            ok: true,
+            json: async () => ({
+              success: true,
+              program: {
+                name: 'AI Excluded Chest Gym Test',
+                workouts: [
+                  {
+                    dayName: 'День 1: Грудь и Ноги',
+                    targetMuscleGroups: ['chest', 'quads'],
+                    exercises: [
+                      { name: 'Жим штанги лёжа', targetMuscle: 'chest', sets: 4, reps: 8 },
+                      { name: 'Приседания со штангой', targetMuscle: 'quads', sets: 4, reps: 8 },
+                    ],
+                  },
+                ],
+              },
+            }),
+          }),
+          async () => {
+            StorageService.updateProfile({ age: 30, weightKg: 82 });
+            StorageService.applyEquipmentPreset('full_gym');
+            StorageService.saveUserParameters({
+              ...StorageService.getUserParameters(),
+              location: 'В зале',
+              level: 'Средний',
+              excludedExercises: excludedNonBodyweightChest,
+            });
+
+            const res = await generateWorkoutProgram({
+              goal: 'Развитие мышц',
+              daysPerWeek: 2,
+              duration: 60,
+              experience: 'Средний (1-3 года)',
+              preferredDays: ['Пн', 'Чт'],
+              location: 'В зале',
+              excludedExercises: excludedNonBodyweightChest,
+            });
+
+            const day1 = res.program.workouts[0].exercises;
+            for (const ex of day1) {
+              if (excludedNormSet.has(ex.name.trim().toLowerCase().replace(/ё/g, 'е'))) {
+                throw new Error(`Исключённое упражнение попало в AI-программу: ${ex.name}`);
+              }
+            }
+            const chestRes = day1.find((e) => e.targetMuscle.startsWith('chest'));
+            const quadsRes = day1.find((e) => e.targetMuscle.startsWith('quads'));
+            if (!chestRes || chestRes.requiredEquipment !== 'bodyweight') {
+              throw new Error(
+                `При исключении всех зальных упражнений груди AI-путь должен выбрать безопасный bodyweight-резерв, получено: ${chestRes?.name} (${chestRes?.requiredEquipment})`
+              );
+            }
+            if (!quadsRes || quadsRes.name !== 'Приседания со штангой') {
+              throw new Error(
+                `Неисключённые группы (ноги) должны сохранять зальные упражнения, получено: ${quadsRes?.name}`
+              );
+            }
+            const launchSafety = checkWorkoutLaunchSafety(
+              day1.map((e) => ({ name: e.name, targetMuscle: e.targetMuscle }))
+            );
+            if (!launchSafety.allowed) {
+              throw new Error(`Safety Guard заблокировал AI-резерв: ${launchSafety.vetoReasons.join('; ')}`);
+            }
+          }
+        );
+
+        // Б) Fallback на алгоритмический путь при исключении всех зальных упражнений на грудь
+        await withMockEnv(
+          async () => ({
+            ok: true,
+            json: async () => ({ success: false, fallback: true }),
+          }),
+          async () => {
+            StorageService.updateProfile({ age: 30, weightKg: 82 });
+            StorageService.applyEquipmentPreset('full_gym');
+            StorageService.saveUserParameters({
+              ...StorageService.getUserParameters(),
+              location: 'В зале',
+              level: 'Средний',
+              excludedExercises: excludedNonBodyweightChest,
+            });
+
+            const res = await generateWorkoutProgram({
+              goal: 'Развитие мышц',
+              daysPerWeek: 3,
+              duration: 60,
+              experience: 'Средний (1-3 года)',
+              preferredDays: ['Пн', 'Ср', 'Пт'],
+              location: 'В зале',
+              excludedExercises: excludedNonBodyweightChest,
+            });
+
+            const allEx = res.program.workouts.flatMap((w) => w.exercises);
+            for (const ex of allEx) {
+              if (excludedNormSet.has(ex.name.trim().toLowerCase().replace(/ё/g, 'е'))) {
+                throw new Error(`Исключённое упражнение попало в локальную программу: ${ex.name}`);
+              }
+            }
+            const chestRes = res.program.workouts[0].exercises.find((e) =>
+              e.targetMuscle.startsWith('chest')
+            );
+            if (!chestRes || chestRes.requiredEquipment !== 'bodyweight') {
+              throw new Error(
+                `В локальном API при исключении всех зальных жимов ожидался bodyweight-резерв, получено: ${chestRes?.name}`
+              );
+            }
+            const launchSafety = checkWorkoutLaunchSafety(
+              allEx.map((e) => ({ name: e.name, targetMuscle: e.targetMuscle }))
+            );
+            if (!launchSafety.allowed) {
+              throw new Error(`Safety Guard не прошёл для локального резерва: ${launchSafety.vetoReasons.join('; ')}`);
+            }
+          }
+        );
+
+        // В) Полное исключение всех упражнений каталога: AI-путь обязан вернуть ошибку, а не маскировать обход
+        await withMockEnv(
+          async () => ({
+            ok: true,
+            json: async () => ({
+              success: true,
+              program: {
+                name: 'AI All Excluded Test',
+                workouts: [
+                  {
+                    dayName: 'День 1',
+                    targetMuscleGroups: ['chest'],
+                    exercises: [
+                      { name: 'Жим штанги лёжа', targetMuscle: 'chest', sets: 4, reps: 8 },
+                    ],
+                  },
+                ],
+              },
+            }),
+          }),
+          async () => {
+            StorageService.applyEquipmentPreset('full_gym');
+            const allCatalogNames = Array.from(new Set(catalog.map((e) => e.name)));
+            StorageService.saveUserParameters({
+              ...StorageService.getUserParameters(),
+              location: 'В зале',
+              excludedExercises: allCatalogNames,
+            });
+
+            let threw = false;
+            try {
+              await generateWorkoutProgram({
+                goal: 'Сила',
+                daysPerWeek: 2,
+                duration: 60,
+                experience: 'Средний',
+                preferredDays: ['Пн', 'Чт'],
+                location: 'В зале',
+                excludedExercises: allCatalogNames,
+              });
+            } catch (err: any) {
+              threw = String(err?.message || '').includes('Не удалось составить программу');
+            }
+            if (!threw) {
+              throw new Error('При полном исключении всех упражнений API не должен обходить Safety Guard или маскировать ошибку');
+            }
+          }
+        );
+
+        return 'Исключение всех зальных упражнений для группы мышц и полный запрет корректно обработаны без обхода Safety Guard';
+      }
+    )
+  );
+
   return results;
 }
 
@@ -3298,6 +3728,354 @@ export async function runActiveWorkoutAutosaveTests(): Promise<TestCaseResult[]>
           return `Перехвачена гонка rev1->rev2: финально сохранено ${finalSet.weightKg} кг × ${finalSet.reps}`;
         } finally {
           StorageService.saveActiveDraft = origSaveDraft;
+          try {
+            flushSyncFn(() => root.unmount());
+          } catch {
+            // ignore
+          }
+          await new Promise((r) => setTimeout(r, 30));
+          ctx.cleanup();
+        }
+      }
+    );
+
+    // 6. Упражнение с отягощением без истории: отображает «Не задано», не подставляет 0, сохраняет введённый вес и переносит в следующую тренировку
+    await runScenario(
+      'Упражнение с отягощением без истории показывает «Не задано», позволяет задать вес, сохраняет в черновике и подставляет при повторном запуске',
+      async () => {
+        const { resolveInitialExerciseSets } = await import('../../services/storage');
+        const ctx = setupReactDomTestEnv();
+        const container = ctx.dom.window.document.getElementById('root')!;
+        const root = createRootFn(container);
+
+        try {
+          ctx.store.set('form_schema_version_v1', '11');
+          StorageService.updateProfile({ age: 30, weightKg: 80 });
+
+          const initialSets = resolveInitialExerciseSets({
+            exerciseName: 'Жим гантелей лёжа',
+            exerciseId: 'dumbbell_bench_press_flat',
+            targetMuscle: 'chest_mid',
+            requiredEquipment: 'dumbbells_adjustable',
+            setsCount: 2,
+            defaultReps: 10,
+            isBodyweight: false,
+          });
+          if (initialSets.some((s) => s.weightKg !== null)) {
+            throw new Error(`Ожидался weightKg=null без истории, получено: ${JSON.stringify(initialSets)}`);
+          }
+
+          const sessionNoHist = {
+            id: `sess_weighted_no_hist_${Date.now()}`,
+            name: 'Грудь без истории',
+            date: formatLocalIsoDate(new Date()),
+            startTime: '12:00',
+            durationMinutes: 0,
+            totalVolumeKg: 0,
+            completedSets: 0,
+            status: 'in_progress' as const,
+            exercises: [
+              {
+                id: 'ex_w_1',
+                exerciseId: 'dumbbell_bench_press_flat',
+                name: 'Жим гантелей лёжа',
+                targetMuscle: 'chest' as const,
+                isBodyweight: false,
+                requiredEquipment: 'dumbbells_adjustable' as const,
+                restSeconds: 90,
+                sets: initialSets,
+              },
+            ],
+          };
+
+          flushSyncFn(() => {
+            root.render(
+              React.createElement(ActiveWorkoutModal, {
+                session: sessionNoHist,
+                onSave: (completed: any) => StorageService.saveWorkoutSession(completed),
+                onCancel: () => {},
+              })
+            );
+          });
+          await new Promise((r) => setTimeout(r, 25));
+
+          const card = container.querySelector('[data-testid="exercise-card-0"]');
+          if (!card) throw new Error('Карточка упражнения не найдена');
+          const gaugeText = card.querySelector('[data-testid="weight-gauge-0"]')?.textContent || '';
+          if (!gaugeText.includes('Не задано') || gaugeText.includes('0 кг')) {
+            throw new Error(`Без истории ожидалось «Не задано», получено: «${gaugeText}»`);
+          }
+
+          // Открываем модалку редактирования: поле веса должно быть пустым, а изменение только повторов не должно сбрасывать null в 0
+          const gaugeBtn = card.querySelector('button[data-testid="weight-gauge-0"]') as HTMLButtonElement | null;
+          if (!gaugeBtn) throw new Error('Кнопка редактирования веса не найдена');
+          flushSyncFn(() => gaugeBtn.click());
+
+          const doc = ctx.dom.window.document;
+          const modalInput = doc.body.querySelector('input[type="number"]') as HTMLInputElement | null;
+          if (!modalInput) throw new Error('Поле ввода веса в модальном окне не найдено');
+          if (modalInput.value !== '') {
+            throw new Error(`Поле ввода веса без истории должно открываться пустым, получено: «${modalInput.value}»`);
+          }
+
+          const modalPlus1Rep = Array.from(doc.body.querySelectorAll('button')).find(
+            (b) => (b.textContent || '').trim() === '+1'
+          ) as HTMLButtonElement | undefined;
+          const modalSaveBtn = Array.from(doc.body.querySelectorAll('button')).find(
+            (b) => (b.textContent || '').trim() === 'Сохранить'
+          ) as HTMLButtonElement | undefined;
+          if (!modalPlus1Rep || !modalSaveBtn) throw new Error('Не найдены кнопки +1/Сохранить в модалке');
+          flushSyncFn(() => modalPlus1Rep.click());
+          flushSyncFn(() => modalSaveBtn.click());
+
+          const afterRepsOnlyGauge = card.querySelector('[data-testid="weight-gauge-0"]')?.textContent || '';
+          if (!afterRepsOnlyGauge.includes('Не задано')) {
+            throw new Error(`После изменения только повторов вес должен оставаться «Не задано», получено: «${afterRepsOnlyGauge}»`);
+          }
+
+          // Вводим рабочий вес 24 кг через модалку
+          flushSyncFn(() => gaugeBtn.click());
+          const modalInput2 = doc.body.querySelector('input[type="number"]') as HTMLInputElement | null;
+          const modalSaveBtn2 = Array.from(doc.body.querySelectorAll('button')).find(
+            (b) => (b.textContent || '').trim() === 'Сохранить'
+          ) as HTMLButtonElement | undefined;
+          if (!modalInput2 || !modalSaveBtn2) throw new Error('Не найдены input/Сохранить при повторном открытии');
+
+          const nativeInputSetter = Object.getOwnPropertyDescriptor(
+            ctx.dom.window.HTMLInputElement.prototype,
+            'value'
+          )?.set;
+          nativeInputSetter?.call(modalInput2, '24');
+          flushSyncFn(() => {
+            modalInput2.dispatchEvent(new ctx.dom.window.Event('input', { bubbles: true }));
+            modalInput2.dispatchEvent(new ctx.dom.window.Event('change', { bubbles: true }));
+          });
+          flushSyncFn(() => modalSaveBtn2.click());
+
+          // Сбрасываем/завершаем через unmount и повторно открываем черновик
+          flushSyncFn(() => root.unmount());
+          const restoredDraft = StorageService.getActiveDraft();
+          if (!restoredDraft || restoredDraft.exercises[0].sets[0].weightKg !== 24) {
+            throw new Error(`В черновике должен сохраниться вес 24 кг, получено: ${JSON.stringify(restoredDraft?.exercises?.[0]?.sets?.[0])}`);
+          }
+
+          const root2 = createRootFn(container);
+          try {
+            flushSyncFn(() => {
+              root2.render(
+                React.createElement(ActiveWorkoutModal, {
+                  session: restoredDraft,
+                  onSave: (completed: any) => StorageService.saveWorkoutSession(completed),
+                  onCancel: () => {},
+                  isRestoredDraft: true,
+                })
+              );
+            });
+            await new Promise((r) => setTimeout(r, 25));
+
+            const restoredGauge = container.querySelector('[data-testid="weight-gauge-0"]')?.textContent || '';
+            if (!restoredGauge.includes('24')) {
+              throw new Error(`После восстановления черновика ожидалось 24 кг, получено: «${restoredGauge}»`);
+            }
+
+            // Отмечаем подход выполненным и завершаем тренировку
+            const controls2 = getControls(ctx.dom.window.document, container);
+            flushSyncFn(() => controls2.set1Btn!.click());
+            flushSyncFn(() => controls2.finishBtn!.click());
+            const confirmFinishBtn = controls2.findBodyButton('Подтвердить и сохранить в историю');
+            if (!confirmFinishBtn) throw new Error('Не найдена кнопка подтверждения завершения');
+            flushSyncFn(() => confirmFinishBtn.click());
+
+            // Следующая тренировка обязана автоматически подставить сохранённые 24 кг
+            const nextWorkoutSets = resolveInitialExerciseSets({
+              exerciseName: 'Жим гантелей лёжа',
+              exerciseId: 'dumbbell_bench_press_flat',
+              targetMuscle: 'chest_mid',
+              requiredEquipment: 'dumbbells_adjustable',
+              setsCount: 3,
+              defaultReps: 10,
+              isBodyweight: false,
+            });
+            if (!nextWorkoutSets.every((s) => s.weightKg === 24)) {
+              throw new Error(`На следующей тренировке ожидалось 24 кг, получено: ${nextWorkoutSets.map((s) => s.weightKg).join(',')}`);
+            }
+          } finally {
+            try {
+              flushSyncFn(() => root2.unmount());
+            } catch {
+              // ignore
+            }
+          }
+
+          return 'Вес без истории отображается как «Не задано», вводится вручную, переживает рестарт черновика и подставляется в следующую тренировку';
+        } finally {
+          try {
+            flushSyncFn(() => root.unmount());
+          } catch {
+            // ignore
+          }
+          await new Promise((r) => setTimeout(r, 30));
+          ctx.cleanup();
+        }
+      }
+    );
+
+    // 7. Bodyweight-only vs isBodyweight с доп. весом (pullup_bar): отображение, скрытие +/- веса, сохранение повторов и подходов
+    await runScenario(
+      'Упражнения только с собственным весом блокируют вес и скрывают +/-, а упражнения с isBodyweight: true на турнике допускают доп. вес (классификация не по названию)',
+      async () => {
+        const ctx = setupReactDomTestEnv();
+        const container = ctx.dom.window.document.getElementById('root')!;
+        const root = createRootFn(container);
+
+        try {
+          ctx.store.set('form_schema_version_v1', '11');
+          StorageService.updateProfile({ age: 30, weightKg: 76 });
+
+          const sessionMixed = {
+            id: `sess_bw_mix_${Date.now()}`,
+            name: 'Смешанный тест',
+            date: formatLocalIsoDate(new Date()),
+            startTime: '12:00',
+            durationMinutes: 0,
+            totalVolumeKg: 0,
+            completedSets: 0,
+            status: 'in_progress' as const,
+            exercises: [
+              // Индекс 0: strictly bodyweight-only, намеренно с «обманным» именем (проверяем, что тип берётся из характеристик, а не имени)
+              {
+                id: 'ex_bw_only',
+                exerciseId: 'pushups_classic',
+                name: 'Тестовое движение со штангой в названии',
+                targetMuscle: 'chest' as const,
+                isBodyweight: true,
+                requiredEquipment: 'bodyweight' as const,
+                restSeconds: 60,
+                sets: [
+                  { setNumber: 1, weightKg: 0, reps: 15, completed: false },
+                  { setNumber: 2, weightKg: 0, reps: 15, completed: false },
+                ],
+              },
+              // Индекс 1: isBodyweight: true, но requiredEquipment: 'pullup_bar' (допускает доп. вес!)
+              {
+                id: 'ex_bw_weighted',
+                exerciseId: 'pullups_classic',
+                name: 'Тестовое движение X',
+                targetMuscle: 'lats' as const,
+                isBodyweight: true,
+                requiredEquipment: 'pullup_bar' as const,
+                restSeconds: 90,
+                sets: [
+                  { setNumber: 1, weightKg: null, reps: 8, completed: false },
+                ],
+              },
+            ],
+          };
+
+          flushSyncFn(() => {
+            root.render(
+              React.createElement(ActiveWorkoutModal, {
+                session: sessionMixed,
+                onSave: () => ({ ok: true, error: null }),
+                onCancel: () => {},
+              })
+            );
+          });
+          await new Promise((r) => setTimeout(r, 25));
+
+          // Проверка карточки 0: strictly bodyweight-only
+          const card0 = container.querySelector('[data-testid="exercise-card-0"]');
+          if (!card0) throw new Error('Карточка bodyweight-only не найдена');
+          const gauge0 = card0.querySelector('[data-testid="weight-gauge-0"]');
+          const bwLabel0 = card0.querySelector('[data-testid="bodyweight-only-label-0"]');
+          if (!gauge0 || !(gauge0.textContent || '').includes('Собственный вес')) {
+            throw new Error(`На датчике bodyweight-only ожидалось «Собственный вес», получено: «${gauge0?.textContent}»`);
+          }
+          if (!bwLabel0 || !(bwLabel0.textContent || '').includes('Собственный вес')) {
+            throw new Error(`В панели bodyweight-only ожидалось «Собственный вес», получено: «${bwLabel0?.textContent}»`);
+          }
+          if (gauge0.tagName === 'BUTTON') {
+            throw new Error('Датчик bodyweight-only не должен открывать редактирование веса');
+          }
+          const card0Buttons = Array.from(card0.querySelectorAll('button'));
+          if (
+            card0Buttons.some(
+              (b) =>
+                b.getAttribute('aria-label') === 'Уменьшить вес' ||
+                b.getAttribute('aria-label') === 'Увеличить вес'
+            )
+          ) {
+            throw new Error('Кнопки + и - для веса должны быть полностью скрыты у bodyweight-only упражнения');
+          }
+
+          // Повторения и добавление подхода у bodyweight-only обязаны работать
+          const repsPlus0 = card0Buttons.find(
+            (b) =>
+              (b.textContent || '').trim() === '+' &&
+              (b.parentElement?.textContent || '').includes('Повт:')
+          );
+          const addSet0 = card0Buttons.find((b) => (b.textContent || '').includes('Сет'));
+          if (!repsPlus0 || !addSet0) throw new Error('Кнопки повторений или добавления сета не найдены у bodyweight-only');
+          flushSyncFn(() => repsPlus0.click()); // 15 -> 16
+          flushSyncFn(() => addSet0.click()); // 2 -> 3 подхода
+
+          // Проверка карточки 1: isBodyweight: true + pullup_bar -> вес не заблокирован!
+          const card1 = container.querySelector('[data-testid="exercise-card-1"]');
+          if (!card1) throw new Error('Карточка pullup_bar не найдена');
+          const gauge1 = card1.querySelector('[data-testid="weight-gauge-1"]') as HTMLButtonElement | null;
+          if (!gauge1 || !(gauge1.textContent || '').includes('Не задано')) {
+            throw new Error(`Для упражнения на турнике без истории ожидалось «Не задано», получено: «${gauge1?.textContent}»`);
+          }
+          if (gauge1.tagName !== 'BUTTON') {
+            throw new Error('Для упражнения на турнике датчик веса должен быть кликабельным');
+          }
+          const weightPlus1 = Array.from(card1.querySelectorAll('button')).find(
+            (b) => b.getAttribute('aria-label') === 'Увеличить вес'
+          ) as HTMLButtonElement | undefined;
+          const weightMinus1 = Array.from(card1.querySelectorAll('button')).find(
+            (b) => b.getAttribute('aria-label') === 'Уменьшить вес'
+          ) as HTMLButtonElement | undefined;
+          if (!weightPlus1 || !weightMinus1) {
+            throw new Error('Кнопки +/- веса должны быть доступны для упражнения с isBodyweight: true и pullup_bar');
+          }
+
+          // Проверяем ввод дополнительного веса 15 кг через модалку + уменьшение кнопкой «-» (15 -> 12.5)
+          flushSyncFn(() => gauge1.click());
+          const doc = ctx.dom.window.document;
+          const modalInput = doc.body.querySelector('input[type="number"]') as HTMLInputElement | null;
+          const modalSave = Array.from(doc.body.querySelectorAll('button')).find(
+            (b) => (b.textContent || '').trim() === 'Сохранить'
+          ) as HTMLButtonElement | undefined;
+          if (!modalInput || !modalSave) {
+            throw new Error('Модалка редактирования веса не открылась для pullup_bar');
+          }
+          const nativeSetter = Object.getOwnPropertyDescriptor(
+            ctx.dom.window.HTMLInputElement.prototype,
+            'value'
+          )?.set;
+          nativeSetter?.call(modalInput, '15');
+          flushSyncFn(() => {
+            modalInput.dispatchEvent(new ctx.dom.window.Event('input', { bubbles: true }));
+            modalInput.dispatchEvent(new ctx.dom.window.Event('change', { bubbles: true }));
+          });
+          flushSyncFn(() => modalSave.click());
+          flushSyncFn(() => weightMinus1.click()); // 15 -> 12.5
+
+          // Размонтируем (синхронный flush черновика) и проверяем сохранённый черновик
+          flushSyncFn(() => root.unmount());
+          const savedDraft = StorageService.getActiveDraft();
+          const ex0Sets = savedDraft?.exercises?.[0]?.sets;
+          const ex1Sets = savedDraft?.exercises?.[1]?.sets;
+
+          if (!ex0Sets || ex0Sets.length !== 3 || ex0Sets[0].reps !== 16 || ex0Sets.some((s) => s.weightKg !== 0)) {
+            throw new Error(`Bodyweight-only должен сохранить 3 подхода, reps=16 и weightKg=0, получено: ${JSON.stringify(ex0Sets)}`);
+          }
+          if (!ex1Sets || ex1Sets[0].weightKg !== 12.5) {
+            throw new Error(`Упражнение с pullup_bar должно сохранить дополнительный вес 12.5 кг, получено: ${JSON.stringify(ex1Sets)}`);
+          }
+
+          return 'Bodyweight-only скрывает кнопки веса и редактирует повторы/подходы; pullup_bar с isBodyweight=true позволяет задать доп. вес';
+        } finally {
           try {
             flushSyncFn(() => root.unmount());
           } catch {

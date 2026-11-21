@@ -337,13 +337,17 @@ function MainAppContent() {
         const resolvedSecondary = normalizeMuscleListPure(rawSec).filter(
           (m) => m !== resolvedPrimary
         );
+        const resolvedIsBodyweight =
+          typeof ex.isBodyweight === 'boolean'
+            ? ex.isBodyweight
+            : Boolean(catalogEntry?.isBodyweight);
         return {
           id: `ex_${idx}_${Date.now()}`,
           exerciseId: ex.exerciseId || catalogEntry?.id || `ex_${idx}`,
           name: ex.name,
           targetMuscle: resolvedPrimary,
           secondaryMuscles: resolvedSecondary,
-          isBodyweight: ex.isBodyweight,
+          isBodyweight: resolvedIsBodyweight,
           requiredEquipment: ex.requiredEquipment || catalogEntry?.requiredEquipment,
           restSeconds: ex.restSeconds || 90,
           technique: ex.technique || catalogEntry?.technique,
@@ -356,7 +360,7 @@ function MainAppContent() {
             setsCount: ex.sets || 3,
             defaultReps: ex.reps || 10,
             explicitTargetWeight: ex.targetWeight,
-            isBodyweight: Boolean(ex.isBodyweight),
+            isBodyweight: resolvedIsBodyweight,
           }),
         };
       }),

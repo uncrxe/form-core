@@ -36,6 +36,7 @@ import {
   getUnifiedCatalog,
   findExerciseInUnifiedCatalog,
   resolveExerciseInUnifiedCatalog,
+  isBodyweightOnlyExercise,
 } from '../catalog';
 import {
   validateAndMigrateBackup,
@@ -83,6 +84,8 @@ import {
   generateLocalTemplateProgram,
   isEquipmentAvailable,
   validateProgramExerciseCandidate,
+  resolveTrainingEnvironment,
+  parseExperienceTier,
 } from '../../services/programGenerator';
 import { STRENGTH_PROGRAMS, MOBILITY_PROGRAMS } from '../../data/directionsCatalog';
 import { FullExerciseItem } from '../../data/exerciseTypes';
@@ -2426,12 +2429,12 @@ export function runTrainingCoreTestSuite(): TestSuiteSummary {
       });
       assert(initSets.length === 3, 'Должно быть сформировано 3 подхода');
       assert(
-        initSets.every((s) => s.weightKg === 0 && s.reps === 10 && s.completed === false),
-        'Все подходы нового упражнения без истории должны начинаться с 0 кг'
+        initSets.every((s) => s.weightKg === null && s.reps === 10 && s.completed === false),
+        'Все подходы нового упражнения с отягощением без истории не должны получать автоматические 0 кг (ожидается null)'
       );
     });
 
-    return 'Готовые программы без чужих весов; новое упражнение стартует с 0 кг';
+    return 'Готовые программы без чужих весов; новое упражнение с отягощением без истории стартует с weightKg=null';
   });
 
   // 44. Упражнение с историей получает последний сохранённый вес
@@ -5274,6 +5277,609 @@ export function runTrainingCoreTestSuite(): TestSuiteSummary {
     );
 
     return 'Все граничные условия аудита (raw:, сортировка, будущее, невалидные, legacy) подтверждены';
+  });
+
+  // 82. Генератор программ: Полноценный зал — приоритет штанги/гантелей/тренажёров, учёт цели, уровня и структуры
+  test('Program Generator (Conditions)', 'Полноценный зал: приоритет штанги/гантелей/тренажёров вместо простых отжиманий и учёт цели/уровня/структуры', () => {
+    withIsolatedMockStorage(() => {
+      StorageService.updateProfile({ age: 29, weightKg: 82 });
+      StorageService.applyEquipmentPreset('full_gym');
+
+      // 1) Даже при пустой локации '' пресет full_gym включает режим зала
+      StorageService.saveUserParameters({
+        goal: 'Развитие мышц',
+        level: 'Средний',
+        location: '' as any,
+        daysPerWeek: 3,
+        durationMinutes: 60,
+        availableDays: ['Пн', 'Ср', 'Пт'],
+        preferredMuscles: [],
+        excludedExercises: [],
+        healthRestrictions: [],
+        notes: '',
+      });
+
+      const gymHypertrophy = generateLocalTemplateProgram({
+        goal: 'Развитие мышц',
+        daysPerWeek: 3,
+        duration: 60,
+        experience: 'Средний (1-3 года)',
+        preferredDays: ['Пн', 'Ср', 'Пт'],
+      });
+      assert(gymHypertrophy.workouts.length === 3, 'Ожидалось 3 тренировочных дня');
+      const hypertrophyNames = gymHypertrophy.workouts.flatMap((d) => d.exercises.map((e) => e.name));
+      assert(
+        !hypertrophyNames.includes('Отжимания классические') &&
+          !hypertrophyNames.includes('Приседания с собственным весом'),
+        `В полноценном зале простые домашние упражнения не должны подменяться вместо зальных: ${hypertrophyNames.join(', ')}`
+      );
+      const day1Chest = gymHypertrophy.workouts[0].exercises.filter((e) => e.targetMuscle.startsWith('chest'));
+      assert(
+        day1Chest.length >= 1 && day1Chest[0].requiredEquipment === 'barbell',
+        `Первое упражнение на грудь в зале при среднем уровне должно быть со штангой, получено: ${day1Chest[0]?.name} (${day1Chest[0]?.requiredEquipment})`
+      );
+
+      // 2) Явный режим зала: Новичок (Выносливость) vs Опытный (Сила, 5 дней)
+      StorageService.saveUserParameters({
+        ...StorageService.getUserParameters(),
+        location: 'В зале',
+      });
+      const gymBeginnerEndurance = generateLocalTemplateProgram({
+        goal: 'Выносливость',
+        daysPerWeek: 3,
+        duration: 45,
+        experience: 'Новичок (до 6 месяцев)',
+        preferredDays: ['Пн', 'Ср', 'Пт'],
+        location: 'В зале',
+      });
+      const begPushEx = gymBeginnerEndurance.workouts[0].exercises;
+      assert(
+        begPushEx.every((e) => e.requiredEquipment !== 'bodyweight'),
+        `У новичка в зале с полным инвентарём Push-день не должен строиться на bodyweight: ${begPushEx.map((e) => e.name).join(', ')}`
+      );
+      assert(
+        begPushEx.every((e) => e.reps === 15 && e.restSeconds === 45),
+        'Для цели «Выносливость» должны выставляться 15 повторений и отдых 45 сек'
+      );
+
+      const gymStrength5Days = generateLocalTemplateProgram({
+        goal: 'Сила',
+        daysPerWeek: 5,
+        duration: 75,
+        experience: 'Опытный (3+ года)',
+        preferredDays: ['Пн', 'Вт', 'Ср', 'Пт', 'Сб'],
+        location: 'В зале',
+      });
+      assert(gymStrength5Days.workouts.length === 5, `Для 5 дней ожидалось 5 тренировок, получено ${gymStrength5Days.workouts.length}`);
+      const strengthChest = gymStrength5Days.workouts[0].exercises[0];
+      assert(
+        strengthChest.requiredEquipment === 'barbell' && strengthChest.reps === 6 && strengthChest.restSeconds === 120,
+        `Силовой слот груди должен быть со штангой и 6 повторениями/120с отдыха, получено ${strengthChest.name} (${strengthChest.reps}x${strengthChest.restSeconds})`
+      );
+    });
+    return 'Режим полноценного зала корректно приоритизирует штангу, гантели и тренажёры под цель, уровень и сплит';
+  });
+
+  // 83. Генератор программ: Домашний режим — строго доступный инвентарь и упражнения с собственным весом
+  test('Program Generator (Conditions)', 'Домашний режим: использует только доступное домашнее оборудование и упражнения с собственным весом', () => {
+    withIsolatedMockStorage(() => {
+      StorageService.updateProfile({ age: 27, weightKg: 72 });
+      StorageService.saveUserParameters({
+        goal: 'Общая физическая подготовка',
+        level: 'Начинающий',
+        location: 'Дома',
+        daysPerWeek: 3,
+        durationMinutes: 60,
+        availableDays: ['Пн', 'Ср', 'Пт'],
+        preferredMuscles: [],
+        excludedExercises: [],
+        healthRestrictions: [],
+        notes: '',
+      });
+
+      // А) home_minimal: bodyweight, pullup_bar, resistance_bands, jump_rope
+      StorageService.applyEquipmentPreset('home_minimal');
+      const homeMinimalProg = generateLocalTemplateProgram({
+        goal: 'Общая физическая подготовка',
+        daysPerWeek: 3,
+        duration: 60,
+        experience: 'Новичок (до 6 месяцев)',
+        preferredDays: ['Пн', 'Ср', 'Пт'],
+        location: 'Дома',
+      });
+      const allowedMinimal = new Set(['bodyweight', 'pullup_bar', 'resistance_bands', 'jump_rope']);
+      const minimalExercises = homeMinimalProg.workouts.flatMap((d) => d.exercises);
+      assert(minimalExercises.length >= 10, 'Для home_minimal должна формироваться полная программа');
+      for (const ex of minimalExercises) {
+        assert(
+          allowedMinimal.has(ex.requiredEquipment || ''),
+          `Домашняя программа не смеет брать недоступный инвентарь: ${ex.name} (${ex.requiredEquipment})`
+        );
+      }
+      assert(
+        minimalExercises.some((e) => e.name === 'Отжимания классические') &&
+          minimalExercises.some((e) => e.name === 'Приседания с собственным весом'),
+        'В домашнем режиме без гантелей должны использоваться базовые упражнения с собственным весом'
+      );
+
+      // Б) home_dumbbells: гантели + турник + брусья + скамья + резинки + свой вес (без штанги и тренажёров!)
+      StorageService.applyEquipmentPreset('home_dumbbells');
+      const homeDumbbellsProg = generateLocalTemplateProgram({
+        goal: 'Развитие мышц',
+        daysPerWeek: 3,
+        duration: 60,
+        experience: 'Средний (1-3 года)',
+        preferredDays: ['Пн', 'Ср', 'Пт'],
+        location: 'Дома',
+      });
+      const allowedHomeDb = new Set([
+        'bodyweight',
+        'pullup_bar',
+        'dip_bars',
+        'dumbbells_adjustable',
+        'bench',
+        'resistance_bands',
+      ]);
+      const dbExercises = homeDumbbellsProg.workouts.flatMap((d) => d.exercises);
+      for (const ex of dbExercises) {
+        assert(
+          allowedHomeDb.has(ex.requiredEquipment || ''),
+          `В home_dumbbells запрещены штанга и тренажёры, получено: ${ex.name} (${ex.requiredEquipment})`
+        );
+      }
+      const legsDay = homeDumbbellsProg.workouts[2].exercises.map((e) => e.name);
+      const bulgarianCount = legsDay.filter((n) => n.toLowerCase().includes('болгарск')).length;
+      assert(
+        bulgarianCount <= 1,
+        `В одном дне не должны дублироваться однотипные болгарские приседания: ${legsDay.join(', ')}`
+      );
+    });
+    return 'Домашний режим строго ограничивается доступным инвентарём и упражнениями с собственным весом';
+  });
+
+  // 84. Отсутствие безусловного запрета домашних/bodyweight упражнений в зале (резерв и Safety Guard)
+  test('Program Generator (Conditions)', 'В зале bodyweight-упражнения не запрещены безусловно и срабатывают как безопасный резерв при ограничениях', () => {
+    withIsolatedMockStorage(() => {
+      StorageService.updateProfile({ age: 31, weightKg: 80 });
+      StorageService.applyEquipmentPreset('full_gym');
+
+      // Исключаем все силовые/тренажёрные жимы груди — генератор не должен падать или ломать грудной слот,
+      // а должен допустить отжимания на брусьях / классические отжимания
+      const excludedWeightedChest = [
+        'Жим штанги лёжа',
+        'Жим штанги лежа',
+        'Жим штанги узким хватом',
+        'Жим штанги на наклонной скамье',
+        'Жим гантелей лёжа',
+        'Жим гантелей на наклонной скамье',
+        'Жим гантелей на наклонной скамье головой вниз',
+        'Разведение гантелей лёжа',
+        'Разведение гантелей на наклонной скамье',
+        'Сведение рук в кроссовере',
+        'Сведение рук в тренажёре',
+        'Жим в тренажёре сидя',
+        'Пуловер с гантелью',
+        'Отжимания с дополнительным весом',
+        'Отжимания с упором на гантели',
+      ];
+      StorageService.saveUserParameters({
+        goal: 'Развитие мышц',
+        level: 'Средний',
+        location: 'В зале',
+        daysPerWeek: 3,
+        durationMinutes: 45,
+        availableDays: ['Пн', 'Ср', 'Пт'],
+        preferredMuscles: [],
+        excludedExercises: excludedWeightedChest,
+        healthRestrictions: [],
+        notes: '',
+      });
+
+      const fallbackProgram = generateLocalTemplateProgram({
+        goal: 'Развитие мышц',
+        daysPerWeek: 3,
+        duration: 45,
+        experience: 'Средний (1-3 года)',
+        preferredDays: ['Пн', 'Ср', 'Пт'],
+        location: 'В зале',
+      });
+      const chestEx = fallbackProgram.workouts[0].exercises.find((e) => e.targetMuscle.startsWith('chest'));
+      assert(
+        Boolean(chestEx && chestEx.isBodyweight),
+        `При блокировке всех силовых жимов в зале должен допускаться безопасный bodyweight-резерв, получено: ${chestEx?.name}`
+      );
+      // При этом в других мышечных группах того же дня без ограничений (плечи, трицепс) приоритет зального инвентаря сохраняется
+      const shouldersEx = fallbackProgram.workouts[0].exercises.find((e) =>
+        ['shoulders', 'front_delts', 'side_delts'].includes(e.targetMuscle)
+      );
+      assert(
+        Boolean(shouldersEx && shouldersEx.requiredEquipment !== 'bodyweight'),
+        `Для плеч без ограничений должен сохраняться приоритет зального инвентаря, получено: ${shouldersEx?.name}`
+      );
+    });
+    return 'Bodyweight-упражнения не запрещены безусловно и корректно работают как резерв при ограничениях';
+  });
+
+  // 85. Пустые, пробельные и некорректные значения location и experience в генераторе
+  test('Program Generator (Validation)', 'Пустые, пробельные и некорректные значения location и experience безопасно определяют среду и уровень по умолчанию', () => {
+    withIsolatedMockStorage(() => {
+      const fullGymSet = new Set([
+        'bodyweight',
+        'pullup_bar',
+        'dip_bars',
+        'dumbbells_adjustable',
+        'dumbbells_fixed',
+        'barbell',
+        'bench',
+        'gym_machines',
+        'crossover',
+      ]);
+      const homeMinSet = new Set(['bodyweight', 'pullup_bar', 'resistance_bands', 'jump_rope']);
+
+      // 1) Прямые проверки resolveTrainingEnvironment и parseExperienceTier
+      for (const badLoc of ['', '   ', '\t\n', 'Марс-999', 'unknown_place', 123 as any, null as any, undefined]) {
+        assert(
+          resolveTrainingEnvironment(badLoc, fullGymSet) === 'gym',
+          `При full_gym и location=${String(badLoc)} ожидалась среда 'gym'`
+        );
+        assert(
+          resolveTrainingEnvironment(badLoc, homeMinSet) === 'home',
+          `При home_minimal и location=${String(badLoc)} ожидалась среда 'home'`
+        );
+      }
+
+      for (const badExp of ['', '   ', 'unknown_tier_xyz', '999', 42 as any, null as any, undefined]) {
+        assert(
+          parseExperienceTier(badExp) === 'intermediate',
+          `Для некорректного/пустого experience=${String(badExp)} ожидался уровень 'intermediate'`
+        );
+      }
+
+      // 2) generateLocalTemplateProgram с пробелами и невалидными типами при full_gym -> среда gym + уровень по умолчанию Средний
+      StorageService.updateProfile({ age: 30, weightKg: 80 });
+      StorageService.applyEquipmentPreset('full_gym');
+      StorageService.saveUserParameters({
+        goal: 'Развитие мышц',
+        level: '   ' as any,
+        location: '   ' as any,
+        daysPerWeek: 3,
+        durationMinutes: 60,
+        availableDays: ['Пн', 'Ср', 'Пт'],
+        preferredMuscles: [],
+        excludedExercises: [],
+        healthRestrictions: [],
+        notes: '',
+      });
+
+      const whitespaceGymProg = generateLocalTemplateProgram({
+        goal: 'Развитие мышц',
+        daysPerWeek: 3,
+        duration: 60,
+        experience: '   ',
+        location: '   ',
+        preferredDays: ['Пн', 'Ср', 'Пт'],
+      });
+      assert(
+        whitespaceGymProg.name.includes('Средний'),
+        `При пробельном experience должно использоваться значение по умолчанию 'Средний': ${whitespaceGymProg.name}`
+      );
+      const day1ChestWs = whitespaceGymProg.workouts[0].exercises.find((e) => e.targetMuscle.startsWith('chest'));
+      assert(
+        Boolean(day1ChestWs && day1ChestWs.requiredEquipment === 'barbell' && day1ChestWs.sets === 4 && day1ChestWs.reps === 10),
+        `При full_gym и пробельных параметрах ожидался зальный жим 4x10, получено: ${day1ChestWs?.name} (${day1ChestWs?.sets}x${day1ChestWs?.reps})`
+      );
+
+      const invalidTypeGymProg = generateLocalTemplateProgram({
+        goal: 'Сила',
+        daysPerWeek: 3,
+        duration: 60,
+        experience: 123 as any,
+        location: 'Космодром_X' as any,
+        preferredDays: ['Пн', 'Ср', 'Пт'],
+      });
+      const strengthChestInv = invalidTypeGymProg.workouts[0].exercises[0];
+      assert(
+        strengthChestInv.requiredEquipment === 'barbell' && strengthChestInv.sets === 4 && strengthChestInv.reps === 6,
+        `При некорректных location/experience в full_gym должна выбираться зальная база и intermediate-схема (4x6), получено: ${strengthChestInv.name} (${strengthChestInv.sets}x${strengthChestInv.reps})`
+      );
+
+      // 3) generateLocalTemplateProgram с home_minimal и некорректной локацией/опытом -> домашняя среда и доступный инвентарь
+      StorageService.applyEquipmentPreset('home_minimal');
+      const allowedHomeMin = new Set(['bodyweight', 'pullup_bar', 'resistance_bands', 'jump_rope']);
+      const invalidHomeProg = generateLocalTemplateProgram({
+        goal: 'Общая физическая подготовка',
+        daysPerWeek: 3,
+        duration: 60,
+        experience: '???непонятно',
+        location: '???неизвестно',
+        preferredDays: ['Пн', 'Ср', 'Пт'],
+      });
+      const homeExercises = invalidHomeProg.workouts.flatMap((d) => d.exercises);
+      assert(homeExercises.length >= 8, 'При home_minimal и невалидной локации должна строиться полноценная домашняя программа');
+      assert(
+        homeExercises.every((e) => allowedHomeMin.has(e.requiredEquipment || '')),
+        'При home_minimal и невалидной локации не должно просачиваться зальное оборудование'
+      );
+    });
+    return 'Пустые, пробельные и некорректные location/experience безопасно обрабатываются без сбоев';
+  });
+
+  // 86. Исключение всех зальных упражнений для мышечной группы через excludedExercises без обхода Safety Guard
+  test('Program Generator (Safety & Reserves)', 'При исключении всех зальных упражнений для мышечной группы через excludedExercises выбирается безопасный резерв без обхода Safety Guard', () => {
+    withIsolatedMockStorage(() => {
+      StorageService.updateProfile({ age: 30, weightKg: 80 });
+      StorageService.applyEquipmentPreset('full_gym');
+
+      const catalog = getUnifiedCatalog(StorageService.getCustomExercises());
+      const weightedQuadsNames = Array.from(
+        new Set(
+          catalog
+            .filter(
+              (entry) =>
+                entry.primaryMuscle.startsWith('quads') &&
+                entry.requiredEquipment !== 'bodyweight'
+            )
+            .map((entry) => entry.name)
+        )
+      );
+      assert(weightedQuadsNames.length >= 10, 'Ожидался полный список силовых упражнений на квадрицепсы в каталоге');
+
+      StorageService.saveUserParameters({
+        goal: 'Развитие мышц',
+        level: 'Средний',
+        location: 'В зале',
+        daysPerWeek: 3,
+        durationMinutes: 60,
+        availableDays: ['Пн', 'Ср', 'Пт'],
+        preferredMuscles: [],
+        excludedExercises: weightedQuadsNames,
+        healthRestrictions: [],
+        notes: '',
+      });
+
+      const legsFallbackProg = generateLocalTemplateProgram({
+        goal: 'Развитие мышц',
+        daysPerWeek: 3,
+        duration: 60,
+        experience: 'Средний (1-3 года)',
+        preferredDays: ['Пн', 'Ср', 'Пт'],
+        location: 'В зале',
+        excludedExercises: weightedQuadsNames,
+      });
+
+      const excludedNorm = new Set(weightedQuadsNames.map((n) => n.trim().toLowerCase().replace(/ё/g, 'е')));
+      const allExercises = legsFallbackProg.workouts.flatMap((d) => d.exercises);
+      for (const ex of allExercises) {
+        assert(
+          !excludedNorm.has(ex.name.trim().toLowerCase().replace(/ё/g, 'е')),
+          `Исключённое через excludedExercises упражнение не должно попадать в программу: ${ex.name}`
+        );
+      }
+
+      const legsDayQuads = legsFallbackProg.workouts[2].exercises.find((e) =>
+        e.targetMuscle.startsWith('quads')
+      );
+      assert(
+        Boolean(legsDayQuads && legsDayQuads.requiredEquipment === 'bodyweight'),
+        `При исключении всех зальных упражнений на квадрицепсы должен выбираться безопасный bodyweight-резерв, получено: ${legsDayQuads?.name} (${legsDayQuads?.requiredEquipment})`
+      );
+
+      // Другие мышечные группы (грудь, спина) без ограничений сохраняют зальное оборудование
+      const day1Chest = legsFallbackProg.workouts[0].exercises.find((e) =>
+        e.targetMuscle.startsWith('chest')
+      );
+      assert(
+        Boolean(day1Chest && day1Chest.requiredEquipment === 'barbell'),
+        `Для груди без ограничений должен сохраняться приоритет штанги, получено: ${day1Chest?.name}`
+      );
+
+      const launchSafety = checkWorkoutLaunchSafety(
+        allExercises.map((e) => ({ name: e.name, targetMuscle: e.targetMuscle }))
+      );
+      assert(
+        launchSafety.allowed,
+        `Сформированная программа должна проходить Safety Guard без нарушений: ${launchSafety.vetoReasons.join('; ')}`
+      );
+
+      // Проверка отсутствия небезопасного fallback: если исключены ВСЕ упражнения доступного инвентаря,
+      // генератор обязан выбросить явную ошибку, а не нарушать ограничения пользователя
+      const allBarbellNames = Array.from(
+        new Set(catalog.filter((e) => e.requiredEquipment === 'barbell').map((e) => e.name))
+      );
+      let threwOnTotalBlock = false;
+      try {
+        generateLocalTemplateProgram(
+          {
+            goal: 'Сила',
+            daysPerWeek: 3,
+            duration: 60,
+            experience: 'Средний',
+            preferredDays: ['Пн', 'Ср', 'Пт'],
+            location: 'В зале',
+            excludedExercises: allBarbellNames,
+          },
+          ['barbell']
+        );
+      } catch (err: any) {
+        threwOnTotalBlock = String(err?.message || '').includes('Не удалось составить программу');
+      }
+      assert(
+        threwOnTotalBlock,
+        'При исключении всех допустимых упражнений генератор обязан выбросить ошибку, а не обходить Safety Guard или инвентарь'
+      );
+    });
+    return 'Исключение всех зальных упражнений для группы мышц обрабатывается через безопасный резерв без обхода Safety Guard';
+  });
+
+  // 87. Классификация strictly bodyweight-only vs weighted/optional-weight строго по каталогу и requiredEquipment (без проверки названия)
+  test('Рабочие веса и история', 'isBodyweightOnlyExercise и resolveInitialExerciseSets опираются на характеристики каталога и инвентарь, а не на название', () => {
+    withIsolatedMockStorage((store) => {
+      store.set('form_schema_version_v1', '11');
+
+      // 1) Упражнения с отягощением -> не bodyweight-only, без истории weightKg=null
+      assert(
+        isBodyweightOnlyExercise({
+          exerciseId: 'barbell_bench_press_flat',
+          name: 'Жим штанги лёжа',
+          isBodyweight: false,
+          requiredEquipment: 'barbell',
+        }) === false,
+        'Штанга не является strictly bodyweight-only'
+      );
+
+      // 2) Упражнения с isBodyweight: true, но с внешним оборудованием (турник, брусья, гиперэкстензия) -> допускают доп. вес
+      assert(
+        isBodyweightOnlyExercise({
+          exerciseId: 'pullups_classic',
+          name: 'Подтягивания классические',
+          isBodyweight: true,
+          requiredEquipment: 'pullup_bar',
+        }) === false,
+        'Подтягивания на турнике допускают дополнительное отягощение'
+      );
+      assert(
+        isBodyweightOnlyExercise({
+          exerciseId: 'dips_chest',
+          name: 'Отжимания на брусьях',
+          isBodyweight: true,
+          requiredEquipment: 'dip_bars',
+        }) === false,
+        'Отжимания на брусьях допускают дополнительное отягощение'
+      );
+      assert(
+        isBodyweightOnlyExercise({
+          exerciseId: 'hyperextension_classic',
+          name: 'Гиперэкстензия',
+          isBodyweight: true,
+          requiredEquipment: 'gym_machines',
+        }) === false,
+        'Гиперэкстензия в тренажёре допускает дополнительное отягощение'
+      );
+
+      // 3) Упражнения строго с собственным весом (bodyweight) -> weightKg=0 и блокировка редактирования веса
+      assert(
+        isBodyweightOnlyExercise({
+          exerciseId: 'pushups_classic',
+          name: 'Отжимания классические',
+          isBodyweight: true,
+          requiredEquipment: 'bodyweight',
+        }) === true,
+        'Классические отжимания (requiredEquipment=bodyweight) должны определяться как strictly bodyweight-only'
+      );
+      assert(
+        isBodyweightOnlyExercise({
+          exerciseId: 'plank_classic',
+          name: 'Планка на предплечьях',
+          isBodyweight: true,
+          requiredEquipment: 'bodyweight',
+        }) === true,
+        'Планка (requiredEquipment=bodyweight) должна определяться как strictly bodyweight-only'
+      );
+
+      // 4) Независимость от названия упражнения: ключевые слова в имени не влияют на классификацию
+      assert(
+        isBodyweightOnlyExercise({
+          name: 'Отжимания с собственным весом в названии, но на брусьях',
+          isBodyweight: true,
+          requiredEquipment: 'dip_bars',
+        }) === false,
+        'Название не должно превращать упражнение с dip_bars в strictly bodyweight-only'
+      );
+      assert(
+        isBodyweightOnlyExercise({
+          name: 'Жим штанги со 100 кг в названии, но без отягощения по метаданным',
+          isBodyweight: true,
+          requiredEquipment: 'bodyweight',
+        }) === true,
+        'Метаданные isBodyweight=true + requiredEquipment=bodyweight важнее названия'
+      );
+      assert(
+        isBodyweightOnlyExercise({
+          name: 'Свободное движение без ключевых слов',
+          isBodyweight: true,
+          requiredEquipment: 'pullup_bar',
+        }) === false,
+        'Неизвестное имя с pullup_bar допускает дополнительный вес'
+      );
+      assert(
+        isBodyweightOnlyExercise({
+          name: 'Свободное движение без ключевых слов 2',
+          isBodyweight: true,
+          requiredEquipment: 'bodyweight',
+        }) === true,
+        'Неизвестное имя с bodyweight классифицируется как strictly bodyweight-only'
+      );
+
+      // 5) resolveInitialExerciseSets: без истории -> null для weighted/optional-weight, 0 для bodyweight-only
+      const pullupInitNoHistory = resolveInitialExerciseSets({
+        exerciseName: 'Подтягивания классические',
+        exerciseId: 'pullups_classic',
+        requiredEquipment: 'pullup_bar',
+        setsCount: 3,
+        defaultReps: 8,
+        isBodyweight: true,
+      });
+      assert(
+        pullupInitNoHistory.every((s) => s.weightKg === null),
+        `Подтягивания без истории должны начинаться с weightKg=null, получено: ${pullupInitNoHistory.map((s) => s.weightKg).join(',')}`
+      );
+
+      const pushupInit = resolveInitialExerciseSets({
+        exerciseName: 'Отжимания классические',
+        exerciseId: 'pushups_classic',
+        requiredEquipment: 'bodyweight',
+        setsCount: 3,
+        defaultReps: 15,
+        explicitTargetWeight: 20, // должен игнорироваться для bodyweight-only
+        isBodyweight: true,
+      });
+      assert(
+        pushupInit.every((s) => s.weightKg === 0),
+        `Bodyweight-only упражнение всегда получает weightKg=0, получено: ${pushupInit.map((s) => s.weightKg).join(',')}`
+      );
+
+      // 6) История дополнительного веса для подтягиваний сохраняется и подставляется
+      StorageService.saveWorkoutSession({
+        id: 'w_pullup_hist',
+        name: 'Спина',
+        date: '2026-11-15',
+        startTime: '18:00',
+        durationMinutes: 45,
+        totalVolumeKg: 1000,
+        completedSets: 2,
+        status: 'completed',
+        exercises: [
+          {
+            id: 'ex_pu',
+            exerciseId: 'pullups_classic',
+            name: 'Подтягивания классические',
+            targetMuscle: 'lats',
+            isBodyweight: true,
+            requiredEquipment: 'pullup_bar',
+            restSeconds: 90,
+            sets: [
+              { setNumber: 1, weightKg: 12.5, reps: 8, completed: true },
+              { setNumber: 2, weightKg: 15, reps: 6, completed: true },
+            ],
+          },
+        ],
+      });
+
+      const pullupInitWithHist = resolveInitialExerciseSets({
+        exerciseName: 'Подтягивания классические',
+        exerciseId: 'pullups_classic',
+        requiredEquipment: 'pullup_bar',
+        setsCount: 3,
+        defaultReps: 8,
+        isBodyweight: true,
+      });
+      assert(
+        pullupInitWithHist.map((s) => s.weightKg).join(',') === '12.5,15,15',
+        `Подтягивания с историей должны подставлять сохранённый доп. вес (12.5,15,15), получено: ${pullupInitWithHist.map((s) => s.weightKg).join(',')}`
+      );
+    });
+
+    return 'Классификация и инициализация подходов работают строго по каталогу/инвентарю для weighted, optional-weight и bodyweight-only';
   });
 
   const passed = results.filter((r) => r.passed).length;

@@ -5,7 +5,7 @@ import {
   MUSCLE_DEFINITIONS,
 } from '../types/workout';
 import { StorageService } from '../services/storage';
-import { findExerciseInUnifiedCatalog } from '../training-core/catalog';
+import { findExerciseInUnifiedCatalog, isBodyweightOnlyExercise } from '../training-core/catalog';
 import {
   Check,
   Plus,
@@ -57,55 +57,31 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = ({
     );
   }, [exercise.exerciseId, exercise.name, exercise.targetMuscle]);
 
-  // Equipment type and icon detection for tile
+  // Equipment type and icon detection strictly from catalog & exercise metadata (no name matching)
   const equipmentInfo = useMemo(() => {
-    const nameLow = exercise.name.toLowerCase();
     const reqEq = exercise.requiredEquipment || catalogItem?.requiredEquipment;
+    const isBwOnly = isBodyweightOnlyExercise(exercise, StorageService.getCustomExercises());
 
-    if (
-      exercise.isBodyweight ||
-      catalogItem?.isBodyweight ||
-      reqEq === 'bodyweight' ||
-      nameLow.includes('подтягиван') ||
-      nameLow.includes('отжиман') ||
-      nameLow.includes('планк') ||
-      nameLow.includes('брус') ||
-      nameLow.includes('пресс')
-    ) {
+    if (isBwOnly || reqEq === 'bodyweight') {
       return { label: 'Свой вес', icon: Shield };
     }
-    if (reqEq === 'barbell' || nameLow.includes('штанг') || nameLow.includes('barbell')) {
+    if (reqEq === 'pullup_bar' || reqEq === 'dip_bars') {
+      return { label: 'Турник / Брусья', icon: Shield };
+    }
+    if (reqEq === 'barbell') {
       return { label: 'Штанга', icon: Dumbbell };
     }
-    if (
-      reqEq === 'dumbbells_adjustable' ||
-      reqEq === 'dumbbells_fixed' ||
-      nameLow.includes('гантел') ||
-      nameLow.includes('dumbbell')
-    ) {
+    if (reqEq === 'dumbbells_adjustable' || reqEq === 'dumbbells_fixed') {
       return { label: 'Гантели', icon: Dumbbell };
     }
-    if (
-      reqEq === 'gym_machines' ||
-      nameLow.includes('тренажёр') ||
-      nameLow.includes('машин') ||
-      nameLow.includes('блоч') ||
-      nameLow.includes('блок') ||
-      nameLow.includes('кроссовер') ||
-      nameLow.includes('cable')
-    ) {
+    if (reqEq === 'gym_machines' || reqEq === 'crossover') {
       return { label: 'Тренажёр', icon: Target };
     }
-    if (
-      nameLow.includes('бег') ||
-      nameLow.includes('кардио') ||
-      nameLow.includes('вело') ||
-      nameLow.includes('эллипс')
-    ) {
+    if (reqEq === 'jump_rope') {
       return { label: 'Кардио', icon: Activity };
     }
     return { label: 'Другое', icon: Dumbbell };
-  }, [exercise.name, exercise.isBodyweight, exercise.requiredEquipment, catalogItem]);
+  }, [exercise, catalogItem]);
 
   const EquipmentIcon = equipmentInfo.icon;
 
@@ -551,7 +527,10 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = ({
 
           <AnimatePresence initial={false}>
             {exercise.sets.map((set, setIndex) => {
-              const showWeight = !isBodyweightOrCardio || showWeightMap[setIndex] || set.weightKg > 0;
+              const showWeight =
+                !isBodyweightOrCardio ||
+                showWeightMap[setIndex] ||
+                (typeof set.weightKg === 'number' && set.weightKg > 0);
 
               return (
                 <motion.div
@@ -627,8 +606,14 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = ({
                           <input
                             type="text"
                             inputMode="decimal"
-                            value={set.weightKg === 0 && !exercise.isBodyweight ? '' : set.weightKg}
-                            placeholder="0 кг"
+                            value={
+                              set.weightKg === null ||
+                              set.weightKg === undefined ||
+                              (set.weightKg === 0 && !exercise.isBodyweight)
+                                ? ''
+                                : set.weightKg
+                            }
+                            placeholder="Не задано"
                             onFocus={(e) => {
                               setFocusedRowIndex(setIndex);
                               e.target.select();

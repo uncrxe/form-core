@@ -312,3 +312,47 @@ export function findExerciseInUnifiedCatalog(
     preferredPrimaryMuscle
   ).entry;
 }
+
+/**
+ * Определяет по характеристикам упражнения и инвентарю из каталога (без анализа названия),
+ * выполняется ли упражнение СТРОГО только с собственным весом (без возможности доп. отягощения).
+ * Упражнения с isBodyweight: true и внешним инвентарём (pullup_bar, dip_bars, gym_machines и др.)
+ * могут выполняться с дополнительным весом и не считаются strictly bodyweight-only.
+ */
+export function isBodyweightOnlyExercise(
+  exercise: {
+    exerciseId?: string | null;
+    name?: string | null;
+    targetMuscle?: string | null;
+    isBodyweight?: boolean | null;
+    requiredEquipment?: string | null;
+  },
+  customExercises: FullExerciseItem[] = []
+): boolean {
+  const catalogEntry = findExerciseInUnifiedCatalog(
+    exercise.exerciseId,
+    exercise.name,
+    customExercises,
+    exercise.targetMuscle
+  );
+
+  const resolvedIsBodyweight =
+    typeof exercise.isBodyweight === 'boolean'
+      ? exercise.isBodyweight
+      : Boolean(catalogEntry?.isBodyweight);
+
+  if (!resolvedIsBodyweight) {
+    return false;
+  }
+
+  const rawEquipment =
+    typeof exercise.requiredEquipment === 'string' && exercise.requiredEquipment.trim()
+      ? exercise.requiredEquipment.trim()
+      : catalogEntry?.requiredEquipment;
+
+  if (!rawEquipment) {
+    return true;
+  }
+
+  return rawEquipment === 'bodyweight';
+}

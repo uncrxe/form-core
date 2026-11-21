@@ -417,14 +417,16 @@ export interface UserFitnessParameters {
   excludedExercises: string[];
   healthRestrictions: string[];
   notes?: string;
+  trainingExperienceMonths?: number;
+  priorSports?: SportType[];
 }
 
 export interface ExerciseSet {
   setNumber: number;
-  weightKg: number;
+  weightKg: number | null;
   reps: number;
   completed: boolean;
-  previousWeightKg?: number;
+  previousWeightKg?: number | null;
   previousReps?: number;
   note?: string;
   isAutoFilled?: boolean;
@@ -462,6 +464,8 @@ export interface ProgramExerciseTemplate {
   repsMin?: number;
   repsMax?: number;
   targetWeight: number;
+  targetWeightOrigin?: 'user' | 'auto' | 'none';
+  weightRecommendationReason?: string;
   restSeconds: number;
   technique?: string;
   notes?: string;
@@ -659,6 +663,8 @@ export interface UserProfile {
   fitnessGoal: string;
   experienceLevel: string;
   streakDays: number;
+  trainingExperienceMonths?: number;
+  priorSports?: SportType[];
 }
 
 export type SportType =

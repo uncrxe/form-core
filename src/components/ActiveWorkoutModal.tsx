@@ -9,7 +9,7 @@ import {
 } from '../types/workout';
 import { StorageService, resolveInitialExerciseSets } from '../services/storage';
 import { SafeWriteResult } from '../services/migrations';
-import { findExerciseInUnifiedCatalog } from '../training-core/catalog';
+import { findExerciseInUnifiedCatalog, isBodyweightOnlyExercise } from '../training-core/catalog';
 import { calculateWorkoutMetrics } from '../training-core/coreMath';
 import { normalizeMuscleKeyPure, normalizeMuscleListPure } from '../training-core/muscles';
 import {
@@ -116,7 +116,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
   const [showAddExercisePicker, setShowAddExercisePicker] = useState<boolean>(false);
   const [showFinishSummary, setShowFinishSummary] = useState<boolean>(false);
   const [editingTarget, setEditingTarget] = useState<{ exIndex: number; setIndex: number } | null>(null);
-  const [editingWeightDraft, setEditingWeightDraft] = useState<string>('0');
+  const [editingWeightDraft, setEditingWeightDraft] = useState<string>('');
   const [exerciseToDeleteIndex, setExerciseToDeleteIndex] = useState<number | null>(null);
   const [showRestoredToast, setShowRestoredToast] = useState<boolean>(Boolean(isRestoredDraft));
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -555,10 +555,15 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
     if (exerciseName) setActiveRestExerciseName(exerciseName);
   };
 
-  const applyVerifiedWeightChange = (exIdx: number, setIdx: number, newW: number) => {
+  const isExerciseBodyweightOnly = (ex: WorkoutExercise | undefined | null): boolean => {
+    if (!ex) return false;
+    return isBodyweightOnlyExercise(ex, StorageService.getCustomExercises());
+  };
+
+  const applyVerifiedWeightChange = (exIdx: number, setIdx: number, newW: number | null) => {
     updateExercises((prev) => {
       const targetEx = prev[exIdx];
-      if (!targetEx || !targetEx.sets[setIdx]) return prev;
+      if (!targetEx || !targetEx.sets[setIdx] || isExerciseBodyweightOnly(targetEx)) return prev;
       return prev.map((ex, i) =>
         i !== exIdx
           ? ex
@@ -575,12 +580,18 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
   };
 
   // Validate proposed weight change through Safety Guard before applying
-  const validateAndApplyWeight = (exIdx: number, setIdx: number, newW: number): boolean => {
+  const validateAndApplyWeight = (exIdx: number, setIdx: number, newW: number | null): boolean => {
     const targetEx = exercisesRef.current[exIdx];
     const targetSet = targetEx?.sets[setIdx];
     if (!targetEx || !targetSet) return false;
+    if (isExerciseBodyweightOnly(targetEx)) return false;
 
-    const currentW = targetSet.weightKg || 0;
+    if (newW === null) {
+      applyVerifiedWeightChange(exIdx, setIdx, null);
+      return true;
+    }
+
+    const currentW = targetSet.weightKg ?? 0;
     const sessionMaxW = targetEx.sets.reduce((mx, st) => {
       const w =
         typeof st.weightKg === 'number' && Number.isFinite(st.weightKg) && st.weightKg > 0
@@ -624,17 +635,33 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
   // Adjust weight for specific exercise set
   const handleAdjustWeight = (exIdx: number, setIdx: number, delta: number) => {
     const targetEx = exercisesRef.current[exIdx];
-    if (!targetEx) return;
+    if (!targetEx || isExerciseBodyweightOnly(targetEx)) return;
     const targetSet = targetEx.sets[setIdx];
     if (!targetSet) return;
 
-    const curW = targetSet.weightKg || 0;
+    if (typeof targetSet.weightKg !== 'number' || !Number.isFinite(targetSet.weightKg)) {
+      if (delta <= 0) return;
+      const initialW = Math.max(0, Math.round(delta * 2) / 2);
+      validateAndApplyWeight(exIdx, setIdx, initialW);
+      return;
+    }
+
+    const curW = targetSet.weightKg;
     const newW = Math.max(0, Math.round((curW + delta) * 2) / 2);
     validateAndApplyWeight(exIdx, setIdx, newW);
   };
 
   const handleSetWeightValue = (exIdx: number, setIdx: number, val: string) => {
-    const num = Math.max(0, parseFloat(val) || 0);
+    const targetEx = exercisesRef.current[exIdx];
+    if (!targetEx || isExerciseBodyweightOnly(targetEx)) return;
+    const trimmed = val.trim().replace(',', '.');
+    if (trimmed === '') {
+      validateAndApplyWeight(exIdx, setIdx, null);
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) return;
+    const num = Math.max(0, parsed);
     validateAndApplyWeight(exIdx, setIdx, num);
   };
 
@@ -672,6 +699,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
     updateExercises((prev) => {
       const targetEx = prev[exIdx];
       if (!targetEx) return prev;
+      const bwOnly = isExerciseBodyweightOnly(targetEx);
       const lastSet = targetEx.sets[targetEx.sets.length - 1];
       const newSetNumber = targetEx.sets.length + 1;
       return prev.map((ex, i) =>
@@ -683,7 +711,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
                 ...ex.sets,
                 {
                   setNumber: newSetNumber,
-                  weightKg: lastSet ? (lastSet.weightKg ?? 0) : 0,
+                  weightKg: bwOnly ? 0 : lastSet ? (lastSet.weightKg ?? null) : null,
                   reps: lastSet ? lastSet.reps : 12,
                   completed: false,
                 },
@@ -741,6 +769,8 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
         exerciseName: item.name,
         exerciseId: item.id,
         targetMuscle: normPrimary,
+        secondaryMuscles: normSecondary,
+        requiredEquipment: item.requiredEquipment,
         setsCount: defaultSetsCount,
         defaultReps: defaultRepsCount,
         explicitTargetWeight: null,
@@ -781,7 +811,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
         let sessionMax = 0;
         let sessionMaxReps = 0;
         ex.sets.forEach((s) => {
-          if (s.completed && s.weightKg > sessionMax) {
+          if (s.completed && typeof s.weightKg === 'number' && s.weightKg > sessionMax) {
             sessionMax = s.weightKg;
             sessionMaxReps = s.reps;
           }
@@ -1087,7 +1117,17 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
               const effectiveActiveSetIdx = activeSetIdx >= 0 ? activeSetIdx : ex.sets.length - 1;
               const currentActiveSet = ex.sets[effectiveActiveSetIdx];
 
-              const currentWeight = currentActiveSet ? (currentActiveSet.weightKg ?? 0) : 0;
+              const isBodyweightOnly = isExerciseBodyweightOnly(ex);
+              const rawActiveWeight = currentActiveSet?.weightKg;
+              const hasNumericWeight =
+                typeof rawActiveWeight === 'number' &&
+                Number.isFinite(rawActiveWeight) &&
+                rawActiveWeight >= 0;
+              const displayWeightValue = isBodyweightOnly
+                ? 0
+                : hasNumericWeight
+                ? rawActiveWeight
+                : null;
               const currentReps = currentActiveSet ? currentActiveSet.reps || 12 : 12;
 
               const completedCountInThisEx = ex.sets.filter((s) => s.completed).length;
@@ -1104,9 +1144,66 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
               const muscleNameRu = MUSCLE_DEFINITIONS[muscleKey]?.nameRu || ex.targetMuscle || 'Мышцы';
               const diffInfo = getDifficultyInfo(ex);
 
+              const gaugeSvg = (
+                <>
+                  <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
+                    {/* Background track */}
+                    <circle
+                      cx="50"
+                      cy="50"
+                      r={radius}
+                      stroke="#162024"
+                      strokeWidth="6.5"
+                      fill="none"
+                    />
+                    {/* Progress Arc */}
+                    <circle
+                      cx="50"
+                      cy="50"
+                      r={radius}
+                      stroke="#58C995"
+                      strokeWidth="6.5"
+                      strokeDasharray={circumference}
+                      strokeDashoffset={strokeDashoffset}
+                      strokeLinecap="round"
+                      fill="none"
+                      className="transition-all duration-300 ease-out"
+                    />
+                  </svg>
+
+                  {/* Center Weight & Unit */}
+                  <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-2">
+                    {isBodyweightOnly ? (
+                      <span className="text-[11px] sm:text-xs font-extrabold text-[#58C995] leading-tight">
+                        Собственный вес
+                      </span>
+                    ) : displayWeightValue === null ? (
+                      <>
+                        <span className="text-xl sm:text-2xl font-black text-[#869194] tracking-tight font-mono leading-none">
+                          —
+                        </span>
+                        <span className="text-[10px] sm:text-[11px] text-[#869194] font-semibold mt-1">
+                          Не задано
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-2xl sm:text-3xl font-black text-white tracking-tight font-mono tabular-nums leading-none">
+                          {displayWeightValue}
+                        </span>
+                        <span className="text-[10px] sm:text-[11px] text-[#869194] font-medium mt-1">
+                          {ex.isBodyweight && displayWeightValue === 0 ? 'свой вес' : 'кг'}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </>
+              );
+
               return (
                 <div
                   key={ex.id || exIdx}
+                  data-testid={`exercise-card-${exIdx}`}
                   className="bg-[#11171A] rounded-[32px] p-4.5 sm:p-5 border border-[#202E34] shadow-xl text-white w-full space-y-3.5 relative overflow-hidden transition-all"
                 >
                   {/* Top Header of Card: Exercise Number Badge, Name, Visualize button */}
@@ -1145,52 +1242,30 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
                   {/* Main Card Body: Circular Gauge + Specs + Vertical Circles */}
                   <div className="flex items-center justify-between gap-3">
                     {/* Left Column: Circular working weight gauge */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingWeightDraft(
-                          String(ex.sets[effectiveActiveSetIdx]?.weightKg ?? 0)
-                        );
-                        setEditingTarget({ exIndex: exIdx, setIndex: effectiveActiveSetIdx });
-                      }}
-                      className="bg-[#090E10] border border-[#1A2529] rounded-[24px] p-2.5 w-28 h-28 sm:w-32 sm:h-32 shrink-0 flex items-center justify-center relative cursor-pointer active:scale-95 transition-transform"
-                      title="Нажмите для настройки веса и повторений"
-                    >
-                      <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
-                        {/* Background track */}
-                        <circle
-                          cx="50"
-                          cy="50"
-                          r={radius}
-                          stroke="#162024"
-                          strokeWidth="6.5"
-                          fill="none"
-                        />
-                        {/* Progress Arc */}
-                        <circle
-                          cx="50"
-                          cy="50"
-                          r={radius}
-                          stroke="#58C995"
-                          strokeWidth="6.5"
-                          strokeDasharray={circumference}
-                          strokeDashoffset={strokeDashoffset}
-                          strokeLinecap="round"
-                          fill="none"
-                          className="transition-all duration-300 ease-out"
-                        />
-                      </svg>
-
-                      {/* Center Weight & Unit */}
-                      <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                        <span className="text-2xl sm:text-3xl font-black text-white tracking-tight font-mono tabular-nums leading-none">
-                          {currentWeight}
-                        </span>
-                        <span className="text-[10px] sm:text-[11px] text-[#869194] font-medium mt-1">
-                          {ex.isBodyweight && currentWeight === 0 ? 'свой вес' : 'кг'}
-                        </span>
+                    {isBodyweightOnly ? (
+                      <div
+                        data-testid={`weight-gauge-${exIdx}`}
+                        className="bg-[#090E10] border border-[#1A2529] rounded-[24px] p-2.5 w-28 h-28 sm:w-32 sm:h-32 shrink-0 flex items-center justify-center relative"
+                        title="Собственный вес"
+                      >
+                        {gaugeSvg}
                       </div>
-                    </button>
+                    ) : (
+                      <button
+                        type="button"
+                        data-testid={`weight-gauge-${exIdx}`}
+                        onClick={() => {
+                          setEditingWeightDraft(
+                            displayWeightValue === null ? '' : String(displayWeightValue)
+                          );
+                          setEditingTarget({ exIndex: exIdx, setIndex: effectiveActiveSetIdx });
+                        }}
+                        className="bg-[#090E10] border border-[#1A2529] rounded-[24px] p-2.5 w-28 h-28 sm:w-32 sm:h-32 shrink-0 flex items-center justify-center relative cursor-pointer active:scale-95 transition-transform"
+                        title="Нажмите для настройки веса и повторений"
+                      >
+                        {gaugeSvg}
+                      </button>
+                    )}
 
                     {/* Middle Column: Title, Muscle Chip, Plan 4 x 12, Difficulty */}
                     <div className="flex-1 min-w-0 pr-1">
@@ -1258,9 +1333,13 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
                                 ? 'border-2 border-[#58C995] bg-[#162227] text-transparent'
                                 : 'border-2 border-[#253338] bg-[#0E1518] text-transparent hover:border-[#58C995]'
                             }`}
-                            title={`Подход ${st.setNumber}: ${st.weightKg ?? 0} кг × ${
-                              st.reps || 12
-                            }. Нажмите для отметки`}
+                            title={`Подход ${st.setNumber}: ${
+                              isBodyweightOnly
+                                ? 'Собственный вес'
+                                : typeof st.weightKg === 'number'
+                                ? `${st.weightKg} кг`
+                                : 'Вес не задан'
+                            } × ${st.reps || 12}. Нажмите для отметки`}
                             aria-label={`Подход ${st.setNumber}`}
                           >
                             {isCompleted ? (
@@ -1281,26 +1360,54 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
                   {/* Inline Quick Adjustment Bar (Weight +/- & Reps +/- & Add Set) */}
                   <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-[#182327]">
                     {/* Weight adjustments */}
-                    <div className="flex items-center gap-1 bg-[#090E10] border border-[#1A2529] rounded-xl px-2 py-1 text-xs">
-                      <span className="text-[10px] text-[#869194] mr-0.5">Вес:</span>
-                      <button
-                        type="button"
-                        onClick={() => handleAdjustWeight(exIdx, effectiveActiveSetIdx, -2.5)}
-                        className="w-6 h-6 rounded-lg bg-[#182327] hover:bg-[#202E34] text-[#E8E9E7] font-bold flex items-center justify-center cursor-pointer active:scale-90"
+                    {isBodyweightOnly ? (
+                      <div
+                        className="flex items-center bg-[#090E10] border border-[#1A2529] rounded-xl px-2.5 py-1.5 text-xs"
+                        data-testid={`bodyweight-only-label-${exIdx}`}
                       >
-                        -
-                      </button>
-                      <span className="font-mono font-bold text-white px-1 tabular-nums text-xs">
-                        {currentWeight}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleAdjustWeight(exIdx, effectiveActiveSetIdx, 2.5)}
-                        className="w-6 h-6 rounded-lg bg-[#182327] hover:bg-[#202E34] text-[#58C995] font-bold flex items-center justify-center cursor-pointer active:scale-90"
-                      >
-                        +
-                      </button>
-                    </div>
+                        <span className="text-[11px] font-semibold text-[#58C995] whitespace-nowrap">
+                          Собственный вес
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1 bg-[#090E10] border border-[#1A2529] rounded-xl px-2 py-1 text-xs">
+                        <span className="text-[10px] text-[#869194] mr-0.5">Вес:</span>
+                        <button
+                          type="button"
+                          onClick={() => handleAdjustWeight(exIdx, effectiveActiveSetIdx, -2.5)}
+                          disabled={displayWeightValue === null || displayWeightValue <= 0}
+                          className="w-6 h-6 rounded-lg bg-[#182327] hover:bg-[#202E34] text-[#E8E9E7] font-bold flex items-center justify-center cursor-pointer active:scale-90 disabled:opacity-40 disabled:cursor-not-allowed"
+                          aria-label="Уменьшить вес"
+                        >
+                          -
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingWeightDraft(
+                              displayWeightValue === null ? '' : String(displayWeightValue)
+                            );
+                            setEditingTarget({ exIndex: exIdx, setIndex: effectiveActiveSetIdx });
+                          }}
+                          className={`font-mono font-bold px-1 tabular-nums text-xs cursor-pointer ${
+                            displayWeightValue === null
+                              ? 'text-[#869194] font-sans font-medium'
+                              : 'text-white'
+                          }`}
+                          title="Нажмите, чтобы указать вес"
+                        >
+                          {displayWeightValue === null ? 'Не задано' : displayWeightValue}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleAdjustWeight(exIdx, effectiveActiveSetIdx, 2.5)}
+                          className="w-6 h-6 rounded-lg bg-[#182327] hover:bg-[#202E34] text-[#58C995] font-bold flex items-center justify-center cursor-pointer active:scale-90"
+                          aria-label="Увеличить вес"
+                        >
+                          +
+                        </button>
+                      </div>
+                    )}
 
                     {/* Reps adjustments */}
                     <div className="flex items-center gap-1 bg-[#090E10] border border-[#1A2529] rounded-xl px-2 py-1 text-xs">
@@ -1526,107 +1633,140 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
       {/* 7. WEIGHT & REPS ADJUST MODAL                             */}
       {/* ======================================================== */}
       <AnimatePresence>
-        {editingTarget && (
-          <div className="fixed inset-0 z-60 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-xs bg-[#11171A] border border-[#253338] rounded-[32px] p-6 text-white shadow-2xl space-y-4"
-            >
-              <div className="flex items-center justify-between pb-2 border-b border-[#1E282D]">
-                <div>
-                  <h3 className="text-sm font-bold text-white">Вес и повторения</h3>
-                  <span className="text-[11px] text-[#869194] truncate block max-w-[190px]">
-                    {exercises[editingTarget.exIndex]?.name}
-                  </span>
-                </div>
-                <button
-                  onClick={() => setEditingTarget(null)}
-                  className="w-8 h-8 rounded-full bg-[#182327] text-[#869194] hover:text-white flex items-center justify-center"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Weight edit */}
-              <div className="space-y-1.5">
-                <label className="text-xs text-[#869194] font-medium">Рабочий вес (кг):</label>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const nextVal = Math.max(0, (parseFloat(editingWeightDraft) || 0) - 2.5);
-                      setEditingWeightDraft(String(Math.round(nextVal * 2) / 2));
-                    }}
-                    className="w-10 h-10 rounded-xl bg-[#182327] hover:bg-[#202E34] text-white font-bold text-sm cursor-pointer"
-                  >
-                    -2.5
-                  </button>
-                  <input
-                    type="number"
-                    step="0.5"
-                    value={editingWeightDraft}
-                    onChange={(e) => setEditingWeightDraft(e.target.value)}
-                    className="flex-1 bg-[#090E10] border border-[#202E34] rounded-xl py-2 text-center text-xl font-bold font-mono text-white outline-none focus:border-[#58C995]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const nextVal = Math.max(0, (parseFloat(editingWeightDraft) || 0) + 2.5);
-                      setEditingWeightDraft(String(Math.round(nextVal * 2) / 2));
-                    }}
-                    className="w-10 h-10 rounded-xl bg-[#182327] hover:bg-[#202E34] text-[#58C995] font-bold text-sm cursor-pointer"
-                  >
-                    +2.5
-                  </button>
-                </div>
-              </div>
-
-              {/* Reps edit */}
-              <div className="space-y-1.5 pt-2">
-                <label className="text-xs text-[#869194] font-medium">Повторения в подходе:</label>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleAdjustReps(editingTarget.exIndex, editingTarget.setIndex, -1)
-                    }
-                    className="w-10 h-10 rounded-xl bg-[#182327] hover:bg-[#202E34] text-white font-bold text-sm cursor-pointer"
-                  >
-                    -1
-                  </button>
-                  <span className="flex-1 py-2 text-center text-xl font-bold font-mono text-white bg-[#090E10] border border-[#202E34] rounded-xl">
-                    {exercises[editingTarget.exIndex]?.sets[editingTarget.setIndex]?.reps ?? 12}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleAdjustReps(editingTarget.exIndex, editingTarget.setIndex, 1)
-                    }
-                    className="w-10 h-10 rounded-xl bg-[#182327] hover:bg-[#202E34] text-[#58C995] font-bold text-sm cursor-pointer"
-                  >
-                    +1
-                  </button>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const targetExIdx = editingTarget.exIndex;
-                  const targetSetIdx = editingTarget.setIndex;
-                  const parsed = Math.max(0, parseFloat(editingWeightDraft) || 0);
-                  validateAndApplyWeight(targetExIdx, targetSetIdx, parsed);
-                  setEditingTarget(null);
-                }}
-                className="w-full py-3 bg-[#58C995] text-[#080D0E] font-bold text-xs uppercase tracking-wider rounded-2xl shadow-lg mt-2 cursor-pointer active:scale-95"
+        {editingTarget && (() => {
+          const editingExercise = exercises[editingTarget.exIndex];
+          const isEditingBwOnly = isExerciseBodyweightOnly(editingExercise);
+          return (
+            <div className="fixed inset-0 z-60 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                className="w-full max-w-xs bg-[#11171A] border border-[#253338] rounded-[32px] p-6 text-white shadow-2xl space-y-4"
               >
-                Сохранить
-              </button>
-            </motion.div>
-          </div>
-        )}
+                <div className="flex items-center justify-between pb-2 border-b border-[#1E282D]">
+                  <div>
+                    <h3 className="text-sm font-bold text-white">
+                      {isEditingBwOnly ? 'Повторения' : 'Вес и повторения'}
+                    </h3>
+                    <span className="text-[11px] text-[#869194] truncate block max-w-[190px]">
+                      {editingExercise?.name}
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => setEditingTarget(null)}
+                    className="w-8 h-8 rounded-full bg-[#182327] text-[#869194] hover:text-white flex items-center justify-center"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* Weight edit */}
+                {isEditingBwOnly ? (
+                  <div className="space-y-1.5">
+                    <span className="text-xs text-[#869194] font-medium block">Нагрузка:</span>
+                    <div className="bg-[#090E10] border border-[#202E34] rounded-xl py-2.5 text-center text-sm font-bold text-[#58C995]">
+                      Собственный вес
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <label className="text-xs text-[#869194] font-medium">Рабочий вес (кг):</label>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const normalized = editingWeightDraft.trim().replace(',', '.');
+                          if (normalized === '') return;
+                          const parsedCur = parseFloat(normalized);
+                          if (!Number.isFinite(parsedCur)) return;
+                          const nextVal = Math.max(0, parsedCur - 2.5);
+                          setEditingWeightDraft(String(Math.round(nextVal * 2) / 2));
+                        }}
+                        className="w-10 h-10 rounded-xl bg-[#182327] hover:bg-[#202E34] text-white font-bold text-sm cursor-pointer"
+                      >
+                        -2.5
+                      </button>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="0"
+                        value={editingWeightDraft}
+                        placeholder="Не задано"
+                        onChange={(e) => setEditingWeightDraft(e.target.value)}
+                        className="flex-1 bg-[#090E10] border border-[#202E34] rounded-xl py-2 text-center text-lg font-bold font-mono text-white placeholder:text-xs placeholder:font-sans placeholder:text-[#869194] outline-none focus:border-[#58C995]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const normalized = editingWeightDraft.trim().replace(',', '.');
+                          const base =
+                            normalized === '' ? 0 : parseFloat(normalized) || 0;
+                          const nextVal = Math.max(0, base + 2.5);
+                          setEditingWeightDraft(String(Math.round(nextVal * 2) / 2));
+                        }}
+                        className="w-10 h-10 rounded-xl bg-[#182327] hover:bg-[#202E34] text-[#58C995] font-bold text-sm cursor-pointer"
+                      >
+                        +2.5
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Reps edit */}
+                <div className="space-y-1.5 pt-2">
+                  <label className="text-xs text-[#869194] font-medium">Повторения в подходе:</label>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleAdjustReps(editingTarget.exIndex, editingTarget.setIndex, -1)
+                      }
+                      className="w-10 h-10 rounded-xl bg-[#182327] hover:bg-[#202E34] text-white font-bold text-sm cursor-pointer"
+                    >
+                      -1
+                    </button>
+                    <span className="flex-1 py-2 text-center text-xl font-bold font-mono text-white bg-[#090E10] border border-[#202E34] rounded-xl">
+                      {editingExercise?.sets[editingTarget.setIndex]?.reps ?? 12}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleAdjustReps(editingTarget.exIndex, editingTarget.setIndex, 1)
+                      }
+                      className="w-10 h-10 rounded-xl bg-[#182327] hover:bg-[#202E34] text-[#58C995] font-bold text-sm cursor-pointer"
+                    >
+                      +1
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!isEditingBwOnly) {
+                      const targetExIdx = editingTarget.exIndex;
+                      const targetSetIdx = editingTarget.setIndex;
+                      const trimmed = editingWeightDraft.trim().replace(',', '.');
+                      if (trimmed === '') {
+                        validateAndApplyWeight(targetExIdx, targetSetIdx, null);
+                      } else {
+                        const parsed = Number(trimmed);
+                        if (Number.isFinite(parsed) && parsed >= 0) {
+                          validateAndApplyWeight(targetExIdx, targetSetIdx, parsed);
+                        }
+                      }
+                    }
+                    setEditingTarget(null);
+                  }}
+                  className="w-full py-3 bg-[#58C995] text-[#080D0E] font-bold text-xs uppercase tracking-wider rounded-2xl shadow-lg mt-2 cursor-pointer active:scale-95"
+                >
+                  Сохранить
+                </button>
+              </motion.div>
+            </div>
+          );
+        })()}
       </AnimatePresence>
 
       {/* ======================================================== */}

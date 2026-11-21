@@ -6,6 +6,7 @@ import {
   MuscleGroup,
 } from '../types/workout';
 import { StorageService, resolveSessionBodyWeightKg } from '../services/storage';
+import { isBodyweightOnlyExercise } from '../training-core/catalog';
 import { calculateWorkoutMetrics } from '../training-core/coreMath';
 import { ConfirmModal } from './common/Modal';
 
@@ -81,7 +82,13 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
     const next = [...exercises];
     const setObj = next[exIdx].sets[setIdx];
     if (field === 'weightKg') {
-      setObj.weightKg = parseFloat(val) || 0;
+      const trimmed = String(val ?? '').trim();
+      if (trimmed === '') {
+        setObj.weightKg = null;
+      } else {
+        const parsed = parseFloat(trimmed);
+        setObj.weightKg = Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+      }
     } else if (field === 'reps') {
       setObj.reps = parseInt(val, 10) || 0;
     } else if (field === 'completed') {
@@ -330,18 +337,26 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
                       </span>
 
                       <div className="col-span-4">
-                        <input
-                          type="number"
-                          step="0.5"
-                          min={0}
-                          value={set.weightKg}
-                          onChange={(e) =>
-                            handleSetChange(exIdx, setIdx, 'weightKg', e.target.value)
-                          }
-                          disabled={ex.isBodyweight}
-                          className="w-full bg-[#080D0E] border border-[#252D2F] rounded px-1.5 py-1 text-xs text-center text-[#E8E9E7] focus:outline-none focus:border-[#58C995]"
-                          placeholder={ex.isBodyweight ? 'Свой' : 'кг'}
-                        />
+                        {(() => {
+                          const bwOnly = isBodyweightOnlyExercise(
+                            ex,
+                            StorageService.getCustomExercises()
+                          );
+                          return (
+                            <input
+                              type="number"
+                              step="0.5"
+                              min={0}
+                              value={bwOnly ? '' : (set.weightKg ?? '')}
+                              onChange={(e) =>
+                                handleSetChange(exIdx, setIdx, 'weightKg', e.target.value)
+                              }
+                              disabled={bwOnly}
+                              className="w-full bg-[#080D0E] border border-[#252D2F] rounded px-1.5 py-1 text-xs text-center text-[#E8E9E7] focus:outline-none focus:border-[#58C995]"
+                              placeholder={bwOnly ? 'Свой' : 'Не задано'}
+                            />
+                          );
+                        })()}
                       </div>
 
                       <div className="col-span-3">

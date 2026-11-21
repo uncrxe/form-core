@@ -36,6 +36,7 @@ import { FullExerciseItem } from '../data/exerciseTypes';
 import { normalizeMuscleKeyPure } from '../training-core/muscles';
 import {
   findExerciseInUnifiedCatalog,
+  isBodyweightOnlyExercise,
   resolveExerciseInUnifiedCatalog,
   loadFullExerciseCatalog,
   getCachedFullExerciseCatalog,
@@ -982,7 +983,11 @@ export const StorageService = {
           };
         });
 
-        const lastWeightKg = normalizedSets[normalizedSets.length - 1].weightKg;
+        const numericLastWeight = normalizedSets[normalizedSets.length - 1].weightKg;
+        const lastWeightKg =
+          typeof numericLastWeight === 'number' && Number.isFinite(numericLastWeight)
+            ? numericLastWeight
+            : 0;
         const summary = normalizedSets
           .map((st) =>
             ex.isBodyweight && st.weightKg === 0
@@ -2209,7 +2214,13 @@ export const StorageService = {
           exercises: (w.exercises || []).map((ex) => ({
             name: ex.name,
             setsCount: ex.sets?.filter((s) => s.completed).length || ex.sets?.length || 0,
-            summary: ex.sets?.filter((s) => s.completed).map((s) => `${s.weightKg}кг×${s.reps}`).join(', ') || '',
+            summary:
+              ex.sets
+                ?.filter((s) => s.completed)
+                .map((s) =>
+                  typeof s.weightKg === 'number' ? `${s.weightKg}кг×${s.reps}` : `${s.reps} повт`
+                )
+                .join(', ') || '',
           })),
         };
       }),
@@ -2864,9 +2875,10 @@ export const DEFAULT_USER_PARAMETERS: UserFitnessParameters = {
 
 /**
  * Формирует начальные подходы упражнения:
- * 1. Если пользователь явно задал вес в программе (> 0 и не bodyweight) И он проходит Safety Guard, сохраняет его.
- * 2. Иначе запрашивает последний фактический вес из завершённой истории (включая 0 кг).
- * 3. Если истории нет, использует 0 кг.
+ * 1. Для упражнений только с собственным весом (по каталогу и requiredEquipment) возвращает 0 кг.
+ * 2. Если пользователь явно задал вес в программе (> 0 и не bodyweight) И он проходит Safety Guard, сохраняет его.
+ * 3. Иначе запрашивает последний фактический вес из завершённой истории (включая 0 кг).
+ * 4. Если истории нет, оставляет weightKg: null («Не задано»), без автоподстановки 0 кг.
  */
 export function resolveInitialExerciseSets(params: {
   exerciseName: string;
@@ -2881,6 +2893,39 @@ export function resolveInitialExerciseSets(params: {
 }): ExerciseSet[] {
   const safeSetsCount = Math.max(1, Number(params.setsCount) || 3);
   const safeReps = Math.max(1, Number(params.defaultReps) || 10);
+  const customExercises = StorageService.getCustomExercises();
+
+  const bodyweightOnly = isBodyweightOnlyExercise(
+    {
+      exerciseId: params.exerciseId,
+      name: params.exerciseName,
+      targetMuscle: params.targetMuscle,
+      isBodyweight: params.isBodyweight,
+      requiredEquipment: params.requiredEquipment,
+    },
+    customExercises
+  );
+
+  const prev = StorageService.getPreviousExerciseResults(params.exerciseName, {
+    exerciseId: params.exerciseId,
+    targetMuscle: params.targetMuscle,
+  });
+
+  if (bodyweightOnly) {
+    const fallbackReps =
+      prev && prev.sets.length > 0 ? prev.sets[prev.sets.length - 1]?.reps : undefined;
+    return Array.from({ length: safeSetsCount }).map((_, sIdx) => {
+      const matched = prev?.sets?.[sIdx];
+      const prevReps = matched ? matched.reps : fallbackReps;
+      return {
+        setNumber: sIdx + 1,
+        weightKg: 0,
+        reps: safeReps,
+        completed: false,
+        ...(prevReps !== undefined ? { previousReps: prevReps } : {}),
+      };
+    });
+  }
 
   const hasExplicitWeight =
     !params.isBodyweight &&
@@ -2890,7 +2935,6 @@ export function resolveInitialExerciseSets(params: {
 
   if (hasExplicitWeight) {
     const explicitW = params.explicitTargetWeight as number;
-    const customExercises = StorageService.getCustomExercises();
     const safetyDecision = evaluateWeightIncreaseSafetyFromData(
       {
         exerciseId: params.exerciseId,
@@ -2921,20 +2965,16 @@ export function resolveInitialExerciseSets(params: {
       }));
     }
     // Если явный targetWeight не прошёл Safety Guard, не пропускаем его в подходы —
-    // откатываемся к безопасному последнему сохранённому весу или 0 кг.
+    // откатываемся к безопасному последнему сохранённому весу или null («Не задано»).
   }
-
-  const prev = StorageService.getPreviousExerciseResults(params.exerciseName, {
-    exerciseId: params.exerciseId,
-    targetMuscle: params.targetMuscle,
-  });
 
   if (prev && prev.sets.length > 0) {
     const fallbackReps = prev.sets[prev.sets.length - 1]?.reps;
     return Array.from({ length: safeSetsCount }).map((_, sIdx) => {
       const matched = prev.sets[sIdx];
       const rawW = matched ? matched.weightKg : prev.lastWeightKg;
-      const weightKg = Number.isFinite(rawW) && rawW >= 0 ? rawW : 0;
+      const weightKg =
+        typeof rawW === 'number' && Number.isFinite(rawW) && rawW >= 0 ? rawW : null;
       const prevReps = matched ? matched.reps : fallbackReps;
       return {
         setNumber: sIdx + 1,
@@ -2949,7 +2989,7 @@ export function resolveInitialExerciseSets(params: {
 
   return Array.from({ length: safeSetsCount }).map((_, sIdx) => ({
     setNumber: sIdx + 1,
-    weightKg: 0,
+    weightKg: null,
     reps: safeReps,
     completed: false,
   }));
