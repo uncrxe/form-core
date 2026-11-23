@@ -74,6 +74,8 @@ import {
   StorageService,
   resolveInitialExerciseSets,
   resolveSessionBodyWeightKg,
+  DEFAULT_EQUIPMENT,
+  DEFAULT_USER_PARAMETERS,
 } from '../../services/storage';
 import {
   checkWorkoutLaunchSafety,
@@ -90,6 +92,7 @@ import {
 import { STRENGTH_PROGRAMS, MOBILITY_PROGRAMS } from '../../data/directionsCatalog';
 import { FullExerciseItem } from '../../data/exerciseTypes';
 import { ActivityIntensity } from '../../types/workout';
+import { recommendStartingWeight } from '../startingWeight';
 
 export interface TestCaseResult {
   name: string;
@@ -4673,10 +4676,17 @@ export function runTrainingCoreTestSuite(): TestSuiteSummary {
           ex.requiredEquipment === 'dumbbells_adjustable',
           `Ожидалось оборудование dumbbells_adjustable, получено ${ex.requiredEquipment} (${ex.name})`
         );
-        assert(ex.sets >= 1 && ex.reps >= 1 && ex.targetWeight === 0, 'Некорректные числовые поля шаблона');
+        assert(ex.sets >= 1 && ex.reps >= 1 && ex.targetWeight >= 0, 'Некорректные числовые поля шаблона');
         const safety = checkAddExerciseSafety(ex);
         assert(safety.allowed, `Упражнение ${ex.name} должно проходить Safety Guard`);
       }
+      const weightedAutoCount = allExercises.filter(
+        (ex) => !isBodyweightOnlyExercise(ex) && ex.targetWeight > 0 && ex.targetWeightOrigin === 'auto'
+      ).length;
+      assert(
+        weightedAutoCount >= 1,
+        'Для заполненного профиля упражнения с отягощением должны получать обоснованный стартовый вес'
+      );
     });
     return 'Локальный подбор: каталог, оборудование и Safety Guard соблюдены';
   });
@@ -5880,6 +5890,980 @@ export function runTrainingCoreTestSuite(): TestSuiteSummary {
     });
 
     return 'Классификация и инициализация подходов работают строго по каталогу/инвентарю для weighted, optional-weight и bodyweight-only';
+  });
+
+  // 88. Отсутствие фиктивного 0 кг, учёт комбинированных упражнений без веса тела, PR и дневной статистики
+  test('Weight Logic', 'Отсутствие фиктивного 0 кг: фильтр 0 из истории отягощений, доп. вес в комбинированных без веса тела, скакалка/скручивания заблокированы', () => {
+    withIsolatedMockStorage(() => {
+      StorageService.updateProfile({ age: 30, weightKg: 82 });
+
+      // 1) Скакалка и русские скручивания — strictly bodyweight-only (блокировка ввода веса)
+      assert(
+        isBodyweightOnlyExercise({
+          exerciseId: 'jump_rope_classic',
+          name: 'Прыжки на скакалке',
+          isBodyweight: true,
+          requiredEquipment: 'jump_rope',
+        }) === true,
+        'Прыжки на скакалке (jump_rope) должны блокировать редактирование веса'
+      );
+      assert(
+        isBodyweightOnlyExercise({
+          exerciseId: 'russian_twists',
+          name: 'Русские скручивания',
+          isBodyweight: true,
+          requiredEquipment: 'bodyweight',
+        }) === true,
+        'Русские скручивания без внешнего инвентаря должны быть strictly bodyweight-only'
+      );
+
+      // 2) Заведомо фиктивные 0 кг в истории внешнего отягощения (жим штанги) должны игнорироваться
+      StorageService.saveWorkoutSession({
+        id: 'w_fake_zero_bench',
+        name: 'Старый черновик с нулями',
+        date: '2026-11-10',
+        startTime: '10:00',
+        durationMinutes: 40,
+        totalVolumeKg: 0,
+        completedSets: 2,
+        status: 'completed',
+        exercises: [
+          {
+            id: 'ex_fake0',
+            exerciseId: 'barbell_bench_press_flat',
+            name: 'Жим штанги лёжа',
+            targetMuscle: 'chest_mid',
+            isBodyweight: false,
+            requiredEquipment: 'barbell',
+            restSeconds: 90,
+            sets: [
+              { setNumber: 1, weightKg: 0, reps: 10, completed: true },
+              { setNumber: 2, weightKg: 0, reps: 10, completed: true },
+            ],
+          },
+        ],
+      });
+
+      const prevBench = StorageService.getPreviousExerciseResults('Жим штанги лёжа', {
+        exerciseId: 'barbell_bench_press_flat',
+      });
+      assert(
+        prevBench === null,
+        `История с фиктивными 0 кг для штанги должна игнорироваться, получено: ${JSON.stringify(prevBench)}`
+      );
+
+      // Без уровня подготовки и при игнорировании фиктивных 0 кг -> null («Подберите вес»)
+      const benchSets = resolveInitialExerciseSets({
+        exerciseId: 'barbell_bench_press_flat',
+        exerciseName: 'Жим штанги лёжа',
+        targetMuscle: 'chest_mid',
+        requiredEquipment: 'barbell',
+        setsCount: 3,
+        defaultReps: 10,
+        isBodyweight: false,
+      });
+      assert(
+        benchSets.every((s) => s.weightKg === null),
+        `Фиктивный 0 кг не должен переноситься в следующую тренировку штанги, получено: ${benchSets.map((s) => s.weightKg).join(',')}`
+      );
+
+      // 3) Комбинированное упражнение: отжимания на брусьях с +15 кг -> хранит и показывает только 15 кг (не 82+15)
+      StorageService.saveWorkoutSession({
+        id: 'w_dips_weighted',
+        name: 'Брусья с весом',
+        date: '2026-11-12',
+        startTime: '18:00',
+        durationMinutes: 45,
+        totalVolumeKg: 900,
+        completedSets: 3,
+        status: 'completed',
+        exercises: [
+          {
+            id: 'ex_dips',
+            exerciseId: 'dips_chest',
+            name: 'Отжимания на брусьях',
+            targetMuscle: 'chest_lower',
+            isBodyweight: true,
+            requiredEquipment: 'dip_bars',
+            restSeconds: 90,
+            sets: [
+              { setNumber: 1, weightKg: 10, reps: 10, completed: true },
+              { setNumber: 2, weightKg: 15, reps: 8, completed: true },
+            ],
+          },
+          {
+            id: 'ex_pushups',
+            exerciseId: 'pushups_classic',
+            name: 'Отжимания классические',
+            targetMuscle: 'chest_mid',
+            isBodyweight: true,
+            requiredEquipment: 'bodyweight',
+            restSeconds: 60,
+            sets: [
+              { setNumber: 1, weightKg: 0, reps: 20, completed: true },
+            ],
+          },
+        ],
+      });
+
+      const dipsPr = StorageService.getPersonalRecord('Отжимания на брусьях');
+      assert(
+        dipsPr !== null && dipsPr.maxWeight === 15,
+        `PR для комбинированных брусьев обязан учитывать только доп. вес 15 кг, получено: ${JSON.stringify(dipsPr)}`
+      );
+      const pushupsPr = StorageService.getPersonalRecord('Отжимания классические');
+      assert(
+        pushupsPr !== null &&
+          pushupsPr.recordType === 'reps' &&
+          pushupsPr.maxWeight === null &&
+          pushupsPr.maxRepsAtMax === null &&
+          pushupsPr.maxReps === 20,
+        `Strictly bodyweight упражнение должно сохранять PR по повторениям без весового PR (maxWeight: null), получено: ${JSON.stringify(pushupsPr)}`
+      );
+
+      // Ручной доп. вес на турнике (из редактора программы) сохраняется как 12.5 кг, без прибавления 82 кг
+      const manualPullupSets = resolveInitialExerciseSets({
+        exerciseId: 'pullups_classic',
+        exerciseName: 'Подтягивания классические',
+        targetMuscle: 'lats',
+        requiredEquipment: 'pullup_bar',
+        setsCount: 3,
+        defaultReps: 8,
+        explicitTargetWeight: 12.5,
+        explicitTargetWeightOrigin: 'user',
+        isBodyweight: true,
+      });
+      assert(
+        manualPullupSets.every((s) => s.weightKg === 12.5),
+        `Ручной доп. вес на турнике должен равняться 12.5 кг без веса тела, получено: ${manualPullupSets.map((s) => s.weightKg).join(',')}`
+      );
+
+      // 4) Сводка дня в календаре не должна писать «0кг×20» для собственного веса
+      const dayData = StorageService.getDayActivityData('2026-11-12');
+      const strengthSummaries = dayData.sessions
+        .filter((s): s is Extract<(typeof dayData.sessions)[number], { type: 'strength' }> => s.type === 'strength')
+        .flatMap((w) => w.exercises);
+      const pushupSummary = strengthSummaries.find((e) => e.name === 'Отжимания классические');
+      assert(
+        Boolean(pushupSummary && !pushupSummary.summary.includes('0кг') && pushupSummary.summary.includes('20 повт')),
+        `Дневная статистика не должна выводить фиктивные 0кг: ${JSON.stringify(pushupSummary)}`
+      );
+    });
+    return 'Фиктивные нули отфильтрованы, доп. вес в комбинированных хранится отдельно от веса тела, bodyweight-only защищены';
+  });
+
+  // 89. Интеллектуальный подбор стартового веса: приоритеты, биомеханика, профиль, цель, стаж и спорт
+  test('Starting Weight', 'Приоритеты подбора стартового веса: история > перенос похожих > уровень/стаж/цель > Подберите вес', () => {
+    withIsolatedMockStorage(() => {
+      const baseEquipment = DEFAULT_EQUIPMENT.map((e) => ({ ...e, selected: true, owned: true }));
+
+      // A. Недостаточно данных + несиловой спорт (бокс) -> не выдумываем вес ('needs_selection' -> null)
+      const unknownBoxing = recommendStartingWeight(
+        {
+          exerciseId: 'barbell_bench_press_flat',
+          exerciseName: 'Жим штанги лёжа',
+          targetMuscle: 'chest_mid',
+          requiredEquipment: 'barbell',
+          isBodyweight: false,
+          setsCount: 3,
+          targetReps: 10,
+          priorSports: ['boxing'],
+        },
+        {
+          profile: { age: 27, weightKg: 78, experienceLevel: '', fitnessGoal: '', trainingExperienceMonths: undefined, priorSports: ['boxing'] },
+          userParameters: { ...DEFAULT_USER_PARAMETERS, level: '' as any, goal: '' as any, priorSports: ['boxing'] },
+          sessions: [],
+          equipmentList: baseEquipment,
+          customExercises: [],
+          sportSessions: [],
+        }
+      );
+      assert(
+        unknownBoxing.source === 'needs_selection' && unknownBoxing.workingWeightKg === null,
+        `Без уровня и силовой истории (даже с боксом) должен возвращаться needs_selection/null, получено ${unknownBoxing.source}:${unknownBoxing.workingWeightKg}`
+      );
+
+      // B. Оценка по профилю: уровень + стаж + цель (Новичок 2 мес vs Продвинутый 36 мес, Сила vs Выносливость)
+      const beginnerEndurance = recommendStartingWeight(
+        {
+          exerciseId: 'barbell_bench_press_flat',
+          exerciseName: 'Жим штанги лёжа',
+          targetMuscle: 'chest_mid',
+          requiredEquipment: 'barbell',
+          isBodyweight: false,
+          setsCount: 3,
+          targetReps: 15,
+          goal: 'Выносливость',
+          experience: 'Начинающий',
+          trainingExperienceMonths: 2,
+        },
+        {
+          profile: { age: 26, weightKg: 76, experienceLevel: 'Начинающий', fitnessGoal: 'Выносливость', trainingExperienceMonths: 2 },
+          userParameters: { ...DEFAULT_USER_PARAMETERS, level: 'Начинающий', goal: 'Выносливость', trainingExperienceMonths: 2 },
+          sessions: [],
+          equipmentList: baseEquipment,
+          customExercises: [],
+        }
+      );
+      const advancedStrength = recommendStartingWeight(
+        {
+          exerciseId: 'barbell_bench_press_flat',
+          exerciseName: 'Жим штанги лёжа',
+          targetMuscle: 'chest_mid',
+          requiredEquipment: 'barbell',
+          isBodyweight: false,
+          setsCount: 3,
+          targetReps: 5,
+          goal: 'Сила',
+          experience: 'Продвинутый',
+          trainingExperienceMonths: 40,
+        },
+        {
+          profile: { age: 30, weightKg: 86, experienceLevel: 'Продвинутый', fitnessGoal: 'Сила', trainingExperienceMonths: 40 },
+          userParameters: { ...DEFAULT_USER_PARAMETERS, level: 'Продвинутый', goal: 'Сила', trainingExperienceMonths: 40 },
+          sessions: [
+            {
+              id: 's_other',
+              name: 'Спина',
+              date: '2026-11-18',
+              startTime: '18:00',
+              durationMinutes: 50,
+              totalVolumeKg: 2500,
+              completedSets: 4,
+              status: 'completed',
+              exercises: [
+                {
+                  id: 'ex_row',
+                  exerciseId: 'barbell_bent_over_row',
+                  name: 'Тяга штанги в наклоне',
+                  targetMuscle: 'lats',
+                  isBodyweight: false,
+                  requiredEquipment: 'barbell',
+                  restSeconds: 90,
+                  sets: [{ setNumber: 1, weightKg: 75, reps: 8, completed: true }],
+                },
+              ],
+            },
+          ],
+          equipmentList: baseEquipment,
+          customExercises: [],
+        }
+      );
+      assert(
+        beginnerEndurance.source === 'profile_estimate' &&
+          beginnerEndurance.workingWeightKg !== null &&
+          beginnerEndurance.workingWeightKg >= 20 &&
+          beginnerEndurance.sets.every((s) => typeof s.weightKg === 'number' && s.weightKg >= 20),
+        `Новичок на штанге должен получить безопасный расчёт не ниже грифа (20 кг), получено: ${JSON.stringify(beginnerEndurance)}`
+      );
+      assert(
+        advancedStrength.workingWeightKg !== null &&
+          advancedStrength.workingWeightKg > beginnerEndurance.workingWeightKg! &&
+          advancedStrength.workingWeightKg <= 60 && // не выше консервативного потолка 78% от 70 кг без точной истории жима
+          advancedStrength.usedTrialRamp &&
+          advancedStrength.sets[0].weightKg! < advancedStrength.sets[2].weightKg!,
+        `Продвинутый (Сила) должен быть выше новичка с пробной лесенкой подходов, но в консервативном пределе, получено: ${JSON.stringify(advancedStrength)}`
+      );
+
+      // C. Недавно проведённый интенсивный бокс слегка снижает, но не повышает силовой старт
+      const now = new Date('2026-11-20T12:00:00');
+      const withBoxingFatigue = recommendStartingWeight(
+        {
+          exerciseId: 'barbell_bench_press_flat',
+          exerciseName: 'Жим штанги лёжа',
+          targetMuscle: 'chest_mid',
+          requiredEquipment: 'barbell',
+          isBodyweight: false,
+          setsCount: 3,
+          targetReps: 8,
+          goal: 'Развитие мышц',
+          experience: 'Средний',
+          trainingExperienceMonths: 18,
+          now,
+        },
+        {
+          profile: { age: 29, weightKg: 80, experienceLevel: 'Средний', fitnessGoal: 'Развитие мышц', trainingExperienceMonths: 18, priorSports: ['boxing'] },
+          userParameters: { ...DEFAULT_USER_PARAMETERS, level: 'Средний', goal: 'Развитие мышц', trainingExperienceMonths: 18, priorSports: ['boxing'] },
+          sessions: [],
+          equipmentList: baseEquipment,
+          customExercises: [],
+          sportSessions: [
+            {
+              id: 'sp_box',
+              sportType: 'boxing',
+              title: 'Спарринги по боксу',
+              date: '2026-11-19',
+              plannedDurationMinutes: 75,
+              actualDurationMinutes: 75,
+              intensity: 'high',
+              rpe: 9,
+              status: 'completed',
+            },
+          ],
+        }
+      );
+      const withoutBoxingFatigue = recommendStartingWeight(
+        {
+          exerciseId: 'barbell_bench_press_flat',
+          exerciseName: 'Жим штанги лёжа',
+          targetMuscle: 'chest_mid',
+          requiredEquipment: 'barbell',
+          isBodyweight: false,
+          setsCount: 3,
+          targetReps: 8,
+          goal: 'Развитие мышц',
+          experience: 'Средний',
+          trainingExperienceMonths: 18,
+          now,
+        },
+        {
+          profile: { age: 29, weightKg: 80, experienceLevel: 'Средний', fitnessGoal: 'Развитие мышц', trainingExperienceMonths: 18 },
+          userParameters: { ...DEFAULT_USER_PARAMETERS, level: 'Средний', goal: 'Развитие мышц', trainingExperienceMonths: 18 },
+          sessions: [],
+          equipmentList: baseEquipment,
+          customExercises: [],
+          sportSessions: [],
+        }
+      );
+      assert(
+        withBoxingFatigue.workingWeightKg !== null &&
+          withoutBoxingFatigue.workingWeightKg !== null &&
+          withBoxingFatigue.workingWeightKg <= withoutBoxingFatigue.workingWeightKg,
+        `Бокс/усталость не должны завышать стартовый силовой вес (${withBoxingFatigue.workingWeightKg} vs ${withoutBoxingFatigue.workingWeightKg})`
+      );
+
+      // D. Приоритет 2 (похожее упражнение): Жим штанги 80 кг -> Жим гантелей (~26-28 кг на гантель) + НЕ переносит жим ногами в присед со штангой
+      const histWithBenchAndLegPress = [
+        {
+          id: 's_hist_transfer',
+          name: 'База',
+          date: '2026-11-19',
+          startTime: '18:00',
+          durationMinutes: 60,
+          totalVolumeKg: 4000,
+          completedSets: 4,
+          status: 'completed' as const,
+          exercises: [
+            {
+              id: 'ex_bp',
+              exerciseId: 'barbell_bench_press_flat',
+              name: 'Жим штанги лёжа',
+              targetMuscle: 'chest_mid' as const,
+              isBodyweight: false,
+              requiredEquipment: 'barbell' as const,
+              restSeconds: 90,
+              sets: [
+                { setNumber: 1, weightKg: 80, reps: 8, completed: true },
+                { setNumber: 2, weightKg: 80, reps: 8, completed: true },
+              ],
+            },
+            {
+              id: 'ex_lp',
+              exerciseId: 'leg_press_machine',
+              name: 'Жим ногами в тренажёре',
+              targetMuscle: 'quads_rectus' as const,
+              isBodyweight: false,
+              requiredEquipment: 'gym_machines' as const,
+              restSeconds: 90,
+              sets: [
+                { setNumber: 1, weightKg: 180, reps: 10, completed: true },
+              ],
+            },
+          ],
+        },
+      ];
+
+      const dbFromBb = recommendStartingWeight(
+        {
+          exerciseId: 'dumbbell_bench_press_flat',
+          exerciseName: 'Жим гантелей лёжа',
+          targetMuscle: 'chest_mid',
+          requiredEquipment: 'dumbbells_adjustable',
+          isBodyweight: false,
+          setsCount: 3,
+          targetReps: 10,
+        },
+        {
+          profile: { age: 29, weightKg: 80, experienceLevel: 'Средний', fitnessGoal: 'Развитие мышц' },
+          userParameters: { ...DEFAULT_USER_PARAMETERS, level: 'Средний', goal: 'Развитие мышц' },
+          sessions: histWithBenchAndLegPress,
+          equipmentList: baseEquipment,
+          customExercises: [],
+        }
+      );
+      assert(
+        dbFromBb.source === 'similar_exercise' &&
+          dbFromBb.workingWeightKg !== null &&
+          dbFromBb.workingWeightKg >= 18 &&
+          dbFromBb.workingWeightKg <= 30 &&
+          dbFromBb.usedTrialRamp,
+        `Жим штанги 80 кг должен безопасно пересчитаться в гантели (18-30 кг на руку) с пробными подходами, получено: ${JSON.stringify(dbFromBb)}`
+      );
+
+      // Жим ногами 180 кг не должен переноситься напрямую в присед со штангой!
+      const squatFromLegPress = recommendStartingWeight(
+        {
+          exerciseId: 'barbell_back_squats',
+          exerciseName: 'Приседания со штангой на спине',
+          targetMuscle: 'quads_rectus',
+          requiredEquipment: 'barbell',
+          isBodyweight: false,
+          setsCount: 3,
+          targetReps: 8,
+        },
+        {
+          profile: { age: 29, weightKg: 80, experienceLevel: 'Средний', fitnessGoal: 'Развитие мышц' },
+          userParameters: { ...DEFAULT_USER_PARAMETERS, level: 'Средний', goal: 'Развитие мышц' },
+          sessions: histWithBenchAndLegPress,
+          equipmentList: baseEquipment,
+          customExercises: [],
+        }
+      );
+      assert(
+        squatFromLegPress.source !== 'similar_exercise',
+        `Жим ногами 180 кг не должен переноситься как аналог в приседания со штангой, получено: ${JSON.stringify(squatFromLegPress)}`
+      );
+
+      // E. Приоритет 1 (точная история 32 кг на гантелях) побеждает похожее упражнение (жим штанги 80 кг)
+      const exactDb = recommendStartingWeight(
+        {
+          exerciseId: 'dumbbell_bench_press_flat',
+          exerciseName: 'Жим гантелей лёжа',
+          targetMuscle: 'chest_mid',
+          requiredEquipment: 'dumbbells_adjustable',
+          isBodyweight: false,
+          setsCount: 3,
+          targetReps: 10,
+        },
+        {
+          profile: { age: 29, weightKg: 80, experienceLevel: 'Средний', fitnessGoal: 'Развитие мышц' },
+          userParameters: { ...DEFAULT_USER_PARAMETERS, level: 'Средний', goal: 'Развитие мышц' },
+          sessions: [
+            ...histWithBenchAndLegPress,
+            {
+              id: 's_hist_exact_db',
+              name: 'Гантели',
+              date: '2026-11-20',
+              startTime: '18:00',
+              durationMinutes: 45,
+              totalVolumeKg: 1200,
+              completedSets: 2,
+              status: 'completed',
+              exercises: [
+                {
+                  id: 'ex_db',
+                  exerciseId: 'dumbbell_bench_press_flat',
+                  name: 'Жим гантелей лёжа',
+                  targetMuscle: 'chest_mid',
+                  isBodyweight: false,
+                  requiredEquipment: 'dumbbells_adjustable',
+                  restSeconds: 90,
+                  sets: [
+                    { setNumber: 1, weightKg: 32, reps: 10, completed: true },
+                    { setNumber: 2, weightKg: 32, reps: 9, completed: true },
+                  ],
+                },
+              ],
+            },
+          ],
+          equipmentList: baseEquipment,
+          customExercises: [],
+        }
+      );
+      assert(
+        exactDb.source === 'exact_history' && exactDb.workingWeightKg === 32,
+        `Точная история гантелей (32 кг) должна побеждать похожее упражнение, получено: ${JSON.stringify(exactDb)}`
+      );
+    });
+    return 'Иерархия источников (exact > similar > profile > needs_selection), биомеханический перенос и спортивная усталость проверены';
+  });
+
+  // 90. Генератор тренировочных программ учитывает реальную историю тренировок и типы упражнений
+  test('Program Generator', 'Генератор программ учитывает историю рабочих весов, не ставит 0 для штанги/гантелей и не навязывает вес на турник/брусья/bodyweight', () => {
+    withIsolatedMockStorage(() => {
+      StorageService.updateProfile({
+        age: 30,
+        weightKg: 80,
+        experienceLevel: 'Средний',
+        trainingExperienceMonths: 18,
+      });
+      StorageService.saveUserParameters({
+        goal: 'Развитие мышц',
+        level: 'Средний',
+        location: 'В зале',
+        daysPerWeek: 3,
+        durationMinutes: 60,
+        availableDays: ['Пн', 'Ср', 'Пт'],
+        preferredMuscles: ['chest', 'lats', 'quads'],
+        excludedExercises: [],
+        healthRestrictions: [],
+        notes: '',
+        trainingExperienceMonths: 18,
+      });
+
+      // Сохраняем историю: Жим штанги лёжа = 72.5 кг, Подтягивания = 0 кг (без доп. отягощения)
+      StorageService.saveWorkoutSession({
+        id: 'w_gen_hist',
+        name: 'Прошлая база',
+        date: '2026-11-18',
+        startTime: '18:00',
+        durationMinutes: 55,
+        totalVolumeKg: 2500,
+        completedSets: 4,
+        status: 'completed',
+        exercises: [
+          {
+            id: 'ex_bench_hist',
+            exerciseId: 'barbell_bench_press_flat',
+            name: 'Жим штанги лёжа',
+            targetMuscle: 'chest_mid',
+            isBodyweight: false,
+            requiredEquipment: 'barbell',
+            restSeconds: 90,
+            sets: [
+              { setNumber: 1, weightKg: 72.5, reps: 8, completed: true },
+              { setNumber: 2, weightKg: 72.5, reps: 8, completed: true },
+            ],
+          },
+        ],
+      });
+
+      const program = generateLocalTemplateProgram(
+        {
+          goal: 'Развитие мышц',
+          daysPerWeek: 3,
+          duration: 60,
+          experience: 'Средний',
+          preferredDays: ['Пн', 'Ср', 'Пт'],
+          trainingExperienceMonths: 18,
+        },
+        ['barbell', 'dumbbells_adjustable', 'pullup_bar', 'bodyweight']
+      );
+
+      const allEx = program.workouts.flatMap((d) => d.exercises);
+      const benchInGen = allEx.find((e) => e.exerciseId === 'barbell_bench_press_flat');
+      if (benchInGen) {
+        assert(
+          benchInGen.targetWeight === 72.5 && benchInGen.targetWeightOrigin === 'auto',
+          `При наличии точной истории жима штанги генератор обязан подставить 72.5 кг, получено: ${JSON.stringify(benchInGen)}`
+        );
+      }
+
+      // Все упражнения со внешним отягощением (isBodyweight === false) не должны иметь фиктивный 0 при заполненном профиле
+      const externalWeighted = allEx.filter((e) => !e.isBodyweight);
+      assert(externalWeighted.length >= 2, 'В программе должны присутствовать упражнения со внешним весом');
+      for (const ex of externalWeighted) {
+        assert(
+          ex.targetWeight > 0 && ex.targetWeightOrigin === 'auto',
+          `Упражнение с внешним весом ${ex.name} должно иметь обоснованный targetWeight > 0, получено: ${ex.targetWeight}`
+        );
+      }
+
+      // Все strictly bodyweight-only и комбинированные без истории доп. веса имеют targetWeight=0 и origin='none'
+      for (const ex of allEx.filter((e) => isBodyweightOnlyExercise(e) || e.isBodyweight)) {
+        assert(
+          ex.targetWeight === 0 && ex.targetWeightOrigin === 'none',
+          `Упражнение с собственным весом ${ex.name} не должно получать навязанный targetWeight > 0 без истории: ${ex.targetWeight}`
+        );
+      }
+    });
+    return 'Генератор программ интегрирован с историей весов и корректно разделяет external / combined / bodyweight-only';
+  });
+
+  // 91. Раздельные PR для bodyweight-only, внешнего отягощения и комбинированных упражнений
+  test('Personal Records', 'PR разделяют strictly bodyweight-only (reps only, без maxWeight: 0), external weight (> 0 кг) и комбинированные (доп. вес > 0 или reps при 0 кг) с сохранением истории', () => {
+    withIsolatedMockStorage(() => {
+      StorageService.updateProfile({
+        weightKg: 80,
+        experienceLevel: 'Средний',
+      });
+
+      // 1) Strictly bodyweight-only: только PR по повторениям, даже при старых/битых данных с weightKg > 0
+      StorageService.saveWorkoutSession({
+        id: 'pr_bw_1',
+        name: 'Свой вес 1',
+        date: '2026-11-01',
+        startTime: '10:00',
+        durationMinutes: 30,
+        totalVolumeKg: 0,
+        completedSets: 2,
+        status: 'completed',
+        exercises: [
+          {
+            id: 'bw_1',
+            exerciseId: 'pushups_classic',
+            name: 'Отжимания классические',
+            targetMuscle: 'chest_mid',
+            isBodyweight: true,
+            requiredEquipment: 'bodyweight',
+            restSeconds: 60,
+            sets: [
+              { setNumber: 1, weightKg: 0, reps: 15, completed: true },
+              { setNumber: 2, weightKg: 0, reps: 12, completed: true },
+            ],
+          },
+          {
+            id: 'ext_zero',
+            exerciseId: 'barbell_bench_press_flat',
+            name: 'Жим штанги лёжа',
+            targetMuscle: 'chest_mid',
+            isBodyweight: false,
+            requiredEquipment: 'barbell',
+            restSeconds: 90,
+            sets: [{ setNumber: 1, weightKg: 0, reps: 10, completed: true }],
+          },
+          {
+            id: 'comb_zero_1',
+            exerciseId: 'pullups_classic',
+            name: 'Подтягивания классические',
+            targetMuscle: 'lats',
+            isBodyweight: true,
+            requiredEquipment: 'pullup_bar',
+            restSeconds: 90,
+            sets: [{ setNumber: 1, weightKg: 0, reps: 12, completed: true }],
+          },
+        ],
+      });
+
+      // Сессия с 0 кг для штанги НЕ должна создавать PR
+      assert(
+        StorageService.getPersonalRecord('Жим штанги лёжа') === null,
+        'Фиктивный вес 0 кг во внешнем упражнении не должен создавать PR'
+      );
+
+      // Незавершённая сессия НЕ должна создавать PR
+      StorageService.saveWorkoutSession({
+        id: 'pr_draft',
+        name: 'Черновик',
+        date: '2026-11-02',
+        startTime: '10:00',
+        durationMinutes: 10,
+        totalVolumeKg: 0,
+        completedSets: 1,
+        status: 'in_progress',
+        exercises: [
+          {
+            id: 'bw_draft',
+            exerciseId: 'pushups_classic',
+            name: 'Отжимания классические',
+            targetMuscle: 'chest_mid',
+            isBodyweight: true,
+            requiredEquipment: 'bodyweight',
+            restSeconds: 60,
+            sets: [{ setNumber: 1, weightKg: 0, reps: 99, completed: true }],
+          },
+        ],
+      });
+
+      const pushupsAfterDraft = StorageService.getPersonalRecord('Отжимания классические');
+      assert(
+        pushupsAfterDraft !== null &&
+          pushupsAfterDraft.recordType === 'reps' &&
+          pushupsAfterDraft.maxWeight === null &&
+          pushupsAfterDraft.maxRepsAtMax === null &&
+          pushupsAfterDraft.maxReps === 15,
+        `Незавершённая сессия не должна влиять на PR; maxWeight обязан быть null: ${JSON.stringify(pushupsAfterDraft)}`
+      );
+
+      // Комбинированные без доп. веса (0 кг) -> только PR по повторениям без maxWeight: 0
+      const pullupsBwOnly = StorageService.getPersonalRecord('Подтягивания классические');
+      assert(
+        pullupsBwOnly !== null &&
+          pullupsBwOnly.recordType === 'reps' &&
+          pullupsBwOnly.maxWeight === null &&
+          pullupsBwOnly.maxRepsAtMax === null &&
+          pullupsBwOnly.maxReps === 12,
+        `Комбинированное упражнение при 0 кг должно давать reps PR без фиктивного maxWeight: 0: ${JSON.stringify(pullupsBwOnly)}`
+      );
+
+      // 2) Вторая тренировка: рост повторений на отжиманиях (даже с ошибочным weightKg: 20 в данных) и комбинированных + реальный вес штанги + доп. вес на турнике
+      StorageService.saveWorkoutSession({
+        id: 'pr_bw_2',
+        name: 'Прогрессия 2',
+        date: '2026-11-05',
+        startTime: '11:00',
+        durationMinutes: 45,
+        totalVolumeKg: 1400,
+        completedSets: 4,
+        status: 'completed',
+        exercises: [
+          {
+            id: 'bw_2',
+            exerciseId: 'pushups_classic',
+            name: 'Отжимания классические',
+            targetMuscle: 'chest_mid',
+            isBodyweight: true,
+            requiredEquipment: 'bodyweight',
+            restSeconds: 60,
+            sets: [{ setNumber: 1, weightKg: 20, reps: 25, completed: true }],
+          },
+          {
+            id: 'ext_real_1',
+            exerciseId: 'barbell_bench_press_flat',
+            name: 'Жим штанги лёжа',
+            targetMuscle: 'chest_mid',
+            isBodyweight: false,
+            requiredEquipment: 'barbell',
+            restSeconds: 90,
+            sets: [
+              { setNumber: 1, weightKg: 60, reps: 10, completed: true },
+              { setNumber: 2, weightKg: 80, reps: 8, completed: true },
+            ],
+          },
+          {
+            id: 'comb_zero_2',
+            exerciseId: 'pullups_classic',
+            name: 'Подтягивания классические',
+            targetMuscle: 'lats',
+            isBodyweight: true,
+            requiredEquipment: 'pullup_bar',
+            restSeconds: 90,
+            sets: [{ setNumber: 1, weightKg: 0, reps: 16, completed: true }],
+          },
+        ],
+      });
+
+      // 3) Третья тренировка: доп. вес на турнике +15 кг × 8, затем четвёртая: рост повторений без отягощения 0 кг × 20
+      StorageService.saveWorkoutSession({
+        id: 'pr_comb_3',
+        name: 'Турник с блином',
+        date: '2026-11-08',
+        startTime: '11:00',
+        durationMinutes: 40,
+        totalVolumeKg: 900,
+        completedSets: 2,
+        status: 'completed',
+        exercises: [
+          {
+            id: 'comb_weighted_3',
+            exerciseId: 'pullups_classic',
+            name: 'Подтягивания классические',
+            targetMuscle: 'lats',
+            isBodyweight: true,
+            requiredEquipment: 'pullup_bar',
+            restSeconds: 90,
+            sets: [{ setNumber: 1, weightKg: 15, reps: 8, completed: true }],
+          },
+        ],
+      });
+
+      StorageService.saveWorkoutSession({
+        id: 'pr_comb_4',
+        name: 'Турник на максимум повторений',
+        date: '2026-11-12',
+        startTime: '11:00',
+        durationMinutes: 35,
+        totalVolumeKg: 800,
+        completedSets: 1,
+        status: 'completed',
+        exercises: [
+          {
+            id: 'comb_reps_4',
+            exerciseId: 'pullups_classic',
+            name: 'Подтягивания классические',
+            targetMuscle: 'lats',
+            isBodyweight: true,
+            requiredEquipment: 'pullup_bar',
+            restSeconds: 90,
+            sets: [{ setNumber: 1, weightKg: 0, reps: 20, completed: true }],
+          },
+        ],
+      });
+
+      const allPrs = StorageService.getAllPersonalRecords();
+      const pushPr = allPrs['отжимания классические'];
+      assert(
+        Boolean(
+          pushPr &&
+            pushPr.recordType === 'reps' &&
+            pushPr.maxWeight === null &&
+            pushPr.maxRepsAtMax === null &&
+            pushPr.maxReps === 25
+        ),
+        `Strictly bodyweight PR в getAllPersonalRecords не должен иметь maxWeight: 0, получено: ${JSON.stringify(pushPr)}`
+      );
+
+      const benchPr = allPrs['жим штанги лежа'];
+      assert(
+        Boolean(
+          benchPr &&
+            benchPr.recordType === 'weight' &&
+            benchPr.maxWeight === 80 &&
+            benchPr.maxRepsAtMax === 8
+        ),
+        `External weight PR обязан сохранять 80 кг × 8, получено: ${JSON.stringify(benchPr)}`
+      );
+
+      const pullPr = StorageService.getPersonalRecord('Подтягивания классические');
+      assert(
+        Boolean(
+          pullPr &&
+            pullPr.recordType === 'weight' &&
+            pullPr.maxWeight === 15 &&
+            pullPr.maxRepsAtMax === 8 &&
+            pullPr.maxReps === 20
+        ),
+        `Комбинированный PR обязан хранить доп. вес +15 кг × 8 И максимум повторений 20, получено: ${JSON.stringify(pullPr)}`
+      );
+
+      // Проверяем хронологическую генерацию session.personalRecords
+      const sessions = StorageService.getWorkoutSessions();
+      assert(sessions.length === 5, `Все сохранённые сессии (5) должны сохраняться в истории, получено: ${sessions.length}`);
+      const s1 = sessions.find((s) => s.id === 'pr_bw_1')!;
+      const s2 = sessions.find((s) => s.id === 'pr_bw_2')!;
+      const s3 = sessions.find((s) => s.id === 'pr_comb_3')!;
+      const s4 = sessions.find((s) => s.id === 'pr_comb_4')!;
+
+      assert(
+        !(s1.personalRecords || []).some((p) => p.exerciseName === 'Жим штанги лёжа'),
+        `Фиктивный 0 кг для штанги не должен попадать в personalRecords: ${JSON.stringify(s1.personalRecords)}`
+      );
+      assert(
+        (s1.personalRecords || []).every((p) => p.recordType === 'reps' && p.weightKg === null),
+        `В первой сессии (без доп. веса) допускаются только reps PR с weightKg: null: ${JSON.stringify(s1.personalRecords)}`
+      );
+      assert(
+        Boolean(
+          s2.personalRecords?.some(
+            (p) => p.exerciseName === 'Отжимания классические' && p.recordType === 'reps' && p.weightKg === null && p.reps === 25
+          ) &&
+            s2.personalRecords?.some(
+              (p) => p.exerciseName === 'Жим штанги лёжа' && p.recordType === 'weight' && p.weightKg === 80 && p.reps === 8
+            ) &&
+            s2.personalRecords?.some(
+              (p) => p.exerciseName === 'Подтягивания классические' && p.recordType === 'reps' && p.weightKg === null && p.reps === 16
+            )
+        ),
+        `Неверные PR во второй сессии: ${JSON.stringify(s2.personalRecords)}`
+      );
+      assert(
+        Boolean(
+          s3.personalRecords?.length === 1 &&
+            s3.personalRecords[0].recordType === 'weight' &&
+            s3.personalRecords[0].weightKg === 15 &&
+            s3.personalRecords[0].reps === 8
+        ),
+        `В третьей сессии должен фиксироваться весовой PR +15 кг × 8 для подтягиваний: ${JSON.stringify(s3.personalRecords)}`
+      );
+      assert(
+        Boolean(
+          s4.personalRecords?.length === 1 &&
+            s4.personalRecords[0].recordType === 'reps' &&
+            s4.personalRecords[0].weightKg === null &&
+            s4.personalRecords[0].reps === 20
+        ),
+        `В четвёртой сессии должен фиксироваться reps PR (20 повт) без weightKg: 0: ${JSON.stringify(s4.personalRecords)}`
+      );
+    });
+    return 'PR строго разделены по 3 категориям упражнений, нулевые весовые рекорды исключены, история сессий сохранена';
+  });
+
+  // 92. Нормализация названий упражнений в getAllPersonalRecords (trim, toLowerCase, ё -> е)
+  test('Personal Records', 'getAllPersonalRecords нормализует названия (trim, toLowerCase, ё -> е) и исключает дубли одного упражнения', () => {
+    withIsolatedMockStorage(() => {
+      StorageService.saveWorkoutSession({
+        id: 'norm_pr_1',
+        name: 'День 1',
+        date: '2026-11-01',
+        startTime: '10:00',
+        durationMinutes: 40,
+        totalVolumeKg: 1000,
+        completedSets: 2,
+        status: 'completed',
+        exercises: [
+          {
+            id: 'n_bench_1',
+            exerciseId: 'barbell_bench_press_flat',
+            name: 'Жим штанги лёжа',
+            targetMuscle: 'chest_mid',
+            isBodyweight: false,
+            requiredEquipment: 'barbell',
+            restSeconds: 90,
+            sets: [{ setNumber: 1, weightKg: 70, reps: 10, completed: true }],
+          },
+          {
+            id: 'n_pull_1',
+            exerciseId: 'pullups_classic',
+            name: '  Подтягивания широким хватом  ',
+            targetMuscle: 'lats',
+            isBodyweight: true,
+            requiredEquipment: 'pullup_bar',
+            restSeconds: 90,
+            sets: [{ setNumber: 1, weightKg: 0, reps: 12, completed: true }],
+          },
+        ],
+      });
+
+      StorageService.saveWorkoutSession({
+        id: 'norm_pr_2',
+        name: 'День 2',
+        date: '2026-11-04',
+        startTime: '11:00',
+        durationMinutes: 45,
+        totalVolumeKg: 1200,
+        completedSets: 2,
+        status: 'completed',
+        exercises: [
+          {
+            id: 'n_bench_2',
+            exerciseId: 'barbell_bench_press_flat',
+            name: '  жим штанги лежа  ',
+            targetMuscle: 'chest_mid',
+            isBodyweight: false,
+            requiredEquipment: 'barbell',
+            restSeconds: 90,
+            sets: [{ setNumber: 1, weightKg: 85, reps: 8, completed: true }],
+          },
+          {
+            id: 'n_pull_2',
+            exerciseId: 'pullups_classic',
+            name: 'ПОДТЯГИВАНИЯ ШИРОКИМ ХВАТОМ',
+            targetMuscle: 'lats',
+            isBodyweight: true,
+            requiredEquipment: 'pullup_bar',
+            restSeconds: 90,
+            sets: [{ setNumber: 1, weightKg: 0, reps: 15, completed: true }],
+          },
+          {
+            id: 'n_empty_name',
+            exerciseId: 'pushups_classic',
+            name: '   ',
+            targetMuscle: 'chest_mid',
+            isBodyweight: true,
+            requiredEquipment: 'bodyweight',
+            restSeconds: 60,
+            sets: [{ setNumber: 1, weightKg: 0, reps: 20, completed: true }],
+          },
+        ],
+      });
+
+      const allPrs = StorageService.getAllPersonalRecords();
+      const keys = Object.keys(allPrs);
+      assert(
+        keys.length === 2,
+        `Ожидалось ровно 2 уникальных нормализованных ключа без дублей и пустых строк, получено: ${JSON.stringify(keys)}`
+      );
+
+      const bench = allPrs['жим штанги лежа'];
+      assert(
+        Boolean(bench && bench.recordType === 'weight' && bench.maxWeight === 85 && bench.maxRepsAtMax === 8),
+        `Варианты «Жим штанги лёжа» и «  жим штанги лежа  » должны объединяться в один PR (85 кг × 8), получено: ${JSON.stringify(allPrs)}`
+      );
+
+      const pull = allPrs['подтягивания широким хватом'];
+      assert(
+        Boolean(pull && pull.recordType === 'reps' && pull.maxWeight === null && pull.maxReps === 15),
+        `Варианты регистра и пробелов для подтягиваний должны объединяться в один PR (15 повт), получено: ${JSON.stringify(allPrs)}`
+      );
+
+      const directYe = StorageService.getPersonalRecord('Жим штанги лежа');
+      const directYo = StorageService.getPersonalRecord('Жим штанги лёжа');
+      assert(
+        Boolean(directYe && directYo && directYe.maxWeight === 85 && directYo.maxWeight === 85),
+        `getPersonalRecord должен возвращать одинаковый PR (85 кг) для «е» и «ё»: ${JSON.stringify({ directYe, directYo })}`
+      );
+    });
+    return 'Нормализация trim/toLowerCase/ё->е в getAllPersonalRecords согласована с getPersonalRecord и исключает дубли';
   });
 
   const passed = results.filter((r) => r.passed).length;

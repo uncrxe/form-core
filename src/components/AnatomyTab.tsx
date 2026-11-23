@@ -29,6 +29,19 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import {
+  IOS_EASE,
+  IOS_SPRING_PILL,
+  IOS_SPRING_SNAPPY,
+  IOS_SPRING_SHEET,
+  androidTapFeedback,
+  androidCardTap,
+  modalBackdropVariants,
+  modalDialogVariants,
+  expandCollapseVariants,
+} from '../utils/animations';
+import { MotionBar, AnimatedNumber } from './common/MotionPrimitives';
+import { useAppAnimations } from '../context/AnimationContext';
 
 interface MappingRegion {
   id: number;
@@ -704,6 +717,7 @@ export const AnatomyHighlightLayer: React.FC<AnatomyHighlightLayerProps> = ({
   muscleStats,
   isTestFill,
 }) => {
+  const { isMotionReduced } = useAppAnimations();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -768,7 +782,14 @@ export const AnatomyHighlightLayer: React.FC<AnatomyHighlightLayerProps> = ({
     }
 
     ctx.putImageData(imgData, 0, 0);
-  }, [maskCanvas, mappingData, muscleStats, isTestFill]);
+
+    if (!isMotionReduced && typeof canvas.animate === 'function') {
+      canvas.animate(
+        [{ opacity: 0.35 }, { opacity: 1 }],
+        { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      );
+    }
+  }, [maskCanvas, mappingData, muscleStats, isTestFill, isMotionReduced]);
 
   return (
     <canvas
@@ -779,6 +800,7 @@ export const AnatomyHighlightLayer: React.FC<AnatomyHighlightLayerProps> = ({
 };
 
 export const AnatomyTab: React.FC = () => {
+  const { isMotionReduced } = useAppAnimations();
   const [period, setPeriod] = useState<MusclePeriod>('7d');
   const [muscleStats, setMuscleStats] = useState<Record<MuscleGroup, MuscleLoadStats>>(() => StorageService.getMuscleStats(period));
   const [allSessions, setAllSessions] = useState<WorkoutSession[]>(() => StorageService.getWorkoutSessions());
@@ -1481,9 +1503,10 @@ export const AnatomyTab: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
-          <button
+          <motion.button
+            whileTap={isMotionReduced ? undefined : androidTapFeedback}
             onClick={() => setIsDebugOverlayOpen(!isDebugOverlayOpen)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer shadow-sm active:scale-[0.97] ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer shadow-sm ${
               isDebugOverlayOpen
                 ? 'bg-[#E04848] text-white border border-[#FF6B6B]'
                 : 'bg-[#1C2628] text-[#9AA3A5] hover:text-[#F0F3F2] border border-[#2A3638]'
@@ -1492,31 +1515,43 @@ export const AnatomyTab: React.FC = () => {
           >
             <Bug className="w-3.5 h-3.5" />
             <span>{isDebugOverlayOpen ? 'Отладка: ВКЛ' : 'Отладка'}</span>
-          </button>
+          </motion.button>
 
-          <button
+          <motion.button
+            whileTap={isMotionReduced ? undefined : androidTapFeedback}
             onClick={() => setShowResetModal(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#E04848] hover:text-white bg-[#261315] hover:bg-[#381B1E] border border-[#522023] rounded-xl transition-all cursor-pointer shadow-sm active:scale-[0.97]"
-            title="Сбросить накопленную тепловую карту"
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#E04848] hover:text-white bg-[#261315] hover:bg-[#381B1E] border border-[#522023] rounded-xl transition-all cursor-pointer shadow-sm"
+            title="Сбросить накопную тепловую карту"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Сбросить</span>
-          </button>
+          </motion.button>
 
           <div className="flex items-center gap-1 bg-[#0A1012] p-1 rounded-xl border border-[#1C2628]">
-            {periods.map((p) => (
-              <button
-                key={p.id}
-                onClick={() => setPeriod(p.id)}
-                className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
-                  period === p.id
-                    ? 'bg-[#11241C] text-[#58C995] border border-[#2A5943]'
-                    : 'text-[#9AA3A5] hover:text-[#F0F3F2]'
-                }`}
-              >
-                {p.label}
-              </button>
-            ))}
+            {periods.map((p) => {
+              const isActive = period === p.id;
+              return (
+                <button
+                  key={p.id}
+                  onClick={() => setPeriod(p.id)}
+                  className={`relative px-3 py-1.5 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
+                    isActive
+                      ? 'text-[#58C995]'
+                      : 'text-[#9AA3A5] hover:text-[#F0F3F2]'
+                  }`}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="anatomy-period-pill"
+                      transition={isMotionReduced ? { duration: 0 } : IOS_SPRING_PILL}
+                      className="absolute inset-0 rounded-lg bg-[#11241C] border border-[#2A5943]"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="relative z-10">{p.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -1996,75 +2031,103 @@ export const AnatomyTab: React.FC = () => {
             </defs>
 
             {/* Selected Muscle Indicator */}
-            {selectedMuscle && targetAnchor && (
-              <g filter="url(#dual-pointer-glow)">
-                <circle
-                  cx={targetAnchor.x}
-                  cy={targetAnchor.y}
-                  r="14"
-                  fill="none"
-                  stroke="#58C995"
-                  strokeWidth="2.5"
-                  strokeDasharray="4 4"
-                  opacity="0.95"
-                />
-                <circle cx={targetAnchor.x} cy={targetAnchor.y} r="6" fill="#58C995" />
-
-                <path
-                  d={customLeaderPath}
-                  fill="none"
-                  stroke="#58C995"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  markerEnd="url(#dual-marker-arrow)"
-                />
-
-                <g transform={`translate(${customCalloutX}, ${customCalloutY})`}>
-                  <rect
-                    x="0"
-                    y="0"
-                    width={customCalloutWidth}
-                    height="54"
-                    rx="12"
-                    fill="#0A1814"
+            <AnimatePresence>
+              {selectedMuscle && targetAnchor && (
+                <motion.g
+                  key={selectedMuscle}
+                  initial={isMotionReduced ? false : { opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.18, ease: IOS_EASE }}
+                  filter="url(#dual-pointer-glow)"
+                >
+                  <motion.circle
+                    cx={targetAnchor.x}
+                    cy={targetAnchor.y}
+                    r="14"
+                    fill="none"
                     stroke="#58C995"
-                    strokeWidth="2"
-                    filter="drop-shadow(0 6px 18px rgba(0,0,0,0.9))"
+                    strokeWidth="2.5"
+                    strokeDasharray="4 4"
+                    opacity="0.95"
+                    initial={isMotionReduced ? false : { scale: 0.5 }}
+                    animate={{ scale: 1 }}
+                    transition={IOS_SPRING_SNAPPY}
                   />
-                  <text
-                    x="12"
-                    y="24"
-                    fill="#FFFFFF"
-                    fontSize="15"
-                    fontWeight="800"
-                    fontFamily="system-ui, sans-serif"
-                  >
-                    {selectedMuscleData?.nameRu || ''}
-                  </text>
-                  <text
-                    x="12"
-                    y="44"
+                  <motion.circle
+                    cx={targetAnchor.x}
+                    cy={targetAnchor.y}
+                    r="6"
                     fill="#58C995"
-                    fontSize="17"
-                    fontWeight="900"
-                    fontFamily="system-ui, sans-serif"
+                    initial={isMotionReduced ? false : { scale: 0.4 }}
+                    animate={{ scale: 1 }}
+                    transition={IOS_SPRING_SNAPPY}
+                  />
+
+                  <motion.path
+                    d={customLeaderPath}
+                    fill="none"
+                    stroke="#58C995"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    markerEnd="url(#dual-marker-arrow)"
+                    initial={isMotionReduced ? false : { pathLength: 0 }}
+                    animate={{ pathLength: 1 }}
+                    transition={{ duration: 0.24, ease: IOS_EASE }}
+                  />
+
+                  <motion.g
+                    transform={`translate(${customCalloutX}, ${customCalloutY})`}
+                    initial={isMotionReduced ? false : { opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ duration: 0.2, delay: 0.06, ease: IOS_EASE }}
                   >
-                    {selectedMuscleData?.percent || 0}%
-                  </text>
-                  <text
-                    x="60"
-                    y="43"
-                    fill="#9CA3AF"
-                    fontSize="12"
-                    fontWeight="600"
-                    fontFamily="system-ui, sans-serif"
-                  >
-                    • {selectedMuscleData?.displayStatus || ''}
-                  </text>
-                </g>
-              </g>
-            )}
+                    <rect
+                      x="0"
+                      y="0"
+                      width={customCalloutWidth}
+                      height="54"
+                      rx="12"
+                      fill="#0A1814"
+                      stroke="#58C995"
+                      strokeWidth="2"
+                      filter="drop-shadow(0 6px 18px rgba(0,0,0,0.9))"
+                    />
+                    <text
+                      x="12"
+                      y="24"
+                      fill="#FFFFFF"
+                      fontSize="15"
+                      fontWeight="800"
+                      fontFamily="system-ui, sans-serif"
+                    >
+                      {selectedMuscleData?.nameRu || ''}
+                    </text>
+                    <text
+                      x="12"
+                      y="44"
+                      fill="#58C995"
+                      fontSize="17"
+                      fontWeight="900"
+                      fontFamily="system-ui, sans-serif"
+                    >
+                      {selectedMuscleData?.percent || 0}%
+                    </text>
+                    <text
+                      x="60"
+                      y="43"
+                      fill="#9CA3AF"
+                      fontSize="12"
+                      fontWeight="600"
+                      fontFamily="system-ui, sans-serif"
+                    >
+                      • {selectedMuscleData?.displayStatus || ''}
+                    </text>
+                  </motion.g>
+                </motion.g>
+              )}
+            </AnimatePresence>
           </svg>
         </div>
       </div>
@@ -2077,10 +2140,11 @@ export const AnatomyTab: React.FC = () => {
             const colors = getLoadColors(muscle.percent);
 
             return (
-              <div
+              <motion.div
                 key={muscle.key}
+                whileTap={isMotionReduced ? undefined : androidCardTap}
                 onClick={() => handleSelectMuscle(muscle.key)}
-                className={`rounded-2xl border p-3.5 flex flex-col justify-between transition-all duration-200 cursor-pointer shadow-md ${
+                className={`rounded-2xl border p-3.5 flex flex-col justify-between transition-colors duration-200 cursor-pointer shadow-md ${
                   isSelected
                     ? 'bg-[#142B23] border-[#58C995] shadow-[0_0_16px_rgba(88,201,149,0.35)] ring-1 ring-[#58C995]'
                     : 'bg-[#0E1A18] hover:bg-[#122420] border-[#224436] hover:border-[#58C995]/70'
@@ -2106,18 +2170,18 @@ export const AnatomyTab: React.FC = () => {
                     className={`shrink-0 px-2.5 py-1 rounded-xl border ${colors.badgeBorder} ${colors.badgeBg} flex items-center shadow-sm`}
                   >
                     <span className={`text-xs sm:text-base font-black tabular-nums ${colors.textColor}`}>
-                      {muscle.percent}%
+                      <AnimatedNumber value={muscle.percent} />%
                     </span>
                   </div>
                 </div>
 
                 {/* Progress Bar */}
-                <div className="w-full bg-[#182823] h-2 rounded-full overflow-hidden mt-2">
-                  <div
-                    className={`h-full rounded-full transition-all duration-500 ${colors.barColor}`}
-                    style={{
-                      width: `${Math.min(100, Math.max(muscle.percent > 0 ? 6 : 0, muscle.percent))}%`,
-                    }}
+                <div className="mt-2">
+                  <MotionBar
+                    percent={Math.min(100, Math.max(muscle.percent > 0 ? 6 : 0, muscle.percent))}
+                    className="w-full bg-[#182823] h-2 rounded-full overflow-hidden"
+                    barClassName={`h-full rounded-full ${colors.barColor}`}
+                    delay={idx * 0.05}
                   />
                 </div>
 
@@ -2129,7 +2193,7 @@ export const AnatomyTab: React.FC = () => {
                     {muscle.recoveryTime}
                   </span>
                 </div>
-              </div>
+              </motion.div>
             );
           })}
         </div>
@@ -2159,12 +2223,11 @@ export const AnatomyTab: React.FC = () => {
               <span className="font-semibold text-[#9CA3AF]">Левая</span>
               <span className="font-black text-[#58C995] tabular-nums">{symmetryData.leftPercent}%</span>
             </div>
-            <div className="w-full bg-[#14201c] h-1.5 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-[#58C995] rounded-full transition-all duration-500"
-                style={{ width: `${symmetryData.leftPercent}%` }}
-              />
-            </div>
+            <MotionBar
+              percent={symmetryData.leftPercent}
+              className="w-full bg-[#14201c] h-1.5 rounded-full overflow-hidden"
+              barClassName="h-full bg-[#58C995] rounded-full"
+            />
             <span className="text-xs text-[#9CA3AF] block tabular-nums">
               Тоннаж: {symmetryData.leftTonnage.toLocaleString('ru-RU')} кг
             </span>
@@ -2176,12 +2239,12 @@ export const AnatomyTab: React.FC = () => {
               <span className="font-semibold text-[#9CA3AF]">Правая</span>
               <span className="font-black text-[#58C995] tabular-nums">{symmetryData.rightPercent}%</span>
             </div>
-            <div className="w-full bg-[#14201c] h-1.5 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-[#58C995] rounded-full transition-all duration-500"
-                style={{ width: `${symmetryData.rightPercent}%` }}
-              />
-            </div>
+            <MotionBar
+              percent={symmetryData.rightPercent}
+              className="w-full bg-[#14201c] h-1.5 rounded-full overflow-hidden"
+              barClassName="h-full bg-[#58C995] rounded-full"
+              delay={0.05}
+            />
             <span className="text-xs text-[#9CA3AF] block tabular-nums">
               Тоннаж: {symmetryData.rightTonnage.toLocaleString('ru-RU')} кг
             </span>
@@ -2432,8 +2495,8 @@ export const AnatomyTab: React.FC = () => {
               initial={{ opacity: 0, y: 35, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 25, scale: 0.98 }}
-              transition={{ type: 'spring', damping: 26, stiffness: 320 }}
-              className="fixed bottom-20 left-3 right-3 sm:left-auto sm:right-6 sm:w-[420px] z-50 bg-[#091311] border-2 border-[#58C995]/80 rounded-2xl p-4 shadow-[0_12px_45px_rgba(0,0,0,0.9),0_0_25px_rgba(88,201,149,0.25)] max-h-[75vh] flex flex-col overflow-hidden text-left"
+              transition={IOS_SPRING_SHEET}
+              className="fixed bottom-24 sm:bottom-6 left-3 right-3 sm:left-auto sm:right-6 sm:w-[420px] z-50 bg-[#091311] border-2 border-[#58C995]/80 rounded-2xl p-4 shadow-[0_12px_45px_rgba(0,0,0,0.9),0_0_25px_rgba(88,201,149,0.25)] max-h-[72vh] flex flex-col overflow-hidden text-left"
             >
               {/* Card Header */}
               <div className="flex items-center justify-between pb-2.5 border-b border-[#1b2b24] gap-2">
@@ -2482,17 +2545,14 @@ export const AnatomyTab: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <div className="w-full bg-[#141C1E] h-2 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-500 ${selectedColors.barColor}`}
-                      style={{
-                        width: `${Math.min(
-                          100,
-                          Math.max(selectedMuscleData.percent > 0 ? 5 : 0, selectedMuscleData.percent)
-                        )}%`,
-                      }}
-                    />
-                  </div>
+                  <MotionBar
+                    percent={Math.min(
+                      100,
+                      Math.max(selectedMuscleData.percent > 0 ? 5 : 0, selectedMuscleData.percent)
+                    )}
+                    className="w-full bg-[#141C1E] h-2 rounded-full overflow-hidden"
+                    barClassName={`h-full rounded-full ${selectedColors.barColor}`}
+                  />
                 </div>
 
                 <div className="bg-[#0b1b14] border border-[#1e4a38] rounded-xl p-3 flex items-start gap-2.5 text-xs text-[#E8E9E7]">
@@ -2518,13 +2578,16 @@ export const AnatomyTab: React.FC = () => {
                   {isDetailsExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                 </button>
 
-                {isDetailsExpanded && (
-                  <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto' }}
-                    exit={{ opacity: 0, height: 0 }}
-                    className="space-y-2.5 pt-1"
-                  >
+                <AnimatePresence initial={false}>
+                  {isDetailsExpanded && (
+                    <motion.div
+                      key="anatomy-details-expanded"
+                      variants={expandCollapseVariants}
+                      initial="initial"
+                      animate="animate"
+                      exit="exit"
+                      className="space-y-2.5 pt-1 overflow-hidden"
+                    >
                     <div className="grid grid-cols-2 gap-2">
                       <div className="bg-[#070D0E] border border-[#1b2528] rounded-xl p-2.5">
                         <span className="text-[10px] text-[#9CA3AF] block">Посл. тренировка</span>
@@ -2595,7 +2658,8 @@ export const AnatomyTab: React.FC = () => {
                       </div>
                     </div>
                   </motion.div>
-                )}
+                  )}
+                </AnimatePresence>
               </div>
             </motion.div>
           </>
@@ -2605,11 +2669,18 @@ export const AnatomyTab: React.FC = () => {
       {/* Confirmation Modal for Resetting Heatmap */}
       <AnimatePresence>
         {showResetModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-3.5 sm:p-5 bg-black/85 backdrop-blur-md select-none font-sans">
+          <motion.div
+            variants={modalBackdropVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            className="fixed inset-0 z-50 flex items-center justify-center p-3.5 sm:p-5 bg-black/85 backdrop-blur-md select-none font-sans"
+          >
             <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
+              variants={modalDialogVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
               className="bg-[#11171A] border border-[#253338] rounded-[28px] p-6 max-w-sm w-full space-y-4 shadow-2xl text-left"
             >
               <div className="flex items-center gap-3">
@@ -2644,18 +2715,25 @@ export const AnatomyTab: React.FC = () => {
                 </button>
               </div>
             </motion.div>
-          </div>
+          </motion.div>
         )}
       </AnimatePresence>
 
       {/* Interactive Debug Region Key Editor Modal */}
       <AnimatePresence>
         {isDebugOverlayOpen && debugEditingRegion && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <motion.div
+            variants={modalBackdropVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+          >
             <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
+              variants={modalDialogVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
               className="bg-[#101719] border border-[#252D2F] rounded-2xl p-5 max-w-md w-full space-y-4 shadow-2xl text-left"
             >
               <div className="flex items-center justify-between border-b border-[#1C2628] pb-3">
@@ -2790,7 +2868,7 @@ export const AnatomyTab: React.FC = () => {
                 </div>
               </div>
             </motion.div>
-          </div>
+          </motion.div>
         )}
       </AnimatePresence>
     </div>

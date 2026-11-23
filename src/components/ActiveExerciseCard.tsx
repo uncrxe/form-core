@@ -17,8 +17,11 @@ import {
   Shield,
   Activity,
   Target,
+  CheckCircle2,
 } from 'lucide-react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
+import { useAppAnimations } from '../context/AnimationContext';
+import { IOS_EASE, IOS_SPRING_SNAPPY, androidTapFeedback } from '../utils/animations';
 
 interface ActiveExerciseCardProps {
   exercise: WorkoutExercise;
@@ -45,7 +48,9 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = ({
   onToggleSkip,
   onNextExercise,
 }) => {
-  const shouldReduceMotion = useReducedMotion();
+  const osReduceMotion = useReducedMotion();
+  const { isMotionReduced: appReduceMotion } = useAppAnimations();
+  const shouldReduceMotion = Boolean(osReduceMotion || appReduceMotion);
 
   const catalogItem = useMemo(() => {
     const customExercises = StorageService.getCustomExercises();
@@ -102,15 +107,28 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = ({
     return { count, reps: firstReps };
   }, [exercise.sets]);
 
+  const isBwOnly = useMemo(
+    () => isBodyweightOnlyExercise(exercise, StorageService.getCustomExercises()),
+    [exercise]
+  );
+
   // Previous result summary hint
   const previousHint = useMemo(() => {
     if (!previousResult || !previousResult.sets || !previousResult.sets.length) return null;
     const first = previousResult.sets[0];
-    if (exercise.isBodyweight) {
+    if (isBwOnly) {
       return `в прошлый раз: ${first.reps} повт`;
     }
-    return `в прошлый раз: ${first.weightKg} кг × ${first.reps}`;
-  }, [previousResult, exercise.isBodyweight]);
+    if (exercise.isBodyweight) {
+      return typeof first.weightKg === 'number' && first.weightKg > 0
+        ? `в прошлый раз: +${first.weightKg} кг × ${first.reps}`
+        : `в прошлый раз: ${first.reps} повт`;
+    }
+    if (typeof first.weightKg === 'number' && first.weightKg > 0) {
+      return `в прошлый раз: ${first.weightKg} кг × ${first.reps}`;
+    }
+    return `в прошлый раз: ${first.reps} повт`;
+  }, [previousResult, exercise.isBodyweight, isBwOnly]);
 
   const [shakingSetIndex, setShakingSetIndex] = useState<number | null>(null);
   const [focusedRowIndex, setFocusedRowIndex] = useState<number | null>(null);
@@ -191,13 +209,14 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = ({
   };
 
   const handleWeightChange = (setIndex: number, rawVal: string) => {
+    if (isBwOnly) return;
     const normalized = rawVal.replace(',', '.');
     if (normalized === '') {
       const updatedSets = exercise.sets.map((s, idx) =>
         idx === setIndex
           ? {
               ...s,
-              weightKg: 0,
+              weightKg: null,
               isAutoFilled: false,
             }
           : s
@@ -243,17 +262,15 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = ({
     const curSets = exercise.sets;
     const lastSet = curSets[curSets.length - 1];
 
-    let newWeight = 0;
+    let newWeight: number | null = isBwOnly ? 0 : null;
     let newReps = 10;
 
     if (lastSet) {
-      newWeight = lastSet.weightKg ?? 0;
+      newWeight = isBwOnly ? 0 : (lastSet.weightKg ?? null);
       newReps = lastSet.reps;
     } else if (previousResult && previousResult.sets.length > 0) {
-      newWeight = previousResult.sets[0].weightKg ?? 0;
+      newWeight = isBwOnly ? 0 : (previousResult.sets[0].weightKg ?? null);
       newReps = previousResult.sets[0].reps;
-    } else if (exercise.isBodyweight) {
-      newWeight = 0;
     }
 
     const newSet: ExerciseSet = {
@@ -339,23 +356,29 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = ({
 
   if (exercise.skipped) {
     return (
-      <div className="border border-[#1F2C2E] bg-[#161E21] rounded-[28px] p-4 opacity-50 flex items-center justify-between transition-all">
+      <motion.div
+        initial={shouldReduceMotion ? false : { opacity: 0, y: 4 }}
+        animate={{ opacity: 0.65, y: 0 }}
+        transition={{ duration: 0.2, ease: IOS_EASE }}
+        className="border border-[#1F2C2E] bg-[#161E21] rounded-[28px] p-4 flex items-center justify-between transition-colors"
+      >
         <span className="text-xs text-[#858E90] italic truncate">
           Упражнение пропущено: {exercise.name}
         </span>
-        <button
+        <motion.button
           type="button"
+          whileTap={shouldReduceMotion ? undefined : androidTapFeedback}
           onClick={onToggleSkip}
-          className="text-xs text-[#58C995] font-bold px-3 py-1.5 bg-[#14261E] border border-[#234736] rounded-xl hover:bg-[#1A3328] transition-colors"
+          className="text-xs text-[#58C995] font-bold px-3 py-1.5 bg-[#14261E] border border-[#234736] rounded-xl hover:bg-[#1A3328] transition-colors cursor-pointer"
           aria-label={`Возобновить упражнение ${exercise.name}`}
         >
           Вернуть
-        </button>
-      </div>
+        </motion.button>
+      </motion.div>
     );
   }
 
-  const isBodyweightOrCardio = exercise.isBodyweight || equipmentInfo.label === 'Кардио';
+  const isBodyweightOrCardio = isBwOnly || equipmentInfo.label === 'Кардио';
 
   return (
     <div className="space-y-3">
@@ -613,7 +636,7 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = ({
                                 ? ''
                                 : set.weightKg
                             }
-                            placeholder="Не задано"
+                            placeholder={exercise.isBodyweight ? 'Доп. кг' : 'Подберите вес'}
                             onFocus={(e) => {
                               setFocusedRowIndex(setIndex);
                               e.target.select();
@@ -726,31 +749,44 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = ({
       </div>
 
       {/* All sets completed banner */}
-      {isAllSetsCompleted && (
-        <motion.div
-          initial={{ opacity: 0, y: 4 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="flex items-center justify-between p-3 rounded-2xl bg-[#12241C] border border-[#2A5943] text-xs text-[#58C995] shadow-lg"
-        >
-          <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-[#58C995] animate-ping" />
-            <span className="font-bold text-xs text-[#F0F3F2]">
-              Все подходы выполнены!
-            </span>
-          </div>
+      <AnimatePresence>
+        {isAllSetsCompleted && (
+          <motion.div
+            key="all-sets-completed"
+            initial={shouldReduceMotion ? false : { opacity: 0, y: 6, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 4, scale: 0.98 }}
+            transition={{ duration: 0.2, ease: IOS_EASE }}
+            className="flex items-center justify-between p-3 rounded-2xl bg-[#12241C] border border-[#2A5943] text-xs text-[#58C995] shadow-lg"
+          >
+            <div className="flex items-center gap-2">
+              <motion.span
+                initial={shouldReduceMotion ? false : { scale: 0.5, rotate: -15 }}
+                animate={{ scale: 1, rotate: 0 }}
+                transition={IOS_SPRING_SNAPPY}
+                className="flex items-center justify-center shrink-0"
+              >
+                <CheckCircle2 className="w-4 h-4 text-[#58C995]" />
+              </motion.span>
+              <span className="font-bold text-xs text-[#F0F3F2]">
+                Все подходы выполнены!
+              </span>
+            </div>
 
-          {onNextExercise && exerciseIndex < totalExercises - 1 && (
-            <button
-              type="button"
-              onClick={onNextExercise}
-              className="px-3 py-1 bg-[#173828] hover:bg-[#1E4833] border border-[#377A59] text-white text-[11px] font-bold rounded-xl flex items-center gap-1 transition-colors cursor-pointer"
-            >
-              <span>Следующее</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </motion.div>
-      )}
+            {onNextExercise && exerciseIndex < totalExercises - 1 && (
+              <motion.button
+                type="button"
+                whileTap={shouldReduceMotion ? undefined : androidTapFeedback}
+                onClick={onNextExercise}
+                className="px-3 py-1 bg-[#173828] hover:bg-[#1E4833] border border-[#377A59] text-white text-[11px] font-bold rounded-xl flex items-center gap-1 transition-colors cursor-pointer"
+              >
+                <span>Следующее</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </motion.button>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

@@ -11,34 +11,33 @@ import {
   Search,
   Sliders,
   Database,
-  Download,
-  Upload,
   Trash2,
   AlertTriangle,
   CheckCircle2,
   RefreshCw,
 } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
 import { StorageService } from '../services/storage';
 import { SafeWriteResult } from '../services/migrations';
 import { AppSettings, StorageHealthReport } from '../types/workout';
+import { useAppAnimations } from '../context/AnimationContext';
 import { FormSelect } from './common/FormSelect';
 import { Modal, ConfirmModal } from './common/Modal';
+import { AnimatedNumber, MotionSwitch } from './common/MotionPrimitives';
+import { expandCollapseVariants, toastVariants } from '../utils/animations';
 
 interface SettingsModalProps {
   onClose: () => void;
-  onExportData?: () => void | SafeWriteResult;
-  onImportData?: (jsonStr: string) => boolean | SafeWriteResult;
   onResetData?: () => void | SafeWriteResult;
   onDataChanged?: () => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
-  onExportData,
-  onImportData,
   onResetData,
   onDataChanged,
 }) => {
+  const { setReducedMotion } = useAppAnimations();
   const [settings, setSettings] = useState<AppSettings>(() => StorageService.getSettings());
   const [searchQuery, setSearchQuery] = useState('');
   const [health, setHealth] = useState<StorageHealthReport>(() =>
@@ -54,10 +53,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     type: 'success' | 'error';
     message: string;
   } | null>(null);
-  const [showPasteImport, setShowPasteImport] = useState(false);
-  const [pasteJsonText, setPasteJsonText] = useState('');
   const [showResetConfirm, setShowResetConfirm] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const refreshDiagnostics = () => {
     setHealth(StorageService.getStorageHealth());
@@ -83,105 +79,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
     setSettings(updated);
     onDataChanged?.();
-  };
-
-  const handleExportClick = () => {
-    setStatusNotice(null);
-    try {
-      if (onExportData) {
-        const res = onExportData();
-        if (res && typeof res === 'object' && 'ok' in res && !res.ok) {
-          setStatusNotice({
-            type: 'error',
-            message: res.error || 'Не удалось экспортировать резервную копию.',
-          });
-          return;
-        }
-      } else {
-        const json = StorageService.exportBackupJson();
-        const blob = new Blob([json], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `FORM_workout_backup.json`;
-        a.click();
-        URL.revokeObjectURL(url);
-      }
-      setStatusNotice({
-        type: 'success',
-        message: 'Резервная копия JSON сформирована и выгружена.',
-      });
-    } catch (err: any) {
-      setStatusNotice({
-        type: 'error',
-        message: err?.message || 'Ошибка при экспорте резервной копии.',
-      });
-    }
-  };
-
-  const runImportString = (rawJson: string) => {
-    setStatusNotice(null);
-    if (!rawJson || !rawJson.trim()) {
-      setStatusNotice({
-        type: 'error',
-        message: 'Файл или текст резервной копии пуст.',
-      });
-      return;
-    }
-
-    let ok = false;
-    let errorMsg: string | null = null;
-
-    if (onImportData) {
-      const res = onImportData(rawJson);
-      if (typeof res === 'boolean') {
-        ok = res;
-        if (!ok) {
-          errorMsg = StorageService.getLastWriteError();
-        }
-      } else if (res && typeof res === 'object') {
-        ok = res.ok;
-        errorMsg = res.error;
-      }
-    } else {
-      const res = StorageService.importBackupJsonWithResult(rawJson);
-      ok = res.ok;
-      errorMsg = res.error;
-    }
-
-    refreshDiagnostics();
-
-    if (ok) {
-      setStatusNotice({
-        type: 'success',
-        message: 'Резервная копия успешно проверена и восстановлена.',
-      });
-      setPasteJsonText('');
-      setShowPasteImport(false);
-      onDataChanged?.();
-    } else {
-      setStatusNotice({
-        type: 'error',
-        message:
-          errorMsg ||
-          'Импорт отклонён: некорректный файл или нехватка памяти устройства. Исходные данные сохранены.',
-      });
-    }
-  };
-
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    try {
-      const content = await file.text();
-      runImportString(content);
-    } catch {
-      setStatusNotice({
-        type: 'error',
-        message: 'Не удалось прочитать выбранный файл резервной копии.',
-      });
-    }
   };
 
   const handleConfirmReset = () => {
@@ -335,19 +232,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => handleUpdate({ reducedMotion: !settings.reducedMotion })}
-                    className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors cursor-pointer ${
-                      settings.reducedMotion ? 'bg-[#58C995]' : 'bg-[#26262a]'
-                    }`}
-                  >
-                    <div
-                      className={`bg-black w-4 h-4 rounded-full shadow-md transform transition-transform ${
-                        settings.reducedMotion ? 'translate-x-5' : 'translate-x-0'
-                      }`}
-                    />
-                  </button>
+                  <MotionSwitch
+                    checked={Boolean(settings.reducedMotion)}
+                    onChange={(next) => {
+                      handleUpdate({ reducedMotion: next });
+                      setReducedMotion(next);
+                    }}
+                    ariaLabel="Уменьшение движения"
+                  />
                 </div>
               </div>
             </div>
@@ -421,19 +313,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => handleUpdate({ autoAdvanceSet: !settings.autoAdvanceSet })}
-                    className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors cursor-pointer ${
-                      settings.autoAdvanceSet ? 'bg-[#58C995]' : 'bg-[#26262a]'
-                    }`}
-                  >
-                    <div
-                      className={`bg-black w-4 h-4 rounded-full shadow-md transform transition-transform ${
-                        settings.autoAdvanceSet ? 'translate-x-5' : 'translate-x-0'
-                      }`}
-                    />
-                  </button>
+                  <MotionSwitch
+                    checked={Boolean(settings.autoAdvanceSet)}
+                    onChange={(next) => handleUpdate({ autoAdvanceSet: next })}
+                    ariaLabel="Автопереход к подходу"
+                  />
                 </div>
 
                 {/* Vibrate */}
@@ -448,19 +332,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => handleUpdate({ vibrateOnTimerEnd: !settings.vibrateOnTimerEnd })}
-                    className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors cursor-pointer ${
-                      settings.vibrateOnTimerEnd ? 'bg-[#58C995]' : 'bg-[#26262a]'
-                    }`}
-                  >
-                    <div
-                      className={`bg-black w-4 h-4 rounded-full shadow-md transform transition-transform ${
-                        settings.vibrateOnTimerEnd ? 'translate-x-5' : 'translate-x-0'
-                      }`}
-                    />
-                  </button>
+                  <MotionSwitch
+                    checked={Boolean(settings.vibrateOnTimerEnd)}
+                    onChange={(next) => handleUpdate({ vibrateOnTimerEnd: next })}
+                    ariaLabel="Вибрация таймера"
+                  />
                 </div>
               </div>
             </div>
@@ -485,45 +361,42 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleUpdate({ notificationsEnabled: !settings.notificationsEnabled })
-                    }
-                    className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors cursor-pointer ${
-                      settings.notificationsEnabled ? 'bg-[#58C995]' : 'bg-[#26262a]'
-                    }`}
-                  >
-                    <div
-                      className={`bg-black w-4 h-4 rounded-full shadow-md transform transition-transform ${
-                        settings.notificationsEnabled ? 'translate-x-5' : 'translate-x-0'
-                      }`}
-                    />
-                  </button>
+                  <MotionSwitch
+                    checked={Boolean(settings.notificationsEnabled)}
+                    onChange={(next) => handleUpdate({ notificationsEnabled: next })}
+                    ariaLabel="Напоминания о тренировках"
+                  />
                 </div>
 
-                {settings.notificationsEnabled && (
-                  <div className="p-3.5 flex items-center justify-between bg-[#101012]">
-                    <span className="text-zinc-300">Время вечернего напоминания</span>
-                    <input
-                      type="time"
-                      value={settings.reminderTime}
-                      onChange={(e) => handleUpdate({ reminderTime: e.target.value })}
-                      className="bg-[#1c1c20] border border-[#26262a] text-white text-xs px-2.5 py-1 rounded-lg focus:border-[#58C995] outline-none"
-                    />
-                  </div>
-                )}
+                <AnimatePresence initial={false}>
+                  {settings.notificationsEnabled && (
+                    <motion.div
+                      variants={expandCollapseVariants}
+                      initial="initial"
+                      animate="animate"
+                      exit="exit"
+                      className="overflow-hidden"
+                    >
+                      <div className="p-3.5 flex items-center justify-between bg-[#101012]">
+                        <span className="text-zinc-300">Время вечернего напоминания</span>
+                        <input
+                          type="time"
+                          value={settings.reminderTime}
+                          onChange={(e) => handleUpdate({ reminderTime: e.target.value })}
+                          className="bg-[#1c1c20] border border-[#26262a] text-white text-xs px-2.5 py-1 rounded-lg focus:border-[#58C995] outline-none"
+                        />
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             </div>
           )}
 
-          {/* SECTION 4: УПРАВЛЕНИЕ ДАННЫМИ, РЕЗЕРВНЫЕ КОПИИ И ДИАГНОСТИКА */}
+          {/* SECTION 4: УПРАВЛЕНИЕ ДАННЫМИ И ДИАГНОСТИКА */}
           {matchSection(
             'данные',
             'безопасность',
-            'резервная',
-            'экспорт',
-            'импорт',
             'сброс',
             'диагностика',
             'карантин',
@@ -548,15 +421,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </div>
                     </div>
                   </div>
-                  <button
+                  <motion.button
                     type="button"
+                    whileTap={{ scale: 0.92 }}
                     onClick={refreshDiagnostics}
                     className="p-2 rounded-xl bg-[#1C1C20] border border-[#2A2A30] text-zinc-400 hover:text-[#58C995] cursor-pointer transition-colors"
                     title="Обновить диагностику"
                     aria-label="Обновить диагностику хранилища"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
-                  </button>
+                  </motion.button>
                 </div>
 
                 {/* Storage Health Metrics */}
@@ -564,19 +438,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <div>
                     <span className="text-[10px] text-zinc-500 block">Тренировок</span>
                     <span className="text-xs font-bold text-white font-mono">
-                      {health.sessionsCount}
+                      <AnimatedNumber value={health.sessionsCount} />
                     </span>
                   </div>
                   <div>
                     <span className="text-[10px] text-zinc-500 block">Программ</span>
                     <span className="text-xs font-bold text-white font-mono">
-                      {health.programsCount}
+                      <AnimatedNumber value={health.programsCount} />
                     </span>
                   </div>
                   <div>
                     <span className="text-[10px] text-zinc-500 block">Спорт</span>
                     <span className="text-xs font-bold text-white font-mono">
-                      {health.sportSessionsCount}
+                      <AnimatedNumber value={health.sportSessionsCount} />
                     </span>
                   </div>
                 </div>
@@ -590,30 +464,38 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
                     <p className="text-[11px] leading-relaxed text-[#FDE68A]">
                       Запись заблокирована для защиты исходных данных: {corruptedKeys.join(', ')}.
-                      Восстановите данные из резервной копии JSON или выполните сброс.
+                      Выполните сброс данных или перезапустите приложение.
                     </p>
                   </div>
                 )}
 
-                {lastWriteError && (
-                  <div className="p-3 rounded-xl bg-[#2B1414] border border-[#5C2626] text-xs text-[#FCA5A5] space-y-1.5">
-                    <div className="flex items-center gap-1.5 font-bold text-[#F87171]">
-                      <AlertTriangle className="w-4 h-4 shrink-0" />
-                      <span>Последняя ошибка сохранения</span>
-                    </div>
-                    <p className="text-[11px] leading-relaxed">{lastWriteError}</p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        StorageService.clearLastWriteError();
-                        refreshDiagnostics();
-                      }}
-                      className="text-[10px] font-bold text-[#F87171] underline cursor-pointer"
+                <AnimatePresence initial={false}>
+                  {lastWriteError && (
+                    <motion.div
+                      variants={toastVariants}
+                      initial="initial"
+                      animate="animate"
+                      exit="exit"
+                      className="p-3 rounded-xl bg-[#2B1414] border border-[#5C2626] text-xs text-[#FCA5A5] space-y-1.5"
                     >
-                      Скрыть предупреждение
-                    </button>
-                  </div>
-                )}
+                      <div className="flex items-center gap-1.5 font-bold text-[#F87171]">
+                        <AlertTriangle className="w-4 h-4 shrink-0" />
+                        <span>Последняя ошибка сохранения</span>
+                      </div>
+                      <p className="text-[11px] leading-relaxed">{lastWriteError}</p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          StorageService.clearLastWriteError();
+                          refreshDiagnostics();
+                        }}
+                        className="text-[10px] font-bold text-[#F87171] underline cursor-pointer"
+                      >
+                        Скрыть предупреждение
+                      </button>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
 
                 {!lastWriteError && corruptedKeys.length === 0 && (
                   <div className="flex items-center gap-2 text-[11px] text-[#58C995] px-1">
@@ -625,95 +507,41 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 )}
 
-                {/* Status feedback for export/import/reset */}
-                {statusNotice && (
-                  <div
-                    className={`p-3 rounded-xl border text-xs flex items-start gap-2 ${
-                      statusNotice.type === 'success'
-                        ? 'bg-[#12261C] border-[#26543E] text-[#7BE3B0]'
-                        : 'bg-[#2B1414] border-[#5C2626] text-[#FCA5A5]'
-                    }`}
-                  >
-                    {statusNotice.type === 'success' ? (
-                      <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#58C995]" />
-                    ) : (
-                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#F87171]" />
-                    )}
-                    <span className="leading-relaxed">{statusNotice.message}</span>
-                  </div>
-                )}
-
-                {/* Export & Import Buttons */}
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".json,application/json"
-                  onChange={handleFileChange}
-                  className="hidden"
-                />
-
-                <div className="grid grid-cols-2 gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={handleExportClick}
-                    className="py-2.5 px-3 bg-[#152820] hover:bg-[#1B352A] border border-[#285440] text-[#58C995] font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Экспорт JSON</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="py-2.5 px-3 bg-[#192226] hover:bg-[#222E33] border border-[#2C3A40] text-[#E8E9E7] font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                  >
-                    <Upload className="w-3.5 h-3.5 text-[#58C995]" />
-                    <span>Импорт файла</span>
-                  </button>
-                </div>
-
-                {/* Paste JSON toggle (convenient on mobile) */}
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => setShowPasteImport((prev) => !prev)}
-                    className="text-[11px] font-semibold text-zinc-400 hover:text-[#58C995] transition-colors cursor-pointer"
-                  >
-                    {showPasteImport
-                      ? 'Скрыть вставку JSON текстом'
-                      : 'Вставить резервную копию текстом JSON'}
-                  </button>
-
-                  {showPasteImport && (
-                    <div className="mt-2 space-y-2">
-                      <textarea
-                        rows={4}
-                        value={pasteJsonText}
-                        onChange={(e) => setPasteJsonText(e.target.value)}
-                        placeholder='Вставьте содержимое JSON резервной копии сюда...'
-                        className="w-full bg-[#0D1011] border border-[#262D30] rounded-xl p-2.5 text-[11px] font-mono text-white focus:outline-none focus:border-[#58C995]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => runImportString(pasteJsonText)}
-                        className="w-full py-2 bg-[#58C995] hover:bg-[#6AD5A4] text-[#08100D] font-bold text-xs rounded-xl cursor-pointer transition-colors"
-                      >
-                        Восстановить из вставленного JSON
-                      </button>
-                    </div>
+                {/* Status feedback */}
+                <AnimatePresence initial={false}>
+                  {statusNotice && (
+                    <motion.div
+                      variants={toastVariants}
+                      initial="initial"
+                      animate="animate"
+                      exit="exit"
+                      className={`p-3 rounded-xl border text-xs flex items-start gap-2 ${
+                        statusNotice.type === 'success'
+                          ? 'bg-[#12261C] border-[#26543E] text-[#7BE3B0]'
+                          : 'bg-[#2B1414] border-[#5C2626] text-[#FCA5A5]'
+                      }`}
+                    >
+                      {statusNotice.type === 'success' ? (
+                        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#58C995]" />
+                      ) : (
+                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#F87171]" />
+                      )}
+                      <span className="leading-relaxed">{statusNotice.message}</span>
+                    </motion.div>
                   )}
-                </div>
+                </AnimatePresence>
 
                 {/* Reset All Data with mandatory confirmation */}
                 <div className="pt-2 border-t border-[#222226]">
-                  <button
+                  <motion.button
                     type="button"
+                    whileTap={{ scale: 0.98 }}
                     onClick={() => setShowResetConfirm(true)}
                     className="w-full py-2.5 px-3 bg-[#241414] hover:bg-[#311A1A] border border-[#4D2424] text-[#F87171] font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Сбросить все данные</span>
-                  </button>
+                  </motion.button>
                 </div>
               </div>
             </div>
@@ -726,7 +554,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         onClose={() => setShowResetConfirm(false)}
         onConfirm={handleConfirmReset}
         title="Сбросить все данные?"
-        description="Все ваши тренировки, программы, настройки, пользовательские упражнения и карантинные копии будут безвозвратно удалены. Перед сбросом рекомендуется сделать Экспорт JSON."
+        description="Все ваши тренировки, программы, настройки, пользовательские упражнения и карантинные копии будут безвозвратно удалены."
         confirmText="Удалить всё"
         cancelText="Отмена"
         variant="danger"

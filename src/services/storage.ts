@@ -7,6 +7,7 @@ import {
   MuscleGroup,
   MuscleLoadStats,
   PersonalRecordInfo,
+  ExercisePersonalRecord,
   MUSCLE_DEFINITIONS,
   ExerciseSet,
   EquipmentItem,
@@ -48,7 +49,11 @@ import {
   calculateSetLoad,
   calculateWorkoutMetrics,
 } from '../training-core/coreMath';
-import { evaluateWeightIncreaseSafetyFromData } from '../training-core/safetyGuard';
+import {
+  recommendStartingWeight,
+  StartingWeightRecommendation,
+  StartingWeightRequest,
+} from '../training-core/startingWeight';
 import {
   analyzeAdaptiveLoad,
   applyRecommendationDiffsToPrograms,
@@ -955,6 +960,7 @@ export const StorageService = {
 
         if (!isMatch) continue;
 
+        const exIsBw = resolveExerciseIsBodyweight(ex, customExercises);
         const completedSets = ex.sets.filter((st) => {
           if (!isSetCompletedPure(st)) return false;
           if (
@@ -965,7 +971,8 @@ export const StorageService = {
             return false;
           }
           const w = typeof st.weightKg === 'number' ? st.weightKg : Number(st.weightKg);
-          return Number.isFinite(w) && w >= 0;
+          if (!Number.isFinite(w) || w < 0) return false;
+          return exIsBw ? true : w > 0;
         });
 
         if (completedSets.length === 0) continue;
@@ -990,8 +997,10 @@ export const StorageService = {
             : 0;
         const summary = normalizedSets
           .map((st) =>
-            ex.isBodyweight && st.weightKg === 0
+            exIsBw && st.weightKg === 0
               ? `${st.reps} повт`
+              : exIsBw
+              ? `+${st.weightKg} кг × ${st.reps}`
               : `${st.weightKg} кг × ${st.reps}`
           )
           .join(', ');
@@ -1010,11 +1019,14 @@ export const StorageService = {
   },
 
   // Calculate Personal Record (PR) for exercise strictly across completed workouts
-  getPersonalRecord(exerciseName: string): { maxWeight: number; maxRepsAtMax: number; date: string } | null {
+  getPersonalRecord(exerciseName: string): ExercisePersonalRecord | null {
     if (!exerciseName) return null;
     const sessions = this.getWorkoutSessions();
+    const customExercises = this.getCustomExercises();
     const targetNorm = exerciseName.trim().toLowerCase().replace(/ё/g, 'е');
-    let record: { maxWeight: number; maxRepsAtMax: number; date: string } | null = null;
+
+    let bestWeight: { maxWeight: number; maxRepsAtMax: number; date: string } | null = null;
+    let bestReps: { maxReps: number; date: string } | null = null;
 
     sessions.forEach((s) => {
       // ONLY consider completed sessions - exclude in_progress / skipped drafts
@@ -1023,67 +1035,158 @@ export const StorageService = {
       s.exercises.forEach((ex) => {
         if (!ex.name || ex.skipped || !ex.sets) return;
         const exNorm = ex.name.trim().toLowerCase().replace(/ё/g, 'е');
-        const isMatch = exNorm === targetNorm || (targetNorm.length >= 6 && (exNorm.includes(targetNorm) || targetNorm.includes(exNorm)));
-        if (isMatch) {
-          ex.sets.forEach((st) => {
-            if (st.completed) {
-              const weight = st.weightKg || 0;
-              const reps = st.reps || 0;
-              if (weight > 0 || (ex.isBodyweight && reps > 0)) {
-                const isBetterWeight = !record || weight > record.maxWeight;
-                const isSameWeightBetterReps =
-                  record && weight === record.maxWeight && reps > record.maxRepsAtMax;
+        const isMatch =
+          exNorm === targetNorm ||
+          (targetNorm.length >= 6 && (exNorm.includes(targetNorm) || targetNorm.includes(exNorm)));
+        if (!isMatch) return;
 
-                if (isBetterWeight || isSameWeightBetterReps) {
-                  record = {
-                    maxWeight: weight,
-                    maxRepsAtMax: reps,
-                    date: s.date,
-                  };
-                }
-              }
+        const isBwOnly = isBodyweightOnlyExercise(ex, customExercises);
+        const isBw = resolveExerciseIsBodyweight(ex, customExercises);
+
+        ex.sets.forEach((st) => {
+          if (!st.completed) return;
+          const rawWeight = typeof st.weightKg === 'number' ? st.weightKg : Number(st.weightKg ?? 0);
+          const weight = isBwOnly
+            ? 0
+            : Number.isFinite(rawWeight) && rawWeight > 0
+            ? rawWeight
+            : 0;
+          const reps = Number.isFinite(Number(st.reps)) && Number(st.reps) > 0 ? Number(st.reps) : 0;
+
+          if (!isBwOnly && weight > 0) {
+            const isBetterWeight = !bestWeight || weight > bestWeight.maxWeight;
+            const isSameWeightBetterReps =
+              bestWeight && weight === bestWeight.maxWeight && reps > bestWeight.maxRepsAtMax;
+            if (isBetterWeight || isSameWeightBetterReps) {
+              bestWeight = {
+                maxWeight: weight,
+                maxRepsAtMax: reps,
+                date: s.date,
+              };
             }
-          });
-        }
+          }
+
+          if (reps > 0 && (isBwOnly || isBw || weight > 0)) {
+            if (!bestReps || reps > bestReps.maxReps) {
+              bestReps = {
+                maxReps: reps,
+                date: s.date,
+              };
+            }
+          }
+        });
       });
     });
 
-    return record;
+    if (bestWeight) {
+      const bw = bestWeight as { maxWeight: number; maxRepsAtMax: number; date: string };
+      const br = bestReps as { maxReps: number; date: string } | null;
+      return {
+        recordType: 'weight',
+        maxWeight: bw.maxWeight,
+        maxRepsAtMax: bw.maxRepsAtMax,
+        maxReps: br ? Math.max(br.maxReps, bw.maxRepsAtMax) : bw.maxRepsAtMax,
+        date: bw.date,
+        maxRepsDate: br ? br.date : bw.date,
+      };
+    }
+
+    if (bestReps) {
+      const br = bestReps as { maxReps: number; date: string };
+      return {
+        recordType: 'reps',
+        maxWeight: null,
+        maxRepsAtMax: null,
+        maxReps: br.maxReps,
+        date: br.date,
+        maxRepsDate: br.date,
+      };
+    }
+
+    return null;
   },
 
   // Get all active verified personal records across all exercises
-  getAllPersonalRecords(): Record<string, { maxWeight: number; maxRepsAtMax: number; date: string }> {
+  getAllPersonalRecords(): Record<string, ExercisePersonalRecord> {
     const sessions = this.getWorkoutSessions();
-    const records: Record<string, { maxWeight: number; maxRepsAtMax: number; date: string }> = {};
+    const customExercises = this.getCustomExercises();
+    const weightRecords: Record<string, { maxWeight: number; maxRepsAtMax: number; date: string }> = {};
+    const repRecords: Record<string, { maxReps: number; date: string }> = {};
+    const allKeys = new Set<string>();
 
     sessions.forEach((s) => {
       if (s.status !== 'completed' || !s.exercises) return;
 
       s.exercises.forEach((ex) => {
         if (!ex.name || ex.skipped || !ex.sets) return;
-        const key = ex.name.trim();
-        let cur = records[key];
+        const key = ex.name.trim().toLowerCase().replace(/ё/g, 'е');
+        if (!key) return;
+        const isBwOnly = isBodyweightOnlyExercise(ex, customExercises);
+        const isBw = resolveExerciseIsBodyweight(ex, customExercises);
 
         ex.sets.forEach((st) => {
           if (!st.completed) return;
-          const weight = st.weightKg || 0;
-          const reps = st.reps || 0;
-          if (weight > 0 || (ex.isBodyweight && reps > 0)) {
-            const isBetterWeight = !cur || weight > cur.maxWeight;
+          const rawWeight = typeof st.weightKg === 'number' ? st.weightKg : Number(st.weightKg ?? 0);
+          const weight = isBwOnly
+            ? 0
+            : Number.isFinite(rawWeight) && rawWeight > 0
+            ? rawWeight
+            : 0;
+          const reps = Number.isFinite(Number(st.reps)) && Number(st.reps) > 0 ? Number(st.reps) : 0;
+
+          if (!isBwOnly && weight > 0) {
+            allKeys.add(key);
+            const curW = weightRecords[key];
+            const isBetterWeight = !curW || weight > curW.maxWeight;
             const isSameWeightBetterReps =
-              cur && weight === cur.maxWeight && reps > cur.maxRepsAtMax;
+              curW && weight === curW.maxWeight && reps > curW.maxRepsAtMax;
 
             if (isBetterWeight || isSameWeightBetterReps) {
-              records[key] = {
+              weightRecords[key] = {
                 maxWeight: weight,
                 maxRepsAtMax: reps,
                 date: s.date,
               };
-              cur = records[key];
+            }
+          }
+
+          if (reps > 0 && (isBwOnly || isBw || weight > 0)) {
+            allKeys.add(key);
+            const curR = repRecords[key];
+            if (!curR || reps > curR.maxReps) {
+              repRecords[key] = {
+                maxReps: reps,
+                date: s.date,
+              };
             }
           }
         });
       });
+    });
+
+    const records: Record<string, ExercisePersonalRecord> = {};
+    allKeys.forEach((key) => {
+      const wRec = weightRecords[key];
+      const rRec = repRecords[key];
+      if (wRec) {
+        records[key] = {
+          recordType: 'weight',
+          maxWeight: wRec.maxWeight,
+          maxRepsAtMax: wRec.maxRepsAtMax,
+          maxReps: rRec ? Math.max(rRec.maxReps, wRec.maxRepsAtMax) : wRec.maxRepsAtMax,
+          date: wRec.date,
+          maxRepsDate: rRec ? rRec.date : wRec.date,
+        };
+      } else if (rRec) {
+        records[key] = {
+          recordType: 'reps',
+          maxWeight: null,
+          maxRepsAtMax: null,
+          maxReps: rRec.maxReps,
+          date: rRec.date,
+          maxRepsDate: rRec.date,
+        };
+      }
     });
 
     return records;
@@ -1091,6 +1194,7 @@ export const StorageService = {
 
   // Recalculates personalRecords array across all sessions chronologically with zero duplicates
   recalculatePersonalRecordsForAllSessions(sessions: WorkoutSession[]): WorkoutSession[] {
+    const customExercises = this.getCustomExercises();
     const list = sessions.map((s) => ({
       ...s,
       exercises: s.exercises
@@ -1114,7 +1218,8 @@ export const StorageService = {
     });
 
     // Running best records: key is normalized exercise name
-    const runningBest = new Map<string, { maxWeight: number; maxRepsAtMax: number; date: string }>();
+    const runningBestWeight = new Map<string, { maxWeight: number; maxRepsAtMax: number; date: string }>();
+    const runningBestReps = new Map<string, { maxReps: number; date: string }>();
 
     for (const item of indexed) {
       const session = item.s;
@@ -1128,45 +1233,86 @@ export const StorageService = {
 
       for (const ex of session.exercises) {
         if (ex.skipped || !ex.name || !ex.sets) continue;
-        const cleanName = ex.name.trim().toLowerCase();
+        const cleanName = ex.name.trim().toLowerCase().replace(/ё/g, 'е');
+        const isBwOnly = isBodyweightOnlyExercise(ex, customExercises);
+        const isBw = resolveExerciseIsBodyweight(ex, customExercises);
 
-        // Find the single best completed set for this exercise in this session
-        let bestSet: { weightKg: number; reps: number } | null = null;
+        // Find best weighted set (> 0 kg) and best rep set in this session
+        let bestWeightedSet: { weightKg: number; reps: number } | null = null;
+        let bestRepCount = 0;
+
         for (const st of ex.sets) {
           if (!st.completed) continue;
-          const w = st.weightKg || 0;
-          const r = st.reps || 0;
-          if (w === 0 && r === 0) continue;
+          const rawWeight = typeof st.weightKg === 'number' ? st.weightKg : Number(st.weightKg ?? 0);
+          const w = isBwOnly
+            ? 0
+            : Number.isFinite(rawWeight) && rawWeight > 0
+            ? rawWeight
+            : 0;
+          const r = Number.isFinite(Number(st.reps)) && Number(st.reps) > 0 ? Number(st.reps) : 0;
 
-          if (
-            !bestSet ||
-            w > bestSet.weightKg ||
-            (w === bestSet.weightKg && r > bestSet.reps)
-          ) {
-            bestSet = { weightKg: w, reps: r };
+          if (!isBwOnly && w > 0) {
+            if (
+              !bestWeightedSet ||
+              w > bestWeightedSet.weightKg ||
+              (w === bestWeightedSet.weightKg && r > bestWeightedSet.reps)
+            ) {
+              bestWeightedSet = { weightKg: w, reps: r };
+            }
+          }
+
+          if (r > 0 && (isBwOnly || isBw || w > 0)) {
+            if (r > bestRepCount) {
+              bestRepCount = r;
+            }
           }
         }
 
-        if (bestSet) {
-          const prev = runningBest.get(cleanName);
-          const isBetterWeight = !prev || bestSet.weightKg > prev.maxWeight;
-          const isSameWeightBetterReps =
-            prev && bestSet.weightKg === prev.maxWeight && bestSet.reps > prev.maxRepsAtMax;
+        const prevW = runningBestWeight.get(cleanName);
+        const prevR = runningBestReps.get(cleanName);
+        let addedWeightPR = false;
 
-          // Only count as PR if it strictly beats previous record (and weight > 0 or bodyweight reps > 0)
+        if (bestWeightedSet) {
+          const isBetterWeight = !prevW || bestWeightedSet.weightKg > prevW.maxWeight;
+          const isSameWeightBetterReps =
+            prevW &&
+            bestWeightedSet.weightKg === prevW.maxWeight &&
+            bestWeightedSet.reps > prevW.maxRepsAtMax;
+
           if (isBetterWeight || isSameWeightBetterReps) {
-            if (bestSet.weightKg > 0 || (ex.isBodyweight && bestSet.reps > 0)) {
+            sessionPRs.push({
+              exerciseName: ex.name,
+              recordType: 'weight',
+              weightKg: bestWeightedSet.weightKg,
+              reps: bestWeightedSet.reps,
+              date: session.date,
+              isNew: true,
+            });
+            runningBestWeight.set(cleanName, {
+              maxWeight: bestWeightedSet.weightKg,
+              maxRepsAtMax: bestWeightedSet.reps,
+              date: session.date,
+            });
+            addedWeightPR = true;
+          }
+        }
+
+        if (bestRepCount > 0) {
+          const isBetterReps = !prevR || bestRepCount > prevR.maxReps;
+          if (isBetterReps) {
+            runningBestReps.set(cleanName, {
+              maxReps: bestRepCount,
+              date: session.date,
+            });
+            // Emit reps PR for strictly bodyweight-only or combined (when no weight PR was already emitted in this session)
+            if ((isBwOnly || isBw) && !addedWeightPR) {
               sessionPRs.push({
                 exerciseName: ex.name,
-                weightKg: bestSet.weightKg,
-                reps: bestSet.reps,
+                recordType: 'reps',
+                weightKg: null,
+                reps: bestRepCount,
                 date: session.date,
                 isNew: true,
-              });
-              runningBest.set(cleanName, {
-                maxWeight: bestSet.weightKg,
-                maxRepsAtMax: bestSet.reps,
-                date: session.date,
               });
             }
           }
@@ -2218,7 +2364,9 @@ export const StorageService = {
               ex.sets
                 ?.filter((s) => s.completed)
                 .map((s) =>
-                  typeof s.weightKg === 'number' ? `${s.weightKg}кг×${s.reps}` : `${s.reps} повт`
+                  typeof s.weightKg === 'number' && s.weightKg > 0
+                    ? `${s.weightKg}кг×${s.reps}`
+                    : `${s.reps} повт`
                 )
                 .join(', ') || '',
           })),
@@ -2843,6 +2991,22 @@ export const StorageService = {
   importBackupJson(jsonString: string): boolean {
     return this.importBackupJsonWithResult(jsonString).ok;
   },
+
+  recommendStartingWeightForExercise(
+    request: StartingWeightRequest
+  ): StartingWeightRecommendation {
+    return recommendStartingWeight(request, {
+      profile: this.getProfile(),
+      userParameters: this.getUserParameters(),
+      checkins: this.getWellbeingCheckins(),
+      sessions: this.getWorkoutSessions(),
+      activeDraft: this.getActiveDraft(),
+      customExercises: this.getCustomExercises(),
+      equipmentList: this.getEquipmentList(),
+      sportSessions: this.getSportSessions(),
+      weeklySchedule: this.getWeeklySchedule(),
+    });
+  },
 };
 
 export const DEFAULT_EQUIPMENT: EquipmentItem[] = [
@@ -2874,11 +3038,12 @@ export const DEFAULT_USER_PARAMETERS: UserFitnessParameters = {
 };
 
 /**
- * Формирует начальные подходы упражнения:
- * 1. Для упражнений только с собственным весом (по каталогу и requiredEquipment) возвращает 0 кг.
- * 2. Если пользователь явно задал вес в программе (> 0 и не bodyweight) И он проходит Safety Guard, сохраняет его.
- * 3. Иначе запрашивает последний фактический вес из завершённой истории (включая 0 кг).
- * 4. Если истории нет, оставляет weightKg: null («Не задано»), без автоподстановки 0 кг.
+ * Формирует начальные подходы упражнения через интеллектуальную систему подбора веса:
+ * 0. Для strictly bodyweight-only всегда 0 кг («Собственный вес»); ручной вес пользователя (не auto) — через Safety Guard.
+ * 1. Последний достоверный рабочий вес конкретного упражнения (без фиктивных 0 кг для отягощений).
+ * 2. История обоснованно похожих упражнений (с пересчётом оборудования и пробными подходами).
+ * 3. Консервативный стартовый диапазон по уровню подготовки, стажу, цели и весу тела + пробные подходы.
+ * 4. При недостатке данных — weightKg: null («Подберите вес»), без автоподстановки 0 кг.
  */
 export function resolveInitialExerciseSets(params: {
   exerciseName: string;
@@ -2889,108 +3054,30 @@ export function resolveInitialExerciseSets(params: {
   setsCount: number;
   defaultReps: number;
   explicitTargetWeight?: number | null;
+  explicitTargetWeightOrigin?: 'user' | 'auto' | 'none';
   isBodyweight?: boolean;
+  goal?: string | null;
+  experience?: string | null;
+  trainingExperienceMonths?: number | null;
+  priorSports?: SportType[] | null;
+  now?: Date;
 }): ExerciseSet[] {
-  const safeSetsCount = Math.max(1, Number(params.setsCount) || 3);
-  const safeReps = Math.max(1, Number(params.defaultReps) || 10);
-  const customExercises = StorageService.getCustomExercises();
-
-  const bodyweightOnly = isBodyweightOnlyExercise(
-    {
-      exerciseId: params.exerciseId,
-      name: params.exerciseName,
-      targetMuscle: params.targetMuscle,
-      isBodyweight: params.isBodyweight,
-      requiredEquipment: params.requiredEquipment,
-    },
-    customExercises
-  );
-
-  const prev = StorageService.getPreviousExerciseResults(params.exerciseName, {
+  const recommendation = StorageService.recommendStartingWeightForExercise({
+    exerciseName: params.exerciseName,
     exerciseId: params.exerciseId,
     targetMuscle: params.targetMuscle,
+    secondaryMuscles: params.secondaryMuscles,
+    requiredEquipment: params.requiredEquipment,
+    isBodyweight: params.isBodyweight,
+    setsCount: params.setsCount,
+    targetReps: params.defaultReps,
+    explicitTargetWeight: params.explicitTargetWeight,
+    explicitTargetWeightOrigin: params.explicitTargetWeightOrigin,
+    goal: params.goal,
+    experience: params.experience,
+    trainingExperienceMonths: params.trainingExperienceMonths,
+    priorSports: params.priorSports,
+    now: params.now,
   });
-
-  if (bodyweightOnly) {
-    const fallbackReps =
-      prev && prev.sets.length > 0 ? prev.sets[prev.sets.length - 1]?.reps : undefined;
-    return Array.from({ length: safeSetsCount }).map((_, sIdx) => {
-      const matched = prev?.sets?.[sIdx];
-      const prevReps = matched ? matched.reps : fallbackReps;
-      return {
-        setNumber: sIdx + 1,
-        weightKg: 0,
-        reps: safeReps,
-        completed: false,
-        ...(prevReps !== undefined ? { previousReps: prevReps } : {}),
-      };
-    });
-  }
-
-  const hasExplicitWeight =
-    !params.isBodyweight &&
-    typeof params.explicitTargetWeight === 'number' &&
-    Number.isFinite(params.explicitTargetWeight) &&
-    params.explicitTargetWeight > 0;
-
-  if (hasExplicitWeight) {
-    const explicitW = params.explicitTargetWeight as number;
-    const safetyDecision = evaluateWeightIncreaseSafetyFromData(
-      {
-        exerciseId: params.exerciseId,
-        name: params.exerciseName,
-        targetMuscle: params.targetMuscle,
-        secondaryMuscles: params.secondaryMuscles,
-        requiredEquipment: params.requiredEquipment,
-        isBodyweight: Boolean(params.isBodyweight),
-      },
-      explicitW,
-      undefined,
-      {
-        profile: StorageService.getProfile(),
-        userParameters: StorageService.getUserParameters(),
-        checkins: StorageService.getWellbeingCheckins(),
-        sessions: StorageService.getWorkoutSessions(),
-        activeDraft: StorageService.getActiveDraft(),
-        customExercises,
-      }
-    );
-
-    if (safetyDecision.allowed) {
-      return Array.from({ length: safeSetsCount }).map((_, sIdx) => ({
-        setNumber: sIdx + 1,
-        weightKg: explicitW,
-        reps: safeReps,
-        completed: false,
-      }));
-    }
-    // Если явный targetWeight не прошёл Safety Guard, не пропускаем его в подходы —
-    // откатываемся к безопасному последнему сохранённому весу или null («Не задано»).
-  }
-
-  if (prev && prev.sets.length > 0) {
-    const fallbackReps = prev.sets[prev.sets.length - 1]?.reps;
-    return Array.from({ length: safeSetsCount }).map((_, sIdx) => {
-      const matched = prev.sets[sIdx];
-      const rawW = matched ? matched.weightKg : prev.lastWeightKg;
-      const weightKg =
-        typeof rawW === 'number' && Number.isFinite(rawW) && rawW >= 0 ? rawW : null;
-      const prevReps = matched ? matched.reps : fallbackReps;
-      return {
-        setNumber: sIdx + 1,
-        weightKg,
-        reps: safeReps,
-        completed: false,
-        previousWeightKg: weightKg,
-        previousReps: prevReps,
-      };
-    });
-  }
-
-  return Array.from({ length: safeSetsCount }).map((_, sIdx) => ({
-    setNumber: sIdx + 1,
-    weightKg: null,
-    reps: safeReps,
-    completed: false,
-  }));
+  return recommendation.sets;
 }

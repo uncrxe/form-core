@@ -24,7 +24,10 @@ import {
   Trash2,
   Info,
 } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
 import { Modal } from './common/Modal';
+import { AnimatedNumber } from './common/MotionPrimitives';
+import { toastVariants } from '../utils/animations';
 
 interface SportSessionModalProps {
   initialSession?: SportSession | null;
@@ -139,8 +142,9 @@ export const SportSessionModal: React.FC<SportSessionModalProps> = ({
       footer={
         <div className="flex gap-2 w-full">
           {initialSession && onDelete && (
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.94 }}
               onClick={() => {
                 onDelete(initialSession.id);
                 onClose();
@@ -149,24 +153,26 @@ export const SportSessionModal: React.FC<SportSessionModalProps> = ({
               title="Удалить запись"
             >
               <Trash2 className="w-4 h-4" />
-            </button>
+            </motion.button>
           )}
 
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.97 }}
             onClick={onClose}
             className="flex-1 py-2.5 bg-[#182327] hover:bg-[#202E34] text-[#92999A] font-bold text-xs rounded-xl transition-colors cursor-pointer"
           >
             Отмена
-          </button>
+          </motion.button>
 
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.97 }}
             onClick={handleSubmit}
             className="flex-1 py-2.5 bg-[#58C995] hover:bg-[#68d7a4] text-black font-bold text-xs rounded-xl shadow-md transition-colors cursor-pointer"
           >
             {initialSession ? 'Сохранить изменения' : 'Записать тренировку'}
-          </button>
+          </motion.button>
         </div>
       }
     >
@@ -189,11 +195,12 @@ export const SportSessionModal: React.FC<SportSessionModalProps> = ({
                   { type: 'rest', label: 'Отдых', icon: '🌙' },
                 ] as const
               ).map((item) => (
-                <button
+                <motion.button
                   type="button"
                   key={item.type}
+                  whileTap={{ scale: 0.94 }}
                   onClick={() => handleSportChange(item.type)}
-                  className={`py-2 px-1 rounded-xl text-center border transition-all ${
+                  className={`py-2 px-1 rounded-xl text-center border transition-colors cursor-pointer ${
                     sportType === item.type
                       ? 'border-[#58C995] bg-[#14231b] text-[#58C995] font-bold shadow-sm'
                       : 'border-[#252D2F] bg-[#080D0E] text-[#92999A] hover:text-[#E8E9E7]'
@@ -201,7 +208,7 @@ export const SportSessionModal: React.FC<SportSessionModalProps> = ({
                 >
                   <span className="text-sm block">{item.icon}</span>
                   <span className="text-[10px] mt-0.5 block truncate">{item.label}</span>
-                </button>
+                </motion.button>
               ))}
             </div>
           </div>
@@ -291,23 +298,27 @@ export const SportSessionModal: React.FC<SportSessionModalProps> = ({
               </span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.88 }}
                 onClick={() => setRpe((prev) => Math.max(1, prev - 1))}
                 className="w-7 h-7 rounded-lg bg-[#171D1F] border border-[#252D2F] text-[#E8E9E7] font-bold hover:border-[#58C995] cursor-pointer"
                 aria-label="Уменьшить RPE"
               >
                 -
-              </button>
-              <span className="w-8 text-center font-mono font-bold text-[#58C995]">{rpe}</span>
-              <button
+              </motion.button>
+              <span className="w-8 text-center font-mono font-bold text-[#58C995]">
+                <AnimatedNumber value={rpe} />
+              </span>
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.88 }}
                 onClick={() => setRpe((prev) => Math.min(10, prev + 1))}
                 className="w-7 h-7 rounded-lg bg-[#171D1F] border border-[#252D2F] text-[#E8E9E7] font-bold hover:border-[#58C995] cursor-pointer"
                 aria-label="Увеличить RPE"
               >
                 +
-              </button>
+              </motion.button>
             </div>
           </div>
 
@@ -317,39 +328,42 @@ export const SportSessionModal: React.FC<SportSessionModalProps> = ({
               Статус выполнения
             </label>
             <div className="grid grid-cols-3 gap-1.5">
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.96 }}
                 onClick={() => setStatus('completed')}
-                className={`py-2 rounded-xl text-xs font-bold border transition-all ${
+                className={`py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                   status === 'completed'
                     ? 'border-[#58C995] bg-[#14231b] text-[#58C995]'
                     : 'border-[#252D2F] bg-[#080D0E] text-[#92999A]'
                 }`}
               >
                 ✓ Выполнено
-              </button>
-              <button
+              </motion.button>
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.96 }}
                 onClick={() => setStatus('planned')}
-                className={`py-2 rounded-xl text-xs font-bold border transition-all ${
+                className={`py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                   status === 'planned'
                     ? 'border-[#4EA5D9] bg-[#12222d] text-[#4EA5D9]'
                     : 'border-[#252D2F] bg-[#080D0E] text-[#92999A]'
                 }`}
               >
                 🕒 Запланировано
-              </button>
-              <button
+              </motion.button>
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.96 }}
                 onClick={() => setStatus('skipped')}
-                className={`py-2 rounded-xl text-xs font-bold border transition-all ${
+                className={`py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                   status === 'skipped'
                     ? 'border-[#C83232] bg-[#2a1714] text-[#C83232]'
                     : 'border-[#252D2F] bg-[#080D0E] text-[#92999A]'
                 }`}
               >
                 ✕ Пропуск
-              </button>
+              </motion.button>
             </div>
           </div>
 
@@ -360,15 +374,29 @@ export const SportSessionModal: React.FC<SportSessionModalProps> = ({
               <span>Расчётная нагрузка ({sportDef.nameRu}):</span>
             </div>
             <span className="font-bold text-[#58C995] font-mono">
-              {sportLoadResult.isValid ? `${estimatedLoadScore} у.е.` : 'некорректно'}
+              {sportLoadResult.isValid ? (
+                <>
+                  <AnimatedNumber value={estimatedLoadScore} /> у.е.
+                </>
+              ) : (
+                'некорректно'
+              )}
             </span>
           </div>
 
-          {saveError && (
-            <div className="p-2.5 bg-[#2B1414] border border-[#5C2626] rounded-xl text-xs text-[#FCA5A5]">
-              {saveError}
-            </div>
-          )}
+          <AnimatePresence>
+            {saveError && (
+              <motion.div
+                variants={toastVariants}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                className="p-2.5 bg-[#2B1414] border border-[#5C2626] rounded-xl text-xs text-[#FCA5A5]"
+              >
+                {saveError}
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {/* Notes */}
           <div>

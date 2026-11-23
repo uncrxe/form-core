@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import { AnnualHeatmapCalendar } from './AnnualHeatmapCalendar';
 import {
   WorkoutProgram,
@@ -9,6 +10,15 @@ import {
 import type { AdaptiveLoadAnalysis } from '../training-core/adaptiveLoad';
 import { AdaptiveLoadBanner } from './AdaptiveLoadBanner';
 import { Play, Calendar, Plus, ArrowRight } from 'lucide-react';
+import {
+  IOS_EASE,
+  androidTapFeedback,
+  staggerListContainer,
+  staggerListItem,
+  toastVariants,
+} from '../utils/animations';
+import { AnimatedNumber } from './common/MotionPrimitives';
+import { useAppAnimations } from '../context/AnimationContext';
 
 interface OverviewTabProps {
   year: number;
@@ -66,6 +76,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
   onCreateProgram,
   onQuickStart,
 }) => {
+  const { isMotionReduced } = useAppAnimations();
   const now = new Date();
   const todayFormatted = new Intl.DateTimeFormat('ru-RU', {
     weekday: 'long',
@@ -110,42 +121,70 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
       onCreateProgram();
     }
   };
+
   return (
-    <div className="w-full flex flex-col pb-4 space-y-3">
+    <motion.div
+      variants={staggerListContainer}
+      initial={isMotionReduced ? false : 'hidden'}
+      animate="show"
+      className="w-full flex flex-col pb-4 space-y-3"
+    >
       {/* 1. Верхняя часть: FORM с мятной точкой и дата */}
-      <header className="flex items-center justify-between gap-3 pt-2 px-0.5">
+      <motion.header
+        variants={staggerListItem}
+        className="flex items-center justify-between gap-3 pt-2 px-0.5"
+      >
         <div className="flex items-center gap-1.5">
           <span className="text-xl sm:text-2xl font-black tracking-tight text-[#E8E9E7] whitespace-nowrap">
             FORM
           </span>
-          <span className="w-2 h-2 rounded-full bg-[#58C995] shadow-[0_0_8px_rgba(88,201,149,0.7)]" />
+          <motion.span
+            initial={isMotionReduced ? false : { scale: 0.6, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ duration: 0.25, ease: IOS_EASE }}
+            className="w-2 h-2 rounded-full bg-[#58C995] shadow-[0_0_8px_rgba(88,201,149,0.7)]"
+          />
         </div>
         <span className="text-xs sm:text-sm font-medium text-[#869194] text-right truncate">
           {capitalizedToday}
         </span>
-      </header>
+      </motion.header>
 
-      {recentlyCompletedDate && (
-        <div
-          role="status"
-          className="w-full bg-[#11181B] border border-[#58C995]/40 rounded-2xl px-4 py-3 text-xs font-semibold text-[#58C995]"
-        >
-          Тренировка завершена — запись добавлена в календарь.
-        </div>
-      )}
-
-      {adaptiveLoadAnalysis?.activeRecommendation &&
-        onAcceptRecommendation &&
-        onDismissRecommendation && (
-          <AdaptiveLoadBanner
-            recommendation={adaptiveLoadAnalysis.activeRecommendation}
-            onAccept={onAcceptRecommendation}
-            onDismiss={onDismissRecommendation}
-          />
+      <AnimatePresence>
+        {recentlyCompletedDate && (
+          <motion.div
+            key="overview-completion-toast"
+            role="status"
+            variants={toastVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            className="w-full bg-[#11181B] border border-[#58C995]/40 rounded-2xl px-4 py-3 text-xs font-semibold text-[#58C995]"
+          >
+            Тренировка завершена — запись добавлена в календарь.
+          </motion.div>
         )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {adaptiveLoadAnalysis?.activeRecommendation &&
+          onAcceptRecommendation &&
+          onDismissRecommendation && (
+            <AdaptiveLoadBanner
+              key={adaptiveLoadAnalysis.activeRecommendation.id || adaptiveLoadAnalysis.activeRecommendation.category}
+              recommendation={adaptiveLoadAnalysis.activeRecommendation}
+              onAccept={onAcceptRecommendation}
+              onDismiss={onDismissRecommendation}
+            />
+          )}
+      </AnimatePresence>
 
       {/* 2. Краткая статистика */}
-      <section aria-label="Краткая статистика" className={CARD_SURFACE_CLASS}>
+      <motion.section
+        variants={staggerListItem}
+        aria-label="Краткая статистика"
+        className={CARD_SURFACE_CLASS}
+      >
         <div className="grid grid-cols-3 divide-x divide-[#1E282B] text-center">
           <div className="px-1.5 min-w-0">
             <span className="block text-[11px] sm:text-xs font-medium text-[#869194] truncate">
@@ -157,7 +196,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                 completedSessionsTotal > 0 ? 'text-[#58C995]' : 'text-[#E8E9E7]'
               }`}
             >
-              {completedSessionsTotal}
+              <AnimatedNumber value={completedSessionsTotal} />
             </span>
           </div>
 
@@ -179,37 +218,44 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                 stats.streakDays > 0 ? 'text-[#58C995]' : 'text-[#E8E9E7]'
               }`}
             >
-              {stats.streakDays} дн.
+              <AnimatedNumber value={stats.streakDays} /> дн.
             </span>
           </div>
         </div>
-      </section>
+      </motion.section>
 
       {/* 3. Полноценный календарь активности */}
-      <AnnualHeatmapCalendar
-        year={year}
-        sessions={sessions}
-        weeklySchedule={weeklySchedule}
-        activityMap={activityMap}
-        onDayClick={onDayClick}
-        onOpenSportModal={onOpenSportModal}
-        onStartQuickWorkout={onQuickStart}
-      />
+      <motion.div variants={staggerListItem}>
+        <AnnualHeatmapCalendar
+          year={year}
+          sessions={sessions}
+          weeklySchedule={weeklySchedule}
+          activityMap={activityMap}
+          onDayClick={onDayClick}
+          onOpenSportModal={onOpenSportModal}
+          onStartQuickWorkout={onQuickStart}
+        />
+      </motion.div>
 
       {/* 4. План на сегодня */}
-      <section aria-label="План на сегодня" className={`${CARD_SURFACE_CLASS} space-y-3.5`}>
+      <motion.section
+        variants={staggerListItem}
+        aria-label="План на сегодня"
+        className={`${CARD_SURFACE_CLASS} space-y-3.5`}
+      >
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm sm:text-base font-bold text-[#E8E9E7] truncate">
             План на сегодня
           </h2>
-          <button
+          <motion.button
             type="button"
+            whileTap={isMotionReduced ? undefined : androidTapFeedback}
             onClick={onOpenWeeklySchedule}
             className="min-h-[36px] px-2.5 py-1.5 -mr-2 rounded-xl text-xs font-semibold text-[#58C995] hover:text-[#68D7A4] hover:bg-[#161F23] transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer"
           >
             <Calendar className="w-3.5 h-3.5" />
             <span>Расписание</span>
-          </button>
+          </motion.button>
         </div>
 
         {primaryTodayAct ? (
@@ -237,23 +283,25 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
             </div>
 
             {primaryTodayAct.sportType === 'strength' && nextWorkout && activeProgram ? (
-              <button
+              <motion.button
                 type="button"
+                whileTap={isMotionReduced ? undefined : androidTapFeedback}
                 onClick={() => onStartWorkout(nextWorkout, activeProgram.name)}
                 className="w-full min-h-[44px] py-2.5 px-4 rounded-2xl bg-[#161F23] hover:bg-[#1C272C] border border-[#243136] hover:border-[#58C995]/50 text-xs sm:text-sm font-bold text-[#E8E9E7] flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <span>Начать: {nextWorkout.dayName}</span>
                 <ArrowRight className="w-4 h-4 text-[#58C995]" />
-              </button>
+              </motion.button>
             ) : (
-              <button
+              <motion.button
                 type="button"
+                whileTap={isMotionReduced ? undefined : androidTapFeedback}
                 onClick={() => onOpenSportModal(todayIso)}
                 className="w-full min-h-[44px] py-2.5 px-4 rounded-2xl bg-[#161F23] hover:bg-[#1C272C] border border-[#243136] hover:border-[#58C995]/50 text-xs sm:text-sm font-bold text-[#E8E9E7] flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <Plus className="w-4 h-4 text-[#58C995]" />
                 <span>Записать: {primaryTodayAct.title}</span>
-              </button>
+              </motion.button>
             )}
           </div>
         ) : nextWorkout && activeProgram ? (
@@ -275,14 +323,15 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
               </div>
             </div>
 
-            <button
+            <motion.button
               type="button"
+              whileTap={isMotionReduced ? undefined : androidTapFeedback}
               onClick={() => onStartWorkout(nextWorkout, activeProgram.name)}
               className="w-full min-h-[44px] py-2.5 px-4 rounded-2xl bg-[#161F23] hover:bg-[#1C272C] border border-[#243136] hover:border-[#58C995]/50 text-xs sm:text-sm font-bold tracking-wide text-[#E8E9E7] flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <span>НАЧАТЬ ТРЕНИРОВКУ</span>
               <ArrowRight className="w-4 h-4 text-[#58C995]" />
-            </button>
+            </motion.button>
           </div>
         ) : (
           <div className="space-y-3">
@@ -291,28 +340,34 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
             </p>
             <div className="flex flex-wrap items-center gap-2">
               {onCreateProgram && (
-                <button
+                <motion.button
                   type="button"
+                  whileTap={isMotionReduced ? undefined : androidTapFeedback}
                   onClick={onCreateProgram}
                   className="flex-1 min-w-[140px] min-h-[44px] py-2.5 px-4 rounded-2xl bg-[#161F23] hover:bg-[#1C272C] border border-[#243136] hover:border-[#58C995]/50 text-xs font-bold text-[#E8E9E7] transition-colors cursor-pointer"
                 >
                   Создать программу
-                </button>
+                </motion.button>
               )}
-              <button
+              <motion.button
                 type="button"
+                whileTap={isMotionReduced ? undefined : androidTapFeedback}
                 onClick={() => onOpenSportModal(todayIso)}
                 className="min-h-[44px] py-2.5 px-4 rounded-2xl bg-[#161F23] hover:bg-[#1C272C] border border-[#243136] text-xs font-semibold text-[#869194] hover:text-[#E8E9E7] transition-colors whitespace-nowrap cursor-pointer"
               >
                 + Спорт
-              </button>
+              </motion.button>
             </div>
           </div>
         )}
-      </section>
+      </motion.section>
 
       {/* 5. Быстрый старт */}
-      <section aria-label="Быстрый старт" className="w-full bg-[#11181B] border border-[#1E282B] rounded-3xl p-5 sm:p-6 space-y-4 shadow-[0_4px_24px_rgba(0,0,0,0.35)]">
+      <motion.section
+        variants={staggerListItem}
+        aria-label="Быстрый старт"
+        className="w-full bg-[#11181B] border border-[#1E282B] rounded-3xl p-5 sm:p-6 space-y-4 shadow-[0_4px_24px_rgba(0,0,0,0.35)]"
+      >
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <h2 className="text-sm sm:text-base font-bold text-[#E8E9E7]">
@@ -322,24 +377,27 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
               Свободная тренировка без привязки к плану
             </p>
           </div>
-          <button
+          <motion.button
             type="button"
+            whileTap={isMotionReduced ? undefined : androidTapFeedback}
             onClick={() => onOpenSportModal(todayIso)}
             className="min-h-[36px] px-2.5 py-1.5 -mr-2 rounded-xl text-xs font-semibold text-[#869194] hover:text-[#58C995] hover:bg-[#161F23] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             + Спорт
-          </button>
+          </motion.button>
         </div>
 
-        <button
+        <motion.button
           type="button"
+          whileTap={isMotionReduced ? undefined : { scale: 0.985 }}
+          transition={{ duration: 0.1 }}
           onClick={handleQuickStartClick}
-          className="w-full min-h-[48px] py-3.5 px-5 rounded-2xl bg-[#58C995] hover:bg-[#68D7A4] active:scale-[0.99] text-[#080D0E] font-extrabold text-sm tracking-tight flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md"
+          className="w-full min-h-[48px] py-3.5 px-5 rounded-2xl bg-[#58C995] hover:bg-[#68D7A4] text-[#080D0E] font-extrabold text-sm tracking-tight flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-md"
         >
           <Play className="w-4 h-4 fill-[#080D0E]" />
           <span>Быстрый старт</span>
-        </button>
-      </section>
-    </div>
+        </motion.button>
+      </motion.section>
+    </motion.div>
   );
 };

@@ -38,6 +38,14 @@ import {
   ShieldAlert,
   Loader2,
 } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+import {
+  IOS_EASE,
+  expandCollapseVariants,
+  modalBackdropVariants,
+  modalDialogVariants,
+  toastVariants,
+} from '../utils/animations';
 import { ExerciseProgressModal } from './ExerciseProgressModal';
 
 interface ExerciseLibraryViewProps {
@@ -407,25 +415,31 @@ export const ExerciseLibraryView: React.FC<ExerciseLibraryViewProps> = ({
         </div>
       </div>
 
-      {selectionMode && selectionBlockNotice && (
-        <div
-          role="alert"
-          className="px-3.5 py-2.5 rounded-2xl bg-[#11181B] border border-[#5C2626] text-xs text-[#FCA5A5] flex items-center justify-between gap-2"
-        >
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <ShieldAlert className="w-4 h-4 text-[#F87171] shrink-0" />
-            <span>{selectionBlockNotice}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setSelectionBlockNotice(null)}
-            className="text-[#FCA5A5] hover:text-white p-0.5 cursor-pointer shrink-0"
-            aria-label="Закрыть предупреждение Safety Guard"
+      <AnimatePresence>
+        {selectionMode && selectionBlockNotice && (
+          <motion.div
+            variants={toastVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            role="alert"
+            className="px-3.5 py-2.5 rounded-2xl bg-[#11181B] border border-[#5C2626] text-xs text-[#FCA5A5] flex items-center justify-between gap-2"
           >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <ShieldAlert className="w-4 h-4 text-[#F87171] shrink-0" />
+              <span>{selectionBlockNotice}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectionBlockNotice(null)}
+              className="text-[#FCA5A5] hover:text-white p-0.5 cursor-pointer shrink-0"
+              aria-label="Закрыть предупреждение Safety Guard"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Search Input Bar */}
       <div className="relative">
@@ -480,39 +494,49 @@ export const ExerciseLibraryView: React.FC<ExerciseLibraryViewProps> = ({
         </div>
 
         {/* Filter Row 2: Subcategories (when category is selected or has subcategories) */}
-        {availableSubCategories.length > 0 && selectedCategory !== 'all' && (
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-[11px] animate-in fade-in">
-            <span className="text-[11px] font-semibold text-[#869194] shrink-0 mr-0.5">
-              Фокус:
-            </span>
-            <button
-              onClick={() => setSelectedSubCategory('all')}
-              className={`px-2.5 py-1 rounded-xl whitespace-nowrap border transition-colors cursor-pointer shrink-0 ${
-                selectedSubCategory === 'all'
-                  ? 'border-[#58C995] bg-[#161F23] text-[#58C995] font-semibold'
-                  : 'border-[#1E282B] bg-[#11181B] text-[#869194] hover:text-[#E8E9E7]'
-              }`}
+        <AnimatePresence initial={false}>
+          {availableSubCategories.length > 0 && selectedCategory !== 'all' && (
+            <motion.div
+              variants={expandCollapseVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="overflow-hidden"
             >
-              Все зоны
-            </button>
-            {availableSubCategories.map((sub) => {
-              const isSubSelected = selectedSubCategory === sub;
-              return (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-[11px]">
+                <span className="text-[11px] font-semibold text-[#869194] shrink-0 mr-0.5">
+                  Фокус:
+                </span>
                 <button
-                  key={sub}
-                  onClick={() => setSelectedSubCategory(sub)}
+                  onClick={() => setSelectedSubCategory('all')}
                   className={`px-2.5 py-1 rounded-xl whitespace-nowrap border transition-colors cursor-pointer shrink-0 ${
-                    isSubSelected
+                    selectedSubCategory === 'all'
                       ? 'border-[#58C995] bg-[#161F23] text-[#58C995] font-semibold'
                       : 'border-[#1E282B] bg-[#11181B] text-[#869194] hover:text-[#E8E9E7]'
                   }`}
                 >
-                  {sub}
+                  Все зоны
                 </button>
-              );
-            })}
-          </div>
-        )}
+                {availableSubCategories.map((sub) => {
+                  const isSubSelected = selectedSubCategory === sub;
+                  return (
+                    <button
+                      key={sub}
+                      onClick={() => setSelectedSubCategory(sub)}
+                      className={`px-2.5 py-1 rounded-xl whitespace-nowrap border transition-colors cursor-pointer shrink-0 ${
+                        isSubSelected
+                          ? 'border-[#58C995] bg-[#161F23] text-[#58C995] font-semibold'
+                          : 'border-[#1E282B] bg-[#11181B] text-[#869194] hover:text-[#E8E9E7]'
+                      }`}
+                    >
+                      {sub}
+                    </button>
+                  );
+                })}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Filter Row 3: Quick Filter Badges (Favorites, Location, Advanced Filters Toggle) */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs">
@@ -608,60 +632,70 @@ export const ExerciseLibraryView: React.FC<ExerciseLibraryViewProps> = ({
         </div>
 
         {/* Advanced Filters Expandable Drawer */}
-        {showAdvancedFilters && (
-          <div className="bg-[#11181B] border border-[#1E282B] rounded-3xl p-4 space-y-3 shadow-[0_4px_24px_rgba(0,0,0,0.35)] animate-in fade-in">
-            {/* Equipment Filter */}
-            <div>
-              <label className="text-xs font-semibold text-[#869194] block mb-1.5">
-                Оборудование / Инвентарь
-              </label>
-              <div className="flex flex-wrap gap-1.5">
-                {EQUIPMENT_OPTIONS_CONFIG.map((opt) => (
-                  <button
-                    key={opt.key}
-                    onClick={() => setSelectedEquipment(opt.key)}
-                    className={`px-2.5 py-1 rounded-xl text-[11px] border transition-colors cursor-pointer ${
-                      selectedEquipment === opt.key
-                        ? 'border-[#58C995] bg-[#161F23] text-[#58C995] font-semibold'
-                        : 'border-[#243136] bg-[#161F23] text-[#869194] hover:text-[#E8E9E7]'
-                    }`}
-                  >
-                    {opt.labelRu}
-                  </button>
-                ))}
-              </div>
-            </div>
+        <AnimatePresence initial={false}>
+          {showAdvancedFilters && (
+            <motion.div
+              variants={expandCollapseVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="overflow-hidden"
+            >
+              <div className="bg-[#11181B] border border-[#1E282B] rounded-3xl p-4 space-y-3 shadow-[0_4px_24px_rgba(0,0,0,0.35)]">
+                {/* Equipment Filter */}
+                <div>
+                  <label className="text-xs font-semibold text-[#869194] block mb-1.5">
+                    Оборудование / Инвентарь
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {EQUIPMENT_OPTIONS_CONFIG.map((opt) => (
+                      <button
+                        key={opt.key}
+                        onClick={() => setSelectedEquipment(opt.key)}
+                        className={`px-2.5 py-1 rounded-xl text-[11px] border transition-colors cursor-pointer ${
+                          selectedEquipment === opt.key
+                            ? 'border-[#58C995] bg-[#161F23] text-[#58C995] font-semibold'
+                            : 'border-[#243136] bg-[#161F23] text-[#869194] hover:text-[#E8E9E7]'
+                        }`}
+                      >
+                        {opt.labelRu}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
-            {/* Movement Type Filter */}
-            <div>
-              <label className="text-xs font-semibold text-[#869194] block mb-1.5">
-                Тип движения
-              </label>
-              <div className="flex flex-wrap gap-1.5">
-                {[
-                  { key: 'all', label: 'Все типы' },
-                  { key: 'Силовое', label: 'Силовое' },
-                  { key: 'Базовое (многосуставное)', label: 'Базовое' },
-                  { key: 'Изоляционное', label: 'Изоляционное' },
-                  { key: 'С собственным весом', label: 'С весом тела' },
-                  { key: 'Функциональное', label: 'Функциональное' },
-                ].map((t) => (
-                  <button
-                    key={t.key}
-                    onClick={() => setSelectedMovementType(t.key)}
-                    className={`px-2.5 py-1 rounded-xl text-[11px] border transition-colors cursor-pointer ${
-                      selectedMovementType === t.key
-                        ? 'border-[#58C995] bg-[#161F23] text-[#58C995] font-semibold'
-                        : 'border-[#243136] bg-[#161F23] text-[#869194] hover:text-[#E8E9E7]'
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
+                {/* Movement Type Filter */}
+                <div>
+                  <label className="text-xs font-semibold text-[#869194] block mb-1.5">
+                    Тип движения
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { key: 'all', label: 'Все типы' },
+                      { key: 'Силовое', label: 'Силовое' },
+                      { key: 'Базовое (многосуставное)', label: 'Базовое' },
+                      { key: 'Изоляционное', label: 'Изоляционное' },
+                      { key: 'С собственным весом', label: 'С весом тела' },
+                      { key: 'Функциональное', label: 'Функциональное' },
+                    ].map((t) => (
+                      <button
+                        key={t.key}
+                        onClick={() => setSelectedMovementType(t.key)}
+                        className={`px-2.5 py-1 rounded-xl text-[11px] border transition-colors cursor-pointer ${
+                          selectedMovementType === t.key
+                            ? 'border-[#58C995] bg-[#161F23] text-[#58C995] font-semibold'
+                            : 'border-[#243136] bg-[#161F23] text-[#869194] hover:text-[#E8E9E7]'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
-        )}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Result Counter & Active Filters Summary */}
@@ -902,8 +936,16 @@ export const ExerciseLibraryView: React.FC<ExerciseLibraryViewProps> = ({
                 </div>
 
                 {/* Expanded Details: Technique, Muscles, Alternatives, Difficulty */}
-                {isExpanded && (
-                  <div className="mt-3 pt-3 border-t border-[#1E282B] space-y-3 text-xs animate-in fade-in">
+                <AnimatePresence initial={false}>
+                  {isExpanded && (
+                    <motion.div
+                      variants={expandCollapseVariants}
+                      initial="initial"
+                      animate="animate"
+                      exit="exit"
+                      className="overflow-hidden"
+                    >
+                      <div className="mt-3 pt-3 border-t border-[#1E282B] space-y-3 text-xs">
                     {/* Technique */}
                     <div>
                       <span className="text-[11px] font-semibold text-[#869194] block mb-1">
@@ -1018,8 +1060,10 @@ export const ExerciseLibraryView: React.FC<ExerciseLibraryViewProps> = ({
                           : 'Использовать это упражнение'}
                       </button>
                     )}
-                  </div>
-                )}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             );
           })
@@ -1027,57 +1071,77 @@ export const ExerciseLibraryView: React.FC<ExerciseLibraryViewProps> = ({
       </div>
 
       {/* MODAL: Create / Edit Custom Exercise */}
-      {showCustomModal && (
-        <CustomExerciseModal
-          initialExercise={editingCustomExercise}
-          onClose={() => {
-            setShowCustomModal(false);
-            setEditingCustomExercise(null);
-          }}
-          onSave={(exercise) => {
-            StorageService.saveCustomExercise(exercise);
-            setAllExercises(StorageService.getAllExercises());
-            setShowCustomModal(false);
-            setEditingCustomExercise(null);
-          }}
-        />
-      )}
+      <AnimatePresence>
+        {showCustomModal && (
+          <CustomExerciseModal
+            initialExercise={editingCustomExercise}
+            onClose={() => {
+              setShowCustomModal(false);
+              setEditingCustomExercise(null);
+            }}
+            onSave={(exercise) => {
+              StorageService.saveCustomExercise(exercise);
+              setAllExercises(StorageService.getAllExercises());
+              setShowCustomModal(false);
+              setEditingCustomExercise(null);
+            }}
+          />
+        )}
+      </AnimatePresence>
 
       {/* MODAL: Confirm Delete Custom Exercise */}
-      {exerciseToDelete && (
-        <div className="fixed inset-0 z-70 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 animate-in fade-in">
-          <div className="w-full max-w-sm bg-[#11181B] border border-[#1E282B] rounded-3xl p-5 space-y-3 shadow-[0_24px_80px_rgba(0,0,0,0.85)]">
-            <h3 className="text-base font-extrabold text-[#E8E9E7]">Удалить упражнение?</h3>
-            <p className="text-xs text-[#869194]">
-              Вы уверены, что хотите удалить упражнение «<strong className="text-[#E8E9E7]">{exerciseToDelete.name}</strong>»? Это действие нельзя отменить.
-            </p>
-            <div className="flex gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setExerciseToDelete(null)}
-                className="flex-1 py-2.5 bg-[#161F23] border border-[#243136] text-[#869194] hover:text-[#E8E9E7] text-xs font-semibold rounded-2xl cursor-pointer transition-colors"
-              >
-                Отмена
-              </button>
-              <button
-                type="button"
-                onClick={confirmDeleteExercise}
-                className="flex-1 py-2.5 bg-[#161F23] hover:bg-[#1C272C] border border-[#5C2626] text-[#FCA5A5] text-xs font-bold rounded-2xl cursor-pointer transition-colors"
-              >
-                Удалить
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <AnimatePresence>
+        {exerciseToDelete && (
+          <motion.div
+            variants={modalBackdropVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            className="fixed inset-0 z-70 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3"
+          >
+            <motion.div
+              variants={modalDialogVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="w-full max-w-sm bg-[#11181B] border border-[#1E282B] rounded-3xl p-5 space-y-3 shadow-[0_24px_80px_rgba(0,0,0,0.85)]"
+            >
+              <h3 className="text-base font-extrabold text-[#E8E9E7]">Удалить упражнение?</h3>
+              <p className="text-xs text-[#869194]">
+                Вы уверены, что хотите удалить упражнение «<strong className="text-[#E8E9E7]">{exerciseToDelete.name}</strong>»? Это действие нельзя отменить.
+              </p>
+              <div className="flex gap-2 pt-2">
+                <motion.button
+                  whileTap={{ scale: 0.96 }}
+                  type="button"
+                  onClick={() => setExerciseToDelete(null)}
+                  className="flex-1 py-2.5 bg-[#161F23] border border-[#243136] text-[#869194] hover:text-[#E8E9E7] text-xs font-semibold rounded-2xl cursor-pointer transition-colors"
+                >
+                  Отмена
+                </motion.button>
+                <motion.button
+                  whileTap={{ scale: 0.96 }}
+                  type="button"
+                  onClick={confirmDeleteExercise}
+                  className="flex-1 py-2.5 bg-[#161F23] hover:bg-[#1C272C] border border-[#5C2626] text-[#FCA5A5] text-xs font-bold rounded-2xl cursor-pointer transition-colors"
+                >
+                  Удалить
+                </motion.button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* MODAL: Exercise Progress Chart */}
-      {selectedProgressExercise && (
-        <ExerciseProgressModal
-          exercise={selectedProgressExercise}
-          onClose={() => setSelectedProgressExercise(null)}
-        />
-      )}
+      <AnimatePresence>
+        {selectedProgressExercise && (
+          <ExerciseProgressModal
+            exercise={selectedProgressExercise}
+            onClose={() => setSelectedProgressExercise(null)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 };
@@ -1197,8 +1261,20 @@ const CustomExerciseModal: React.FC<CustomExerciseModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-70 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 animate-in fade-in overflow-y-auto">
-      <div className="w-full max-w-md bg-[#11181B] border border-[#1E282B] rounded-3xl p-4 sm:p-5 max-h-[90vh] flex flex-col my-auto shadow-[0_24px_80px_rgba(0,0,0,0.85)]">
+    <motion.div
+      variants={modalBackdropVariants}
+      initial="initial"
+      animate="animate"
+      exit="exit"
+      className="fixed inset-0 z-70 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto"
+    >
+      <motion.div
+        variants={modalDialogVariants}
+        initial="initial"
+        animate="animate"
+        exit="exit"
+        className="w-full max-w-md bg-[#11181B] border border-[#1E282B] rounded-3xl p-4 sm:p-5 max-h-[90vh] flex flex-col my-auto shadow-[0_24px_80px_rgba(0,0,0,0.85)]"
+      >
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-[#1E282B]">
           <div>
@@ -1441,7 +1517,7 @@ const CustomExerciseModal: React.FC<CustomExerciseModalProps> = ({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 };

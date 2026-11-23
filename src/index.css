@@ -63,8 +63,36 @@
 }
 
 .animate-cell-stagger {
-  animation: calendarCellFadeIn 140ms cubic-bezier(0.2, 0, 0, 1) forwards;
+  animation: calendarCellFadeIn 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: opacity, transform;
+}
+
+/* Reduced-motion compliance for CSS transitions and keyframes */
+@media (prefers-reduced-motion: reduce) {
+  .animate-cell-stagger {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
+}
+
+html.reduce-motion .animate-cell-stagger {
+  animation: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  transition-duration: 0.01ms !important;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
 }
 
 /* Safe area padding helper */
@@ -74,5 +102,3 @@
 .pt-safe {
   padding-top: env(safe-area-inset-top, 0px);
 }
-
-

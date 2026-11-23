@@ -84,10 +84,30 @@ export interface StartingWeightRequest {
   now?: Date;
 }
 
-export interface StartingWeightSnapshot extends SafetyStorageSnapshot {
+export interface StartingWeightSnapshot
+  extends Omit<SafetyStorageSnapshot, 'profile' | 'userParameters'> {
+  profile?: (Partial<Omit<UserProfile, 'age'>> & { age?: number | null }) | null;
+  userParameters?: Partial<UserFitnessParameters> | null;
   equipmentList?: EquipmentItem[];
   sportSessions?: SportSession[];
   weeklySchedule?: WeeklyScheduleDay[];
+}
+
+function toSafetySnapshot(snapshot: StartingWeightSnapshot): SafetyStorageSnapshot {
+  const ageVal = snapshot.profile?.age;
+  return {
+    profile: typeof ageVal === 'number' && Number.isFinite(ageVal) ? { age: ageVal } : null,
+    userParameters: snapshot.userParameters
+      ? {
+          excludedExercises: snapshot.userParameters.excludedExercises || [],
+          healthRestrictions: snapshot.userParameters.healthRestrictions || [],
+        }
+      : null,
+    checkins: snapshot.checkins,
+    sessions: snapshot.sessions,
+    activeDraft: snapshot.activeDraft,
+    customExercises: snapshot.customExercises,
+  };
 }
 
 export interface StartingWeightRecommendation {
@@ -1058,7 +1078,7 @@ function findSimilarExerciseTransfer(params: {
         },
         finalWorking,
         undefined,
-        snapshot,
+        toSafetySnapshot(snapshot),
         now
       );
       if (!safety.allowed) continue;
@@ -1176,7 +1196,7 @@ function estimateConservativeProfileWeight(params: {
     },
     workingWeightKg,
     undefined,
-    snapshot,
+    toSafetySnapshot(snapshot),
     now
   );
 
@@ -1262,10 +1282,9 @@ export function recommendStartingWeight(
     };
   }
 
-  // 0b. Ручной пользовательский targetWeight из редактора программы (не auto-подбор)
+  // 0b. Ручной пользовательский targetWeight из редактора программы (не auto-подбор; для комбинированных — доп. вес)
   const isManualUserTarget =
     request.explicitTargetWeightOrigin !== 'auto' &&
-    !request.isBodyweight &&
     typeof request.explicitTargetWeight === 'number' &&
     Number.isFinite(request.explicitTargetWeight) &&
     request.explicitTargetWeight > 0;
@@ -1283,7 +1302,7 @@ export function recommendStartingWeight(
       },
       explicitW,
       undefined,
-      snapshot,
+      toSafetySnapshot(snapshot),
       now
     );
 

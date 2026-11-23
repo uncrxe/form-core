@@ -336,6 +336,15 @@ export function isBodyweightOnlyExercise(
     exercise.targetMuscle
   );
 
+  const rawEquipment =
+    typeof exercise.requiredEquipment === 'string' && exercise.requiredEquipment.trim()
+      ? exercise.requiredEquipment.trim()
+      : catalogEntry?.requiredEquipment;
+
+  if (rawEquipment === 'jump_rope') {
+    return true;
+  }
+
   const resolvedIsBodyweight =
     typeof exercise.isBodyweight === 'boolean'
       ? exercise.isBodyweight
@@ -344,11 +353,6 @@ export function isBodyweightOnlyExercise(
   if (!resolvedIsBodyweight) {
     return false;
   }
-
-  const rawEquipment =
-    typeof exercise.requiredEquipment === 'string' && exercise.requiredEquipment.trim()
-      ? exercise.requiredEquipment.trim()
-      : catalogEntry?.requiredEquipment;
 
   if (!rawEquipment) {
     return true;

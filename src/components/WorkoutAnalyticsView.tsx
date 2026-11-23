@@ -20,6 +20,15 @@ import {
   BarChart3,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import {
+  IOS_EASE,
+  IOS_SPRING_PILL,
+  staggerListContainer,
+  staggerListItem,
+  expandCollapseVariants,
+} from '../utils/animations';
+import { AnimatedNumber, MotionBar } from './common/MotionPrimitives';
+import { useAppAnimations } from '../context/AnimationContext';
 
 interface WorkoutAnalyticsViewProps {
   onStartWorkout?: () => void;
@@ -84,6 +93,7 @@ export const WorkoutAnalyticsView: React.FC<WorkoutAnalyticsViewProps> = ({
   onAcceptRecommendation,
   onDismissRecommendation,
 }) => {
+  const { isMotionReduced } = useAppAnimations();
   const [musclePeriod, setMusclePeriod] = useState<MusclePeriod>('30d');
   const [sportLoadPeriod, setSportLoadPeriod] = useState<'7d' | '30d'>('7d');
   const [showDetailedMuscles, setShowDetailedMuscles] = useState(false);
@@ -182,7 +192,12 @@ export const WorkoutAnalyticsView: React.FC<WorkoutAnalyticsViewProps> = ({
   }, [analytics.monthlyDynamics]);
 
   return (
-    <div className="space-y-3 select-none pb-4">
+    <motion.div
+      variants={staggerListContainer}
+      initial={isMotionReduced ? false : 'hidden'}
+      animate="show"
+      className="space-y-3 select-none pb-4"
+    >
       {/* Header with Title and Metric icon */}
       <div className={`${CARD_SURFACE_CLASS} flex items-center justify-between gap-3`}>
         <div className="min-w-0">
@@ -299,7 +314,7 @@ export const WorkoutAnalyticsView: React.FC<WorkoutAnalyticsViewProps> = ({
                   </span>
                 </div>
                 <div className="grid grid-cols-8 gap-1.5 items-end h-16 pt-1">
-                  {resolvedAdaptive.wellbeingSeries.slice(-8).map((pt) => {
+                  {resolvedAdaptive.wellbeingSeries.slice(-8).map((pt, idx) => {
                     const heightPct = Math.max(20, pt.score * 20);
                     const barColor =
                       pt.score <= 2
@@ -317,8 +332,15 @@ export const WorkoutAnalyticsView: React.FC<WorkoutAnalyticsViewProps> = ({
                           {pt.score}
                         </span>
                         <div className="w-full max-w-[20px] h-10 flex items-end">
-                          <div
-                            style={{ height: `${heightPct}%` }}
+                          <motion.div
+                            initial={isMotionReduced ? false : { scaleY: 0 }}
+                            animate={{ scaleY: 1 }}
+                            transition={{
+                              duration: 0.34,
+                              delay: idx * 0.03,
+                              ease: IOS_EASE,
+                            }}
+                            style={{ height: `${heightPct}%`, transformOrigin: 'bottom center' }}
                             className={`w-full rounded-t-md ${barColor}`}
                           />
                         </div>
@@ -344,20 +366,31 @@ export const WorkoutAnalyticsView: React.FC<WorkoutAnalyticsViewProps> = ({
                   </span>
                 </div>
                 <div className="flex items-center p-0.5 bg-[#11181B] border border-[#1E282B] rounded-xl shrink-0">
-                  {(['7d', '30d'] as const).map((period) => (
-                    <button
-                      key={period}
-                      type="button"
-                      onClick={() => setSportLoadPeriod(period)}
-                      className={`px-2 py-1 text-[10px] font-semibold rounded-lg cursor-pointer ${
-                        sportLoadPeriod === period
-                          ? 'bg-[#161F23] text-[#58C995] font-bold'
-                          : 'text-[#869194] hover:text-[#E8E9E7]'
-                      }`}
-                    >
-                      {period === '7d' ? '7 дн.' : '30 дн.'}
-                    </button>
-                  ))}
+                  {(['7d', '30d'] as const).map((period) => {
+                    const isActive = sportLoadPeriod === period;
+                    return (
+                      <button
+                        key={period}
+                        type="button"
+                        onClick={() => setSportLoadPeriod(period)}
+                        className={`relative px-2 py-1 text-[10px] font-semibold rounded-lg cursor-pointer transition-colors ${
+                          isActive
+                            ? 'text-[#58C995] font-bold'
+                            : 'text-[#869194] hover:text-[#E8E9E7]'
+                        }`}
+                      >
+                        {isActive && (
+                          <motion.span
+                            layoutId="analytics-sport-period-pill"
+                            transition={isMotionReduced ? { duration: 0 } : IOS_SPRING_PILL}
+                            className="absolute inset-0 rounded-lg bg-[#161F23]"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span className="relative z-10">{period === '7d' ? '7 дн.' : '30 дн.'}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -367,7 +400,7 @@ export const WorkoutAnalyticsView: React.FC<WorkoutAnalyticsViewProps> = ({
                 </p>
               ) : (
                 <div className="space-y-1.5">
-                  {sportBreakdown.map((item) => (
+                  {sportBreakdown.map((item, idx) => (
                     <div key={item.sportType} className="space-y-1">
                       <div className="flex items-center justify-between text-[11px] tabular-nums">
                         <span className="text-[#E8E9E7] font-medium truncate pr-2">
@@ -377,12 +410,12 @@ export const WorkoutAnalyticsView: React.FC<WorkoutAnalyticsViewProps> = ({
                           {item.normalizedUnits} у.е. ({item.sharePercent}%)
                         </span>
                       </div>
-                      <div className="w-full h-1.5 bg-[#11181B] rounded-full overflow-hidden">
-                        <div
-                          style={{ width: `${Math.max(4, item.sharePercent)}%` }}
-                          className="h-full bg-[#58C995] rounded-full"
-                        />
-                      </div>
+                      <MotionBar
+                        percent={Math.max(4, item.sharePercent)}
+                        className="w-full h-1.5 bg-[#11181B] rounded-full overflow-hidden"
+                        barClassName="h-full bg-[#58C995] rounded-full"
+                        delay={idx * 0.04}
+                      />
                     </div>
                   ))}
                 </div>
@@ -432,7 +465,7 @@ export const WorkoutAnalyticsView: React.FC<WorkoutAnalyticsViewProps> = ({
           {analytics.totalCompletedWorkouts > 0 && (
             <>
           {/* 1. General Statistics KPI Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <motion.div variants={staggerListItem} className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             {/* Total Workouts */}
             <div className="rounded-3xl bg-[#11181B] border border-[#1E282B] p-4 flex flex-col justify-between shadow-[0_4px_24px_rgba(0,0,0,0.35)]">
               <div className="flex items-center justify-between text-[#869194] mb-1.5">
@@ -441,7 +474,7 @@ export const WorkoutAnalyticsView: React.FC<WorkoutAnalyticsViewProps> = ({
               </div>
               <div>
                 <span className="text-xl sm:text-2xl font-extrabold tabular-nums text-[#E8E9E7] leading-none">
-                  {analytics.totalCompletedWorkouts}
+                  <AnimatedNumber value={analytics.totalCompletedWorkouts} />
                 </span>
                 <span className="text-[11px] text-[#869194] block mt-1">завершено</span>
               </div>
@@ -455,7 +488,7 @@ export const WorkoutAnalyticsView: React.FC<WorkoutAnalyticsViewProps> = ({
               </div>
               <div>
                 <span className="text-xl sm:text-2xl font-extrabold tabular-nums text-[#E8E9E7] leading-none">
-                  {analytics.totalCompletedSets}
+                  <AnimatedNumber value={analytics.totalCompletedSets} />
                 </span>
                 <span className="text-[11px] text-[#869194] block mt-1">подходов</span>
               </div>
@@ -483,12 +516,12 @@ export const WorkoutAnalyticsView: React.FC<WorkoutAnalyticsViewProps> = ({
               </div>
               <div>
                 <span className="text-xl sm:text-2xl font-extrabold tabular-nums text-[#E8E9E7] leading-none">
-                  {analytics.avgDurationMinutes}
+                  <AnimatedNumber value={analytics.avgDurationMinutes} />
                 </span>
                 <span className="text-[11px] text-[#869194] block mt-1">мин/сессия</span>
               </div>
             </div>
-          </div>
+          </motion.div>
 
           {/* Period Rates & Comparisons: Week and Month */}
           <div className="grid grid-cols-2 gap-2.5">
@@ -601,9 +634,19 @@ export const WorkoutAnalyticsView: React.FC<WorkoutAnalyticsViewProps> = ({
 
                       {/* Bar */}
                       <div className="w-full max-w-[28px] h-full flex items-end">
-                        <div
-                          style={{ height: `${w.count > 0 ? heightPercent : 4}%` }}
-                          className={`w-full rounded-t-md transition-all duration-300 ${
+                        <motion.div
+                          initial={isMotionReduced ? false : { scaleY: 0 }}
+                          animate={{ scaleY: 1 }}
+                          transition={{
+                            duration: 0.35,
+                            delay: idx * 0.03,
+                            ease: IOS_EASE,
+                          }}
+                          style={{
+                            height: `${w.count > 0 ? heightPercent : 4}%`,
+                            transformOrigin: 'bottom center',
+                          }}
+                          className={`w-full rounded-t-md transition-colors duration-200 ${
                             w.isCurrentWeek
                               ? 'bg-[#58C995]'
                               : w.count > 0
@@ -674,9 +717,19 @@ export const WorkoutAnalyticsView: React.FC<WorkoutAnalyticsViewProps> = ({
 
                       {/* Bar */}
                       <div className="w-full max-w-[34px] h-full flex items-end">
-                        <div
-                          style={{ height: `${heightPercent}%` }}
-                          className={`w-full rounded-t-md transition-all duration-300 ${
+                        <motion.div
+                          initial={isMotionReduced ? false : { scaleY: 0 }}
+                          animate={{ scaleY: 1 }}
+                          transition={{
+                            duration: 0.38,
+                            delay: idx * 0.04,
+                            ease: IOS_EASE,
+                          }}
+                          style={{
+                            height: `${heightPercent}%`,
+                            transformOrigin: 'bottom center',
+                          }}
+                          className={`w-full rounded-t-md transition-colors duration-200 ${
                             m.isCurrentMonth
                               ? 'bg-[#58C995]'
                               : m.volumeKg > 0
@@ -732,13 +785,21 @@ export const WorkoutAnalyticsView: React.FC<WorkoutAnalyticsViewProps> = ({
                       key={tab.id}
                       type="button"
                       onClick={() => setMusclePeriod(tab.id)}
-                      className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer border ${
+                      className={`relative px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer ${
                         isActive
-                          ? 'bg-[#11181B] border-[#58C995]/40 text-[#58C995] font-bold'
-                          : 'border-transparent text-[#869194] hover:text-[#E8E9E7]'
+                          ? 'text-[#58C995] font-bold'
+                          : 'text-[#869194] hover:text-[#E8E9E7]'
                       }`}
                     >
-                      {tab.label}
+                      {isActive && (
+                        <motion.span
+                          layoutId="analytics-muscle-period-pill"
+                          transition={isMotionReduced ? { duration: 0 } : IOS_SPRING_PILL}
+                          className="absolute inset-0 rounded-lg bg-[#11181B] border border-[#58C995]/40"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="relative z-10">{tab.label}</span>
                     </button>
                   );
                 })}
@@ -789,18 +850,11 @@ export const WorkoutAnalyticsView: React.FC<WorkoutAnalyticsViewProps> = ({
                     </div>
 
                     {/* Progress Bar */}
-                    <div className="w-full h-1.5 bg-[#11181B] rounded-full overflow-hidden">
-                      <motion.div
-                        initial={{ width: 0 }}
-                        animate={{ width: `${Math.max(hasLoad ? 2 : 0, cat.sharePercent)}%` }}
-                        transition={{ duration: 0.35, ease: [0.2, 0, 0, 1] }}
-                        className={`h-full rounded-full ${
-                          hasLoad
-                            ? 'bg-[#58C995]'
-                            : 'bg-transparent'
-                        }`}
-                      />
-                    </div>
+                    <MotionBar
+                      percent={hasLoad ? Math.max(2, cat.sharePercent) : 0}
+                      className="w-full h-1.5 bg-[#11181B] rounded-full overflow-hidden"
+                      barClassName={`h-full rounded-full ${hasLoad ? 'bg-[#58C995]' : 'bg-transparent'}`}
+                    />
                   </div>
                 );
               })}
@@ -815,17 +869,17 @@ export const WorkoutAnalyticsView: React.FC<WorkoutAnalyticsViewProps> = ({
               >
                 <span>{showDetailedMuscles ? 'Скрыть детальные пучки' : 'Показать детальные мышцы'}</span>
                 <ChevronRight
-                  className={`w-3.5 h-3.5 transition-transform ${showDetailedMuscles ? 'rotate-90' : ''}`}
+                  className={`w-3.5 h-3.5 transition-transform duration-200 ${showDetailedMuscles ? 'rotate-90' : ''}`}
                 />
               </button>
 
-              <AnimatePresence>
+              <AnimatePresence initial={false}>
                 {showDetailedMuscles && (
                   <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto' }}
-                    exit={{ opacity: 0, height: 0 }}
-                    transition={{ duration: 0.2 }}
+                    variants={expandCollapseVariants}
+                    initial="initial"
+                    animate="animate"
+                    exit="exit"
                     className="space-y-1.5 pt-3 overflow-hidden"
                   >
                     {Object.entries(analytics.rawMuscleStats)
@@ -854,6 +908,6 @@ export const WorkoutAnalyticsView: React.FC<WorkoutAnalyticsViewProps> = ({
           )}
         </>
       )}
-    </div>
+    </motion.div>
   );
 };

@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, AlertTriangle, Info, HelpCircle } from 'lucide-react';
+import { modalBackdropVariants, modalDialogVariants } from '../../utils/animations';
 
 export interface ModalProps {
   isOpen: boolean;
@@ -62,10 +63,10 @@ export const Modal: React.FC<ModalProps> = ({
         >
           {/* Backdrop Overlay: 60% opacity (within 55–65%), allows main interface to remain visible */}
           <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
+            variants={modalBackdropVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
             onClick={() => {
               if (!preventBackdropClose) onClose();
             }}
@@ -75,10 +76,10 @@ export const Modal: React.FC<ModalProps> = ({
 
           {/* Modal Container: strictly centered, fits viewport, internal scroll with sticky footer */}
           <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 8 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 8 }}
-            transition={{ type: 'spring', damping: 26, stiffness: 340 }}
+            variants={modalDialogVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
             className={`relative w-full ${maxWidth} ${maxHeight} ${
               isGraphite
                 ? 'bg-[#11181B] border border-[#1E282B] rounded-3xl text-[#E8E9E7]'
@@ -268,10 +269,10 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
         >
           {/* Overlay: 60% opacity */}
           <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
+            variants={modalBackdropVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
             onClick={onClose}
             className="fixed inset-0 bg-black/60 backdrop-blur-[2.5px] cursor-pointer"
             aria-hidden="true"
@@ -279,10 +280,10 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
 
           {/* Dialog Window: strictly compact, buttons always visible */}
           <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 8 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 8 }}
-            transition={{ type: 'spring', damping: 26, stiffness: 340 }}
+            variants={modalDialogVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
             className="relative w-full max-w-sm max-h-[82dvh] bg-[#13171B] border border-[#1F2730] rounded-[32px] p-5 sm:p-6 text-white shadow-[0_24px_80px_rgba(0,0,0,0.85)] flex flex-col z-10"
             onClick={(e) => e.stopPropagation()}
           >
@@ -395,10 +396,10 @@ export const PromptModal: React.FC<PromptModalProps> = ({
         >
           {/* Overlay: 60% opacity */}
           <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
+            variants={modalBackdropVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
             onClick={onClose}
             className="fixed inset-0 bg-black/60 backdrop-blur-[2.5px] cursor-pointer"
             aria-hidden="true"
@@ -406,10 +407,10 @@ export const PromptModal: React.FC<PromptModalProps> = ({
 
           {/* Dialog Window */}
           <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 8 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 8 }}
-            transition={{ type: 'spring', damping: 26, stiffness: 340 }}
+            variants={modalDialogVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
             className="relative w-full max-w-sm max-h-[82dvh] bg-[#11171A] border border-[#253338] rounded-[26px] p-4.5 sm:p-5 text-white shadow-[0_24px_60px_rgba(0,0,0,0.75)] flex flex-col z-10"
             onClick={(e) => e.stopPropagation()}
           >

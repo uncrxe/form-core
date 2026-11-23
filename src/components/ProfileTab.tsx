@@ -3,6 +3,7 @@ import { UserProfile, MuscleLoadStats, MuscleGroup, WorkoutSession } from '../ty
 import { StorageService } from '../services/storage';
 import { FormSelect } from './common/FormSelect';
 import { ExerciseProgressModal } from './ExerciseProgressModal';
+import { Modal } from './common/Modal';
 import {
   User,
   Edit2,
@@ -21,7 +22,14 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { modalBackdropVariants, modalDialogVariants } from '../utils/animations';
+import {
+  IOS_EASE,
+  IOS_SPRING_PILL,
+  modalBackdropVariants,
+  modalDialogVariants,
+  subTabVariants,
+} from '../utils/animations';
+import { AnimatedNumber } from './common/MotionPrimitives';
 import { DS_BUTTON, DS_INPUT, DS_MODAL } from '../styles/designSystem';
 
 interface ProfileTabProps {
@@ -126,7 +134,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
     return StorageService.getPersonalRecord(currentLiftName);
   }, [currentLiftName, sessions]);
 
-  const hasLiftData = realLiftHistory.length > 0 || (realPersonalRecord && realPersonalRecord.maxWeight > 0);
+  const hasLiftData = realLiftHistory.length > 0 || Boolean(realPersonalRecord);
 
   return (
     <div className="w-full flex flex-col pb-4 space-y-4">
@@ -200,7 +208,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
           <div>
             <span className={LABEL}>Сессий</span>
             <span className="text-xs sm:text-sm font-bold text-[#58C995] font-mono tabular-nums mt-0.5 block">
-              {totalCompletedCount}
+              <AnimatedNumber value={totalCompletedCount} />
             </span>
           </div>
         </div>
@@ -282,9 +290,15 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               Динамика рабочих весов
             </span>
           </div>
-          {realPersonalRecord && realPersonalRecord.maxWeight > 0 ? (
+          {realPersonalRecord &&
+          typeof realPersonalRecord.maxWeight === 'number' &&
+          realPersonalRecord.maxWeight > 0 ? (
             <span className="text-xs font-mono font-bold text-[#58C995] tabular-nums">
-              {realPersonalRecord.maxWeight} кг (макс)
+              {selectedLift === 'pullups' ? `+${realPersonalRecord.maxWeight}` : realPersonalRecord.maxWeight} кг (макс)
+            </span>
+          ) : realPersonalRecord && realPersonalRecord.maxReps > 0 ? (
+            <span className="text-xs font-mono font-bold text-[#58C995] tabular-nums">
+              {realPersonalRecord.maxReps} повт (макс)
             </span>
           ) : (
             <span className="text-xs text-[#5F6B6E]">Пока нет рекорда</span>
@@ -293,70 +307,108 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
 
         {/* Lift Selector Tabs */}
         <div className="grid grid-cols-4 gap-1 p-1 bg-[#161F23] rounded-xl border border-[#243136]">
-          {(['bench', 'squat', 'deadlift', 'pullups'] as const).map((key) => (
-            <button
-              key={key}
-              onClick={() => setSelectedLift(key)}
-              className={`py-1.5 text-[11px] font-bold rounded-lg transition-all cursor-pointer ${
-                selectedLift === key
-                  ? 'bg-[#1C272C] text-[#58C995] border border-[#243136]'
-                  : 'text-[#869194] hover:text-[#E8E9E7]'
-              }`}
-            >
-              {key === 'bench' ? 'Жим' : key === 'squat' ? 'Присед' : key === 'deadlift' ? 'Тяга' : 'Турник'}
-            </button>
-          ))}
+          {(['bench', 'squat', 'deadlift', 'pullups'] as const).map((key) => {
+            const isSelected = selectedLift === key;
+            return (
+              <motion.button
+                key={key}
+                type="button"
+                whileTap={{ scale: 0.96 }}
+                onClick={() => setSelectedLift(key)}
+                className={`relative py-1.5 text-[11px] font-bold rounded-lg transition-colors cursor-pointer ${
+                  isSelected
+                    ? 'text-[#58C995]'
+                    : 'text-[#869194] hover:text-[#E8E9E7]'
+                }`}
+              >
+                {isSelected && (
+                  <motion.span
+                    layoutId="profile-lift-pill"
+                    transition={IOS_SPRING_PILL}
+                    className="absolute inset-0 rounded-lg bg-[#1C272C] border border-[#243136]"
+                  />
+                )}
+                <span className="relative z-10">
+                  {key === 'bench' ? 'Жим' : key === 'squat' ? 'Присед' : key === 'deadlift' ? 'Тяга' : 'Турник'}
+                </span>
+              </motion.button>
+            );
+          })}
         </div>
 
         {/* Progression Visualizer or Clean Empty State */}
-        {hasLiftData ? (
-          <div
-            onClick={() => setShowDetailedProgress(true)}
-            className="bg-[#161F23] rounded-xl p-3 border border-[#243136] hover:border-[#58C995]/50 transition-all cursor-pointer group shadow-xs active:scale-[0.985]"
-            title="Нажмите, чтобы открыть подробный интерактивный график"
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={selectedLift}
+            variants={subTabVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
           >
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs text-[#869194] group-hover:text-[#58C995] font-medium transition-colors">
-                {currentLiftName} — прогресс:
-              </span>
-              <span className="text-[11px] text-[#58C995] flex items-center gap-1 font-semibold">
-                <TrendingUp className="w-3 h-3 text-[#58C995]" />
-                <span>Подробный график</span>
-              </span>
-            </div>
-            <div className="flex items-end justify-between h-24 pt-4 px-2 gap-3">
-              {realLiftHistory.map((pt, idx) => {
-                const maxVal = Math.max(...realLiftHistory.map((h) => h.maxWeight), 1);
-                const heightPercent = Math.max(15, Math.round((pt.maxWeight / maxVal) * 100));
+            {hasLiftData ? (
+              <motion.div
+                whileTap={{ scale: 0.985 }}
+                onClick={() => setShowDetailedProgress(true)}
+                className="bg-[#161F23] rounded-xl p-3 border border-[#243136] hover:border-[#58C995]/50 transition-colors cursor-pointer group shadow-xs"
+                title="Нажмите, чтобы открыть подробный интерактивный график"
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs text-[#869194] group-hover:text-[#58C995] font-medium transition-colors">
+                    {currentLiftName} — прогресс:
+                  </span>
+                  <span className="text-[11px] text-[#58C995] flex items-center gap-1 font-semibold">
+                    <TrendingUp className="w-3 h-3 text-[#58C995]" />
+                    <span>Подробный график</span>
+                  </span>
+                </div>
+                <div className="flex items-end justify-between h-24 pt-4 px-2 gap-3">
+                  {realLiftHistory.map((pt, idx) => {
+                    const useRepsBars =
+                      selectedLift === 'pullups' && realLiftHistory.every((h) => h.maxWeight <= 0);
+                    const val = useRepsBars ? pt.maxReps : pt.maxWeight;
+                    const maxVal = Math.max(
+                      ...realLiftHistory.map((h) => (useRepsBars ? h.maxReps : h.maxWeight)),
+                      1
+                    );
+                    const heightPercent = Math.max(15, Math.round((val / maxVal) * 100));
 
-                return (
-                  <div key={idx} className="flex-1 flex flex-col items-center gap-1 h-full justify-end">
-                    <span className="text-[10px] font-mono font-bold text-[#E8E9E7] tabular-nums">
-                      {pt.maxWeight}
-                    </span>
-                    <div className="w-full bg-[#162124] rounded-t-md h-full max-h-16 flex items-end overflow-hidden">
-                      <div
-                        className="w-full bg-[#58C995] rounded-t-md transition-all duration-300"
-                        style={{ height: `${heightPercent}%` }}
-                      />
-                    </div>
-                    <span className="text-[10px] text-[#5F6B6E] font-mono">{pt.date}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ) : (
-          <div className="bg-[#161F23] rounded-xl p-4 border border-[#243136] text-center space-y-1.5">
-            <AlertCircle className="w-5 h-5 text-[#5F6B6E] mx-auto opacity-70" />
-            <p className="text-xs font-semibold text-[#E8E9E7]">
-              Пока нет данных для «{currentLiftName}»
-            </p>
-            <p className="text-[11px] text-[#5F6B6E] max-w-xs mx-auto">
-              Проведите тренировку с записью рабочих весов в этом упражнении, чтобы увидеть динамику и личные рекорды.
-            </p>
-          </div>
-        )}
+                    return (
+                      <div key={idx} className="flex-1 flex flex-col items-center gap-1 h-full justify-end">
+                        <span className="text-[10px] font-mono font-bold text-[#E8E9E7] tabular-nums">
+                          {val}
+                        </span>
+                        <div className="w-full bg-[#162124] rounded-t-md h-full max-h-16 flex items-end overflow-hidden">
+                          <motion.div
+                            className="w-full bg-[#58C995] rounded-t-md"
+                            style={{ height: `${heightPercent}%`, transformOrigin: 'bottom center' }}
+                            initial={{ scaleY: 0 }}
+                            animate={{ scaleY: 1 }}
+                            transition={{
+                              duration: 0.42,
+                              delay: Math.min(idx * 0.04, 0.24),
+                              ease: IOS_EASE,
+                            }}
+                          />
+                        </div>
+                        <span className="text-[10px] text-[#5F6B6E] font-mono">{pt.date}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </motion.div>
+            ) : (
+              <div className="bg-[#161F23] rounded-xl p-4 border border-[#243136] text-center space-y-1.5">
+                <AlertCircle className="w-5 h-5 text-[#5F6B6E] mx-auto opacity-70" />
+                <p className="text-xs font-semibold text-[#E8E9E7]">
+                  Пока нет данных для «{currentLiftName}»
+                </p>
+                <p className="text-[11px] text-[#5F6B6E] max-w-xs mx-auto">
+                  Проведите тренировку с записью рабочих весов в этом упражнении, чтобы увидеть динамику и личные рекорды.
+                </p>
+              </div>
+            )}
+          </motion.div>
+        </AnimatePresence>
       </div>
 
       {/* OVERALL ACTIVITY & REAL LIFETIME STATS */}
@@ -382,7 +434,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               <span>Регулярность</span>
             </div>
             <span className="text-lg font-mono font-bold text-[#E8E9E7] tabular-nums">
-              {complianceRate}%
+              <AnimatedNumber value={complianceRate} />%
             </span>
           </div>
 
@@ -402,7 +454,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               <span>Дней без пропуска</span>
             </div>
             <span className="text-lg font-mono font-bold text-[#58C995] tabular-nums">
-              {realStreak} дней
+              <AnimatedNumber value={realStreak} /> дней
             </span>
           </div>
         </div>
@@ -410,9 +462,10 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
 
       {/* APP SETTINGS ENTRANCE */}
       <div className={CARD}>
-        <button
+        <motion.button
+          whileTap={{ scale: 0.985 }}
           onClick={onOpenSettings}
-          className="w-full py-3.5 px-3.5 bg-[#161F23] border border-[#243136] hover:border-[#58C995]/50 rounded-xl flex items-center justify-between text-xs text-[#E8E9E7] font-semibold transition-all cursor-pointer group"
+          className="w-full py-3.5 px-3.5 bg-[#161F23] border border-[#243136] hover:border-[#58C995]/50 rounded-xl flex items-center justify-between text-xs text-[#E8E9E7] font-semibold transition-colors cursor-pointer group"
         >
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-xl bg-[#1C272C] border border-[#243136] flex items-center justify-center text-[#58C995] group-hover:scale-105 transition-transform">
@@ -428,172 +481,154 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
             </div>
           </div>
           <ChevronRight className="w-4 h-4 text-[#869194] group-hover:text-[#58C995] transition-colors" />
-        </button>
+        </motion.button>
       </div>
 
       {/* Edit Profile Modal */}
-      <AnimatePresence>
-        {isEditingProfile && (
-          <motion.div
-            variants={modalBackdropVariants}
-            initial="initial"
-            animate="animate"
-            exit="exit"
-            className={DS_MODAL.backdrop}
-          >
-            <motion.div
-              variants={modalDialogVariants}
-              initial="initial"
-              animate="animate"
-              exit="exit"
-              className={DS_MODAL.dialog}
+      <Modal
+        isOpen={isEditingProfile}
+        onClose={() => setIsEditingProfile(false)}
+        title="Редактирование профиля"
+        subtitle="Атлет FORM Core"
+        icon={<User className="w-5 h-5 text-[#58C995]" />}
+        maxWidth="max-w-md"
+        footer={
+          <div className="flex items-center gap-2 w-full">
+            <button
+              type="button"
+              onClick={() => setIsEditingProfile(false)}
+              className={DS_BUTTON.secondary + ' flex-1'}
             >
-              <div className={DS_MODAL.header}>
-                <h3 className="text-sm font-bold text-[#E8E9E7]">Редактирование профиля</h3>
-                <motion.button
-                  whileTap={{ scale: 0.9 }}
-                  onClick={() => setIsEditingProfile(false)}
-                  className="p-1 text-[#869194] hover:text-[#E8E9E7] rounded-lg cursor-pointer"
+              Отмена
+            </button>
+            <button
+              type="button"
+              onClick={handleSaveProfile}
+              className={DS_BUTTON.primary + ' flex-1'}
+            >
+              Сохранить
+            </button>
+          </div>
+        }
+      >
+        <form onSubmit={handleSaveProfile} className="space-y-3.5">
+          <div>
+            <label className="block text-xs font-semibold text-[#869194] mb-1">
+              Имя пользователя
+            </label>
+            <input
+              type="text"
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              placeholder="Например, Иван"
+              className={DS_INPUT.text + ' w-full'}
+            />
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            <div>
+              <label className="block text-xs font-semibold text-[#869194] mb-1">
+                Возраст
+              </label>
+              <input
+                type="number"
+                value={editAge}
+                onChange={(e) => setEditAge(e.target.value)}
+                placeholder="—"
+                className={DS_INPUT.numeric + ' w-full'}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#869194] mb-1">
+                Рост (см)
+              </label>
+              <input
+                type="number"
+                value={editHeight}
+                onChange={(e) => setEditHeight(e.target.value)}
+                placeholder="—"
+                className={DS_INPUT.numeric + ' w-full'}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#869194] mb-1">
+                Вес (кг)
+              </label>
+              <input
+                type="number"
+                step="0.5"
+                value={editWeight}
+                onChange={(e) => setEditWeight(e.target.value)}
+                placeholder="—"
+                className={DS_INPUT.numeric + ' w-full'}
+              />
+            </div>
+          </div>
+
+          {/* Level of preparation */}
+          <div>
+            <label className="block text-xs font-semibold text-[#869194] mb-1.5">
+              Уровень подготовки
+            </label>
+            <div className="grid grid-cols-3 gap-1.5">
+              {(['Начинающий', 'Средний', 'Продвинутый'] as const).map((lvl) => (
+                <button
+                  key={lvl}
+                  type="button"
+                  onClick={() => setEditLevel(lvl)}
+                  className={`py-2 text-xs font-bold rounded-xl transition-all border cursor-pointer ${
+                    editLevel === lvl
+                      ? 'bg-[#11241C] text-[#58C995] border-[#2A5943]'
+                      : 'bg-[#161F23] text-[#869194] border-[#243136] hover:text-[#E8E9E7]'
+                  }`}
                 >
-                  <X className="w-4 h-4" />
-                </motion.button>
-              </div>
+                  {lvl}
+                </button>
+              ))}
+            </div>
+          </div>
 
-              <form onSubmit={handleSaveProfile} className="p-4 space-y-3.5">
-                <div>
-                  <label className="block text-xs font-semibold text-[#869194] mb-1">
-                    Имя пользователя
-                  </label>
-                  <input
-                    type="text"
-                    value={editName}
-                    onChange={(e) => setEditName(e.target.value)}
-                    placeholder="Например, Иван"
-                    className={DS_INPUT.text + ' w-full'}
-                  />
-                </div>
-
-                <div className="grid grid-cols-3 gap-2">
-                  <div>
-                    <label className="block text-xs font-semibold text-[#869194] mb-1">
-                      Возраст
-                    </label>
-                    <input
-                      type="number"
-                      value={editAge}
-                      onChange={(e) => setEditAge(e.target.value)}
-                      placeholder="—"
-                      className={DS_INPUT.numeric + ' w-full'}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#869194] mb-1">
-                      Рост (см)
-                    </label>
-                    <input
-                      type="number"
-                      value={editHeight}
-                      onChange={(e) => setEditHeight(e.target.value)}
-                      placeholder="—"
-                      className={DS_INPUT.numeric + ' w-full'}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#869194] mb-1">
-                      Вес (кг)
-                    </label>
-                    <input
-                      type="number"
-                      step="0.5"
-                      value={editWeight}
-                      onChange={(e) => setEditWeight(e.target.value)}
-                      placeholder="—"
-                      className={DS_INPUT.numeric + ' w-full'}
-                    />
-                  </div>
-                </div>
-
-                {/* Level of preparation */}
-                <div>
-                  <label className="block text-xs font-semibold text-[#869194] mb-1.5">
-                    Уровень подготовки
-                  </label>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {(['Начинающий', 'Средний', 'Продвинутый'] as const).map((lvl) => (
-                      <button
-                        key={lvl}
-                        type="button"
-                        onClick={() => setEditLevel(lvl)}
-                        className={`py-2 text-xs font-bold rounded-xl transition-all border cursor-pointer ${
-                          editLevel === lvl
-                            ? 'bg-[#11241C] text-[#58C995] border-[#2A5943]'
-                            : 'bg-[#161F23] text-[#869194] border-[#243136] hover:text-[#E8E9E7]'
-                        }`}
-                      >
-                        {lvl}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Goal Selector */}
-                <div>
-                  <label className="block text-xs font-semibold text-[#869194] mb-1.5">
-                    Основная цель
-                  </label>
-                  <div className="flex flex-wrap gap-1.5 mb-2">
-                    {['Развитие мышц', 'Сила', 'Похудение / Рельеф', 'Выносливость', 'Общая форма'].map((g) => (
-                      <button
-                        key={g}
-                        type="button"
-                        onClick={() => setEditGoal(g)}
-                        className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg border transition-all cursor-pointer ${
-                          editGoal === g
-                            ? 'bg-[#11241C] text-[#58C995] border-[#2A5943]'
-                            : 'bg-[#161F23] text-[#869194] border-[#243136]'
-                        }`}
-                      >
-                        {g}
-                      </button>
-                    ))}
-                  </div>
-                  <input
-                    type="text"
-                    value={editGoal}
-                    onChange={(e) => setEditGoal(e.target.value)}
-                    placeholder="Или укажите свою цель..."
-                    className={DS_INPUT.text + ' w-full'}
-                  />
-                </div>
-
-                <div className="flex items-center gap-2 pt-2 border-t border-[#243136]">
-                  <button
-                    type="button"
-                    onClick={() => setIsEditingProfile(false)}
-                    className={DS_BUTTON.secondary + ' flex-1'}
-                  >
-                    Отмена
-                  </button>
-                  <button
-                    type="submit"
-                    className={DS_BUTTON.primary + ' flex-1'}
-                  >
-                    Сохранить
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          {/* Goal Selector */}
+          <div>
+            <label className="block text-xs font-semibold text-[#869194] mb-1.5">
+              Основная цель
+            </label>
+            <div className="flex flex-wrap gap-1.5 mb-2">
+              {['Развитие мышц', 'Сила', 'Похудение / Рельеф', 'Выносливость', 'Общая форма'].map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  onClick={() => setEditGoal(g)}
+                  className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg border transition-all cursor-pointer ${
+                    editGoal === g
+                      ? 'bg-[#11241C] text-[#58C995] border-[#2A5943]'
+                      : 'bg-[#161F23] text-[#869194] border-[#243136]'
+                  }`}
+                >
+                  {g}
+                </button>
+              ))}
+            </div>
+            <input
+              type="text"
+              value={editGoal}
+              onChange={(e) => setEditGoal(e.target.value)}
+              placeholder="Или укажите свою цель..."
+              className={DS_INPUT.text + ' w-full'}
+            />
+          </div>
+        </form>
+      </Modal>
 
       {/* Exercise Progress Modal */}
-      {showDetailedProgress && (
-        <ExerciseProgressModal
-          exercise={{ name: currentLiftName }}
-          onClose={() => setShowDetailedProgress(false)}
-        />
-      )}
+      <AnimatePresence>
+        {showDetailedProgress && (
+          <ExerciseProgressModal
+            exercise={{ name: currentLiftName }}
+            onClose={() => setShowDetailedProgress(false)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 };

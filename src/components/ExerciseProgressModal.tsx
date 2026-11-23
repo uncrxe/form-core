@@ -1,11 +1,19 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { motion } from 'motion/react';
+import { motion, AnimatePresence } from 'motion/react';
 import { StorageService } from '../services/storage';
 import { ExerciseProgressPoint, MuscleGroup, MUSCLE_DEFINITIONS } from '../types/workout';
 import { FullExerciseItem } from '../data/exerciseTypes';
-import { modalBackdropVariants, modalDialogVariants } from '../utils/animations';
+import {
+  IOS_EASE,
+  IOS_SPRING_PILL,
+  IOS_SPRING_SNAPPY,
+  modalBackdropVariants,
+  modalDialogVariants,
+} from '../utils/animations';
+import { AnimatedNumber } from './common/MotionPrimitives';
 import { parseIsoDateLocal } from '../training-core/dateUtils';
+import { isBodyweightOnlyExercise } from '../training-core/catalog';
 import {
   X,
   TrendingUp,
@@ -32,15 +40,34 @@ export const ExerciseProgressModal: React.FC<ExerciseProgressModalProps> = ({
   exercise,
   onClose,
 }) => {
-  const [metric, setMetric] = useState<ProgressMetric>('weight');
-  const [selectedPointIndex, setSelectedPointIndex] = useState<number | null>(null);
-
   const exerciseName = exercise?.name || '';
+  const isBodyweightOnly = useMemo(
+    () =>
+      isBodyweightOnlyExercise(
+        {
+          exerciseId: exercise?.id,
+          name: exercise?.name,
+          targetMuscle: exercise?.primaryMuscle,
+          isBodyweight: (exercise as any)?.isBodyweight,
+          requiredEquipment: (exercise as any)?.requiredEquipment,
+        },
+        StorageService.getCustomExercises()
+      ),
+    [exercise]
+  );
 
   // Fetch real history points strictly from completed workouts in StorageService
   const [history, setHistory] = useState<ExerciseProgressPoint[]>(() =>
     StorageService.getExerciseDetailedHistory(exerciseName)
   );
+  const [metric, setMetric] = useState<ProgressMetric>(() => {
+    if (isBodyweightOnly) return 'reps';
+    const initialHistory = StorageService.getExerciseDetailedHistory(exerciseName);
+    if (initialHistory.length > 0 && initialHistory.every((h) => h.maxWeight <= 0)) {
+      return 'reps';
+    }
+    return 'weight';
+  });
 
   // Reactive subscription: auto-refresh if workouts are completed, edited, or deleted
   useEffect(() => {
@@ -51,6 +78,8 @@ export const ExerciseProgressModal: React.FC<ExerciseProgressModalProps> = ({
     });
     return () => unsub();
   }, [exerciseName]);
+
+  const [selectedPointIndex, setSelectedPointIndex] = useState<number | null>(null);
 
   // Keep selectedPointIndex pointing to the latest point by default when data loads
   useEffect(() => {
@@ -279,57 +308,84 @@ export const ExerciseProgressModal: React.FC<ExerciseProgressModalProps> = ({
             )}
           </div>
 
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.9 }}
             onClick={onClose}
             className="w-8 h-8 flex items-center justify-center text-[#869194] hover:text-[#E8E9E7] bg-[#161F23] border border-[#243136] rounded-full transition-colors cursor-pointer shrink-0"
             title="Закрыть"
           >
             <X className="w-4 h-4" />
-          </button>
+          </motion.button>
         </div>
 
         <div className="p-4 sm:p-5 overflow-y-auto space-y-4">
           {/* Metric Selector Tabs */}
-          <div className="grid grid-cols-3 gap-1.5 p-1 bg-[#161F23] border border-[#243136] rounded-2xl">
-            <button
-              type="button"
-              onClick={() => setMetric('weight')}
-              className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                metric === 'weight'
-                  ? 'bg-[#58C995] text-[#080D0E] font-bold'
-                  : 'text-[#869194] hover:text-[#E8E9E7]'
-              }`}
-            >
-              <Dumbbell className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Макс. вес</span>
-            </button>
+          <div className={`grid ${isBodyweightOnly ? 'grid-cols-2' : 'grid-cols-3'} gap-1.5 p-1 bg-[#161F23] border border-[#243136] rounded-2xl`}>
+            {!isBodyweightOnly && (
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                onClick={() => setMetric('weight')}
+                className={`relative flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                  metric === 'weight'
+                    ? 'text-[#080D0E] font-bold'
+                    : 'text-[#869194] hover:text-[#E8E9E7]'
+                }`}
+              >
+                {metric === 'weight' && (
+                  <motion.span
+                    layoutId="progress-metric-pill"
+                    transition={IOS_SPRING_PILL}
+                    className="absolute inset-0 rounded-xl bg-[#58C995]"
+                  />
+                )}
+                <Dumbbell className="w-3.5 h-3.5 shrink-0 relative z-10" />
+                <span className="truncate relative z-10">Макс. вес</span>
+              </motion.button>
+            )}
 
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.97 }}
               onClick={() => setMetric('reps')}
-              className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+              className={`relative flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                 metric === 'reps'
-                  ? 'bg-[#58C995] text-[#080D0E] font-bold'
+                  ? 'text-[#080D0E] font-bold'
                   : 'text-[#869194] hover:text-[#E8E9E7]'
               }`}
             >
-              <Repeat className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Повторения</span>
-            </button>
+              {metric === 'reps' && (
+                <motion.span
+                  layoutId="progress-metric-pill"
+                  transition={IOS_SPRING_PILL}
+                  className="absolute inset-0 rounded-xl bg-[#58C995]"
+                />
+              )}
+              <Repeat className="w-3.5 h-3.5 shrink-0 relative z-10" />
+              <span className="truncate relative z-10">Повторения</span>
+            </motion.button>
 
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.97 }}
               onClick={() => setMetric('volume')}
-              className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+              className={`relative flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                 metric === 'volume'
-                  ? 'bg-[#58C995] text-[#080D0E] font-bold'
+                  ? 'text-[#080D0E] font-bold'
                   : 'text-[#869194] hover:text-[#E8E9E7]'
               }`}
             >
-              <Layers className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Объём</span>
-            </button>
+              {metric === 'volume' && (
+                <motion.span
+                  layoutId="progress-metric-pill"
+                  transition={IOS_SPRING_PILL}
+                  className="absolute inset-0 rounded-xl bg-[#58C995]"
+                />
+              )}
+              <Layers className="w-3.5 h-3.5 shrink-0 relative z-10" />
+              <span className="truncate relative z-10">Объём</span>
+            </motion.button>
           </div>
 
           {/* Compact Statistics Bar (KPI Strip) */}
@@ -342,12 +398,21 @@ export const ExerciseProgressModal: React.FC<ExerciseProgressModalProps> = ({
                   <span>Рекорд (PR)</span>
                 </span>
                 <div className="mt-1">
-                  <span className="text-base sm:text-lg font-extrabold text-[#E8E9E7] tabular-nums">
-                    {stats.bestValue.toLocaleString('ru-RU')}
-                  </span>
-                  <span className="text-xs text-[#869194] ml-1 font-medium">
-                    {getMetricUnit(metric)}
-                  </span>
+                  {metric === 'weight' && stats.bestValue <= 0 ? (
+                    <span className="text-base sm:text-lg font-extrabold text-[#869194]">—</span>
+                  ) : (
+                    <>
+                      <span className="text-base sm:text-lg font-extrabold text-[#E8E9E7] tabular-nums">
+                        <AnimatedNumber
+                          value={stats.bestValue}
+                          format={(n) => Math.round(n).toLocaleString('ru-RU')}
+                        />
+                      </span>
+                      <span className="text-xs text-[#869194] ml-1 font-medium">
+                        {getMetricUnit(metric)}
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -358,12 +423,21 @@ export const ExerciseProgressModal: React.FC<ExerciseProgressModalProps> = ({
                   <span>Последний</span>
                 </span>
                 <div className="mt-1">
-                  <span className="text-base sm:text-lg font-extrabold text-[#E8E9E7] tabular-nums">
-                    {stats.lastValue.toLocaleString('ru-RU')}
-                  </span>
-                  <span className="text-xs text-[#869194] ml-1 font-medium">
-                    {getMetricUnit(metric)}
-                  </span>
+                  {metric === 'weight' && stats.lastValue <= 0 ? (
+                    <span className="text-base sm:text-lg font-extrabold text-[#869194]">—</span>
+                  ) : (
+                    <>
+                      <span className="text-base sm:text-lg font-extrabold text-[#E8E9E7] tabular-nums">
+                        <AnimatedNumber
+                          value={stats.lastValue}
+                          format={(n) => Math.round(n).toLocaleString('ru-RU')}
+                        />
+                      </span>
+                      <span className="text-xs text-[#869194] ml-1 font-medium">
+                        {getMetricUnit(metric)}
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -493,21 +567,35 @@ export const ExerciseProgressModal: React.FC<ExerciseProgressModalProps> = ({
                   ))}
 
                   {/* Shaded Area */}
-                  <path d={chartData.areaPath} fill="url(#mintAreaGradient)" />
+                  <motion.path
+                    key={`area-${metric}-${history.length}`}
+                    d={chartData.areaPath}
+                    fill="url(#mintAreaGradient)"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ duration: 0.4, ease: IOS_EASE }}
+                  />
 
                   {/* Smooth Metric Line */}
-                  <path
+                  <motion.path
+                    key={`line-${metric}-${history.length}`}
                     d={chartData.linePath}
                     fill="none"
                     stroke="#58C995"
                     strokeWidth="2.5"
                     strokeLinecap="round"
                     strokeLinejoin="round"
+                    initial={{ pathLength: 0, opacity: 0.45 }}
+                    animate={{ pathLength: 1, opacity: 1 }}
+                    transition={{ duration: 0.55, ease: IOS_EASE }}
                   />
 
                   {/* Selected point vertical guide line */}
                   {selectedPointIndex !== null && chartData.points[selectedPointIndex] && (
-                    <line
+                    <motion.line
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 0.6 }}
+                      transition={{ duration: 0.16, ease: IOS_EASE }}
                       x1={chartData.points[selectedPointIndex].x}
                       y1={chartData.points[selectedPointIndex].y}
                       x2={chartData.points[selectedPointIndex].x}
@@ -515,7 +603,6 @@ export const ExerciseProgressModal: React.FC<ExerciseProgressModalProps> = ({
                       stroke="#58C995"
                       strokeDasharray="2 2"
                       strokeWidth="1.2"
-                      opacity="0.6"
                     />
                   )}
 
@@ -541,7 +628,7 @@ export const ExerciseProgressModal: React.FC<ExerciseProgressModalProps> = ({
                     return (
                       <g
                         key={pt.idx}
-                        className="cursor-pointer transition-transform"
+                        className="cursor-pointer"
                         onClick={() => setSelectedPointIndex(pt.idx)}
                       >
                         {/* Invisible large touch target circle for Android/mobile friendliness */}
@@ -549,13 +636,14 @@ export const ExerciseProgressModal: React.FC<ExerciseProgressModalProps> = ({
 
                         {/* Outer halo when selected */}
                         {isSelected && (
-                          <circle
+                          <motion.circle
                             cx={pt.x}
                             cy={pt.y}
-                            r="9"
+                            r="10"
                             fill="#58C995"
-                            opacity="0.25"
-                            className="animate-ping"
+                            initial={{ scale: 0.6, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 0.22 }}
+                            transition={IOS_SPRING_SNAPPY}
                           />
                         )}
 
@@ -586,62 +674,71 @@ export const ExerciseProgressModal: React.FC<ExerciseProgressModalProps> = ({
           </div>
 
           {/* Interactive Detailed Result Card for Selected Session */}
-          {activePoint && (
-            <div className="bg-[#161F23] border border-[#243136] rounded-2xl p-3.5 sm:p-4 space-y-3">
-              <div className="flex items-start justify-between gap-2 border-b border-[#1E282B] pb-2.5">
+          <AnimatePresence mode="wait" initial={false}>
+            {activePoint && (
+              <motion.div
+                key={`${activePoint.fullDate}-${activePoint.sessionName}-${metric}`}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: IOS_EASE }}
+                className="bg-[#161F23] border border-[#243136] rounded-2xl p-3.5 sm:p-4 space-y-3"
+              >
+                <div className="flex items-start justify-between gap-2 border-b border-[#1E282B] pb-2.5">
+                  <div>
+                    <span className="text-[11px] text-[#58C995] font-semibold block">
+                      Выбранная тренировка
+                    </span>
+                    <h4 className="text-sm font-bold text-[#E8E9E7]">
+                      {activePoint.sessionName}
+                    </h4>
+                    <p className="text-xs text-[#869194] mt-0.5">
+                      {formatFullDateRu(activePoint.fullDate)}
+                    </p>
+                  </div>
+
+                  <div className="text-right">
+                    <span className="text-xs text-[#869194] block">Значение</span>
+                    <span className="text-base font-extrabold text-[#58C995] tabular-nums">
+                      {getMetricValue(activePoint, metric).toLocaleString('ru-RU')} {getMetricUnit(metric)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Breakdown of sets */}
                 <div>
-                  <span className="text-[11px] text-[#58C995] font-semibold block">
-                    Выбранная тренировка
+                  <span className="text-[11px] font-semibold text-[#869194] block mb-2">
+                    Выполненные сеты ({activePoint.setsCount})
                   </span>
-                  <h4 className="text-sm font-bold text-[#E8E9E7]">
-                    {activePoint.sessionName}
-                  </h4>
-                  <p className="text-xs text-[#869194] mt-0.5">
-                    {formatFullDateRu(activePoint.fullDate)}
-                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {activePoint.setsDetails.map((st, i) => (
+                      <div
+                        key={i}
+                        className="px-2.5 py-1.5 bg-[#11181B] border border-[#1E282B] rounded-xl text-xs flex items-center gap-2"
+                      >
+                        <span className="text-[11px] font-bold text-[#58C995] bg-[#161F23] px-1.5 py-0.5 rounded-md tabular-nums">
+                          #{st.setNumber}
+                        </span>
+                        <span className="font-semibold text-[#E8E9E7] tabular-nums">
+                          {st.weightKg > 0 ? `${st.weightKg} кг × ${st.reps}` : `${st.reps} повт`}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
 
-                <div className="text-right">
-                  <span className="text-xs text-[#869194] block">Значение</span>
-                  <span className="text-base font-extrabold text-[#58C995] tabular-nums">
-                    {getMetricValue(activePoint, metric).toLocaleString('ru-RU')} {getMetricUnit(metric)}
+                {/* Additional Session Stats */}
+                <div className="flex items-center justify-between text-xs text-[#869194] pt-2 border-t border-[#1E282B]">
+                  <span>
+                    Всего повторений: <strong className="text-[#E8E9E7] tabular-nums">{activePoint.totalReps}</strong>
+                  </span>
+                  <span>
+                    Общий тоннаж: <strong className="text-[#E8E9E7] tabular-nums">{activePoint.volume.toLocaleString('ru-RU')} кг</strong>
                   </span>
                 </div>
-              </div>
-
-              {/* Breakdown of sets */}
-              <div>
-                <span className="text-[11px] font-semibold text-[#869194] block mb-2">
-                  Выполненные сеты ({activePoint.setsCount})
-                </span>
-                <div className="flex flex-wrap gap-2">
-                  {activePoint.setsDetails.map((st, i) => (
-                    <div
-                      key={i}
-                      className="px-2.5 py-1.5 bg-[#11181B] border border-[#1E282B] rounded-xl text-xs flex items-center gap-2"
-                    >
-                      <span className="text-[11px] font-bold text-[#58C995] bg-[#161F23] px-1.5 py-0.5 rounded-md tabular-nums">
-                        #{st.setNumber}
-                      </span>
-                      <span className="font-semibold text-[#E8E9E7] tabular-nums">
-                        {st.weightKg > 0 ? `${st.weightKg} кг × ${st.reps}` : `${st.reps} повт`}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Additional Session Stats */}
-              <div className="flex items-center justify-between text-xs text-[#869194] pt-2 border-t border-[#1E282B]">
-                <span>
-                  Всего повторений: <strong className="text-[#E8E9E7] tabular-nums">{activePoint.totalReps}</strong>
-                </span>
-                <span>
-                  Общий тоннаж: <strong className="text-[#E8E9E7] tabular-nums">{activePoint.volume.toLocaleString('ru-RU')} кг</strong>
-                </span>
-              </div>
-            </div>
-          )}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
         {/* Footer */}
@@ -649,13 +746,14 @@ export const ExerciseProgressModal: React.FC<ExerciseProgressModalProps> = ({
           <span className="text-[11px] text-[#869194]">
             Данные формируются автоматически из завершённых тренировок
           </span>
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.96 }}
             onClick={onClose}
             className="px-4 py-2 bg-[#161F23] hover:bg-[#1C272C] border border-[#243136] hover:border-[#58C995]/50 text-[#E8E9E7] text-xs font-bold rounded-xl transition-colors cursor-pointer"
           >
             Закрыть
-          </button>
+          </motion.button>
         </div>
       </motion.div>
     </motion.div>,

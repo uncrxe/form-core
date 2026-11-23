@@ -3,6 +3,7 @@ import {
   ProgramWorkoutDay,
   ProgramExerciseTemplate,
   MuscleGroup,
+  SportType,
 } from '../types/workout';
 import { StorageService } from './storage';
 import { checkAddExerciseSafety, getCurrentSafetyContext } from './safetyContext';
@@ -17,6 +18,7 @@ import {
 import {
   UnifiedExerciseEntry,
   getUnifiedCatalog,
+  isBodyweightOnlyExercise,
   loadFullExerciseCatalog,
   resolveExerciseInUnifiedCatalog,
 } from '../training-core/catalog';
@@ -25,6 +27,10 @@ import {
   normalizeMuscleKeyPure,
   normalizeMuscleListPure,
 } from '../training-core/muscles';
+import {
+  recommendStartingWeight,
+  StartingWeightSnapshot,
+} from '../training-core/startingWeight';
 
 export interface GeneratorParams {
   goal: string;
@@ -37,6 +43,8 @@ export interface GeneratorParams {
   age?: number;
   excludedExercises?: string[];
   healthRestrictions?: string[];
+  trainingExperienceMonths?: number;
+  priorSports?: SportType[];
 }
 
 export interface ProposedProgramExercise {
@@ -780,6 +788,7 @@ export function validateProgramExerciseCandidate(
     sets,
     reps,
     targetWeight: 0,
+    targetWeightOrigin: 'none',
     restSeconds,
     technique,
   };
@@ -1189,6 +1198,12 @@ export async function generateWorkoutProgram(
       throw createNoSuitableExercisesError(availableEquipmentSet, 'ai');
     }
 
+    const weightedWorkouts = applyStartingWeightsToWorkouts(
+      validWorkouts,
+      effectiveParams,
+      safetyContextOverride
+    );
+
     const fullProgram: WorkoutProgram = {
       id: `prog_ai_${baseTimestamp}`,
       name: aiResponseData.name || `${effectiveParams.goal}: ${effectiveParams.daysPerWeek} дня`,
@@ -1196,8 +1211,8 @@ export async function generateWorkoutProgram(
         aiResponseData.description ||
         'Индивидуальная программа с учетом вашего инвентаря и ограничений',
       goal: effectiveParams.goal,
-      daysPerWeek: validWorkouts.length,
-      workouts: validWorkouts,
+      daysPerWeek: weightedWorkouts.length,
+      workouts: weightedWorkouts,
       isCustom: true,
       createdAt: formatLocalIsoDate(new Date()),
     };
@@ -1456,16 +1471,129 @@ export function generateLocalTemplateProgram(
     throw createNoSuitableExercisesError(availableEquipmentSet, 'local');
   }
 
+  const weightedWorkouts = applyStartingWeightsToWorkouts(
+    workouts,
+    effectiveParams,
+    safetyContextOverride
+  );
+
   return {
     id: `prog_gen_${baseTimestamp}`,
     name: `${goal}: ${daysPerWeek} дня (${experience})`,
     description: `Составлена из упражнений каталога с учетом вашего инвентаря и восстановления. Длительность: ${safeDuration} мин.`,
     goal,
-    daysPerWeek: workouts.length,
-    workouts,
+    daysPerWeek: weightedWorkouts.length,
+    workouts: weightedWorkouts,
     isCustom: true,
     createdAt: formatLocalIsoDate(new Date()),
   };
+}
+
+function buildGeneratorStartingWeightSnapshot(
+  params: GeneratorParams,
+  safetyContextOverride?: SafetyUserContext
+): StartingWeightSnapshot {
+  const baseProfile = StorageService.getProfile();
+  const baseUserParams = StorageService.getUserParameters();
+  const resolvedAge =
+    safetyContextOverride?.age !== undefined
+      ? safetyContextOverride.age
+      : params.age !== undefined
+      ? params.age
+      : baseProfile.age;
+  return {
+    profile: {
+      ...baseProfile,
+      age: typeof resolvedAge === 'number' && Number.isFinite(resolvedAge) ? resolvedAge : undefined,
+    },
+    userParameters: {
+      ...baseUserParams,
+      ...(params.goal ? { goal: params.goal as any } : {}),
+      ...(params.experience ? { level: params.experience as any } : {}),
+      ...(params.trainingExperienceMonths !== undefined
+        ? { trainingExperienceMonths: params.trainingExperienceMonths }
+        : {}),
+      ...(params.priorSports !== undefined ? { priorSports: params.priorSports } : {}),
+      ...(safetyContextOverride?.excludedExercises !== undefined
+        ? { excludedExercises: safetyContextOverride.excludedExercises }
+        : {}),
+      ...(safetyContextOverride?.healthRestrictions !== undefined
+        ? { healthRestrictions: safetyContextOverride.healthRestrictions }
+        : {}),
+    },
+    checkins: StorageService.getWellbeingCheckins(),
+    sessions: StorageService.getWorkoutSessions(),
+    activeDraft: StorageService.getActiveDraft(),
+    customExercises: StorageService.getCustomExercises(),
+    equipmentList: StorageService.getEquipmentList(),
+    sportSessions: StorageService.getSportSessions(),
+    weeklySchedule: StorageService.getWeeklySchedule(),
+  };
+}
+
+function applyStartingWeightsToWorkouts(
+  workouts: ProgramWorkoutDay[],
+  params: GeneratorParams,
+  safetyContextOverride?: SafetyUserContext
+): ProgramWorkoutDay[] {
+  const snapshot = buildGeneratorStartingWeightSnapshot(params, safetyContextOverride);
+  const customExercises = snapshot.customExercises || [];
+
+  return workouts.map((day) => ({
+    ...day,
+    exercises: (day.exercises || []).map((ex) => {
+      const bwOnly = isBodyweightOnlyExercise(ex, customExercises);
+      if (bwOnly) {
+        return {
+          ...ex,
+          targetWeight: 0,
+          targetWeightOrigin: 'none' as const,
+          weightRecommendationReason: 'Упражнение выполняется строго с собственным весом тела',
+        };
+      }
+
+      const rec = recommendStartingWeight(
+        {
+          exerciseId: ex.exerciseId,
+          exerciseName: ex.name,
+          targetMuscle: ex.targetMuscle,
+          secondaryMuscles: ex.secondaryMuscles,
+          requiredEquipment: ex.requiredEquipment,
+          isBodyweight: ex.isBodyweight,
+          setsCount: ex.sets || 3,
+          targetReps: ex.reps || 10,
+          goal: params.goal,
+          experience: params.experience,
+          trainingExperienceMonths: params.trainingExperienceMonths,
+          priorSports: params.priorSports,
+        },
+        snapshot
+      );
+
+      if (
+        rec.workingWeightKg !== null &&
+        Number.isFinite(rec.workingWeightKg) &&
+        rec.workingWeightKg > 0 &&
+        (rec.source === 'exact_history' ||
+          rec.source === 'similar_exercise' ||
+          rec.source === 'profile_estimate')
+      ) {
+        return {
+          ...ex,
+          targetWeight: rec.workingWeightKg,
+          targetWeightOrigin: 'auto' as const,
+          weightRecommendationReason: rec.reason,
+        };
+      }
+
+      return {
+        ...ex,
+        targetWeight: 0,
+        targetWeightOrigin: 'none' as const,
+        weightRecommendationReason: rec.reason,
+      };
+    }),
+  }));
 }
 
 

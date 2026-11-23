@@ -13,6 +13,7 @@ import {
   runWorkoutsTabUxTests,
   runFullCatalogCodeSplittingTests,
   runCalendarRealDataTests,
+  runPersonalRecordsUiTests,
 } from './integrationChecks';
 
 async function main() {
@@ -27,6 +28,7 @@ async function main() {
   const workoutsTabUxChecks = await runWorkoutsTabUxTests();
   const catalogCodeSplittingChecks = await runFullCatalogCodeSplittingTests();
   const calendarRealDataChecks = await runCalendarRealDataTests();
+  const prUiChecks = await runPersonalRecordsUiTests();
 
   const allResults = [
     ...coreSummary.results,
@@ -39,6 +41,7 @@ async function main() {
     ...workoutsTabUxChecks,
     ...catalogCodeSplittingChecks,
     ...calendarRealDataChecks,
+    ...prUiChecks,
   ];
   const passed = allResults.filter((r) => r.passed).length;
   const failed = allResults.length - passed;

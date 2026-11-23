@@ -4,7 +4,8 @@ import { StorageService } from '../services/storage';
 import { FormSelect } from './common/FormSelect';
 import { Modal } from './common/Modal';
 import { X, Check, Sliders, CheckCircle2, AlertTriangle, ShieldCheck } from 'lucide-react';
-import { motion } from 'motion/react';
+import { motion, AnimatePresence } from 'motion/react';
+import { IOS_EASE } from '../utils/animations';
 
 interface UserParametersModalProps {
   onClose: () => void;
@@ -106,29 +107,47 @@ export const UserParametersModal: React.FC<UserParametersModalProps> = ({
       icon={<Sliders className="w-4 h-4" />}
       maxWidth="max-w-md"
       footer={
-        successToast ? (
-          <div className="w-full py-2.5 bg-[#315D4B]/40 text-[#58C995] text-xs font-bold rounded-xl flex items-center justify-center gap-2">
-            <CheckCircle2 className="w-4 h-4" />
-            <span>Параметры успешно обновлены!</span>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2 w-full">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 py-2.5 bg-[#182327] hover:bg-[#202E34] text-[#92999A] text-xs font-semibold rounded-xl hover:text-[#E8E9E7] cursor-pointer"
+        <AnimatePresence mode="wait" initial={false}>
+          {successToast ? (
+            <motion.div
+              key="toast"
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              transition={{ duration: 0.18, ease: IOS_EASE }}
+              className="w-full py-2.5 bg-[#315D4B]/40 text-[#58C995] text-xs font-bold rounded-xl flex items-center justify-center gap-2"
             >
-              Отмена
-            </button>
-            <button
-              type="button"
-              onClick={handleSave}
-              className="flex-1 py-2.5 bg-[#58C995] text-[#080D0E] text-xs font-bold rounded-xl hover:bg-[#48b885] transition-colors cursor-pointer shadow-md"
+              <CheckCircle2 className="w-4 h-4" />
+              <span>Параметры успешно обновлены!</span>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="actions"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.14 }}
+              className="flex items-center gap-2 w-full"
             >
-              Сохранить параметры
-            </button>
-          </div>
-        )
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                onClick={onClose}
+                className="flex-1 py-2.5 bg-[#182327] hover:bg-[#202E34] text-[#92999A] text-xs font-semibold rounded-xl hover:text-[#E8E9E7] cursor-pointer"
+              >
+                Отмена
+              </motion.button>
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                onClick={handleSave}
+                className="flex-1 py-2.5 bg-[#58C995] text-[#080D0E] text-xs font-bold rounded-xl hover:bg-[#48b885] transition-colors cursor-pointer shadow-md"
+              >
+                Сохранить параметры
+              </motion.button>
+            </motion.div>
+          )}
+        </AnimatePresence>
       }
     >
       <div className="space-y-3.5">
@@ -219,18 +238,19 @@ export const UserParametersModal: React.FC<UserParametersModalProps> = ({
             </label>
             <div className="flex gap-1">
               {DAYS_LIST.map((d) => (
-                <button
+                <motion.button
                   key={d}
                   type="button"
+                  whileTap={{ scale: 0.92 }}
                   onClick={() => toggleDay(d)}
-                  className={`flex-1 py-1.5 rounded-lg border text-xs font-bold transition-all ${
+                  className={`flex-1 py-1.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
                     params.availableDays?.includes(d)
                       ? 'border-[#58C995] bg-[#315D4B]/40 text-[#58C995]'
                       : 'border-[#252D2F] bg-[#171D1F] text-[#92999A]'
                   }`}
                 >
                   {d}
-                </button>
+                </motion.button>
               ))}
             </div>
           </div>
@@ -244,18 +264,19 @@ export const UserParametersModal: React.FC<UserParametersModalProps> = ({
               {(Object.keys(MUSCLE_DEFINITIONS) as MuscleGroup[]).map((m) => {
                 const isSelected = params.preferredMuscles?.includes(m);
                 return (
-                  <button
+                  <motion.button
                     key={m}
                     type="button"
+                    whileTap={{ scale: 0.94 }}
                     onClick={() => toggleMuscle(m)}
-                    className={`px-2.5 py-1 rounded-lg border text-xs transition-all ${
+                    className={`px-2.5 py-1 rounded-lg border text-xs transition-colors cursor-pointer ${
                       isSelected
                         ? 'border-[#58C995] bg-[#315D4B]/30 text-[#58C995] font-semibold'
                         : 'border-[#252D2F] bg-[#171D1F] text-[#92999A]'
                     }`}
                   >
                     {MUSCLE_DEFINITIONS[m].nameRu}
-                  </button>
+                  </motion.button>
                 );
               })}
             </div>
@@ -302,21 +323,27 @@ export const UserParametersModal: React.FC<UserParametersModalProps> = ({
             {/* Existing excluded pills */}
             {params.excludedExercises && params.excludedExercises.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
-                {params.excludedExercises.map((ex) => (
-                  <span
-                    key={ex}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 bg-[#252D2F] text-[#E8E9E7] rounded-md text-[11px]"
-                  >
-                    <span>{ex}</span>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveExcluded(ex)}
-                      className="text-[#92999A] hover:text-[#C83232]"
+                <AnimatePresence initial={false}>
+                  {params.excludedExercises.map((ex) => (
+                    <motion.span
+                      key={ex}
+                      initial={{ opacity: 0, scale: 0.88 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.85 }}
+                      transition={{ duration: 0.16, ease: IOS_EASE }}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 bg-[#252D2F] text-[#E8E9E7] rounded-md text-[11px]"
                     >
-                      ×
-                    </button>
-                  </span>
-                ))}
+                      <span>{ex}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveExcluded(ex)}
+                        className="text-[#92999A] hover:text-[#C83232] cursor-pointer"
+                      >
+                        ×
+                      </button>
+                    </motion.span>
+                  ))}
+                </AnimatePresence>
               </div>
             )}
 
@@ -328,13 +355,14 @@ export const UserParametersModal: React.FC<UserParametersModalProps> = ({
                 onChange={(e) => setNewExcludedInput(e.target.value)}
                 className="flex-1 bg-[#101719] border border-[#252D2F] rounded-lg px-2.5 py-1 text-xs text-[#E8E9E7] focus:outline-none"
               />
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.92 }}
                 onClick={() => handleAddExcluded(newExcludedInput)}
-                className="px-3 py-1 bg-[#252D2F] hover:bg-[#315D4B] text-[#E8E9E7] font-semibold rounded-lg text-xs cursor-pointer"
+                className="px-3 py-1 bg-[#252D2F] hover:bg-[#315D4B] text-[#E8E9E7] font-semibold rounded-lg text-xs cursor-pointer transition-colors"
               >
                 +
-              </button>
+              </motion.button>
             </div>
           </div>
       </div>

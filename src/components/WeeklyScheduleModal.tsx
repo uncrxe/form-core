@@ -26,7 +26,9 @@ import {
   ChevronRight,
   Info,
 } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
 import { Modal } from './common/Modal';
+import { IOS_EASE, IOS_SPRING_PILL, subTabVariants } from '../utils/animations';
 
 interface WeeklyScheduleModalProps {
   initialSchedule: WeeklyScheduleDay[];
@@ -382,15 +384,17 @@ export const WeeklyScheduleModal: React.FC<WeeklyScheduleModalProps> = ({
           </div>
 
           <div className="flex gap-2">
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.97 }}
               onClick={onClose}
               className="flex-1 py-2.5 bg-[#182327] hover:bg-[#202E34] text-[#92999A] font-bold text-xs rounded-xl transition-colors cursor-pointer"
             >
               Отмена
-            </button>
-            <button
+            </motion.button>
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.97 }}
               onClick={() => {
                 onSave(schedule);
                 onClose();
@@ -398,7 +402,7 @@ export const WeeklyScheduleModal: React.FC<WeeklyScheduleModalProps> = ({
               className="flex-1 py-2.5 bg-[#58C995] hover:bg-[#68d7a4] text-black font-bold text-xs rounded-xl shadow-md transition-colors cursor-pointer"
             >
               Сохранить расписание
-            </button>
+            </motion.button>
           </div>
         </div>
       }
@@ -420,21 +424,25 @@ export const WeeklyScheduleModal: React.FC<WeeklyScheduleModalProps> = ({
           </div>
 
           <div className="flex gap-1.5 overflow-x-auto pb-1 text-xs">
-            <button
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.96 }}
               onClick={() => handleApplyPreset('box_and_iron')}
-              className="px-2.5 py-1 bg-[#1c2426] hover:bg-[#252f32] text-[#E8E9E7] rounded-lg text-[11px] font-semibold border border-[#2e393b] whitespace-nowrap transition-colors flex items-center gap-1.5"
+              className="px-2.5 py-1 bg-[#1c2426] hover:bg-[#252f32] text-[#E8E9E7] rounded-lg text-[11px] font-semibold border border-[#2e393b] whitespace-nowrap transition-colors flex items-center gap-1.5 cursor-pointer"
             >
               <Swords className="w-3.5 h-3.5 text-[#E06D53]" />
               <span>3 Силовых + 3 Бокса (референс)</span>
-            </button>
+            </motion.button>
 
-            <button
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.96 }}
               onClick={() => handleApplyPreset('basket_and_iron')}
-              className="px-2.5 py-1 bg-[#1c2426] hover:bg-[#252f32] text-[#E8E9E7] rounded-lg text-[11px] font-semibold border border-[#2e393b] whitespace-nowrap transition-colors flex items-center gap-1.5"
+              className="px-2.5 py-1 bg-[#1c2426] hover:bg-[#252f32] text-[#E8E9E7] rounded-lg text-[11px] font-semibold border border-[#2e393b] whitespace-nowrap transition-colors flex items-center gap-1.5 cursor-pointer"
             >
               <Trophy className="w-3.5 h-3.5 text-[#E5A93C]" />
               <span>Силовые + Баскетбол</span>
-            </button>
+            </motion.button>
           </div>
         </div>
 
@@ -451,18 +459,27 @@ export const WeeklyScheduleModal: React.FC<WeeklyScheduleModalProps> = ({
               );
 
               return (
-                <button
+                <motion.button
                   key={day.dayOfWeek}
+                  type="button"
+                  whileTap={{ scale: 0.94 }}
                   onClick={() => setSelectedDayIdx(idx)}
-                  className={`py-2 px-1 rounded-lg text-center transition-all cursor-pointer flex flex-col items-center justify-between ${
+                  className={`relative py-2 px-1 rounded-lg text-center transition-colors cursor-pointer flex flex-col items-center justify-between ${
                     isSelected
-                      ? 'bg-[#14231b] border border-[#2f553f] text-[#58C995]'
+                      ? 'text-[#58C995]'
                       : 'text-[#92999A] hover:text-[#E8E9E7]'
                   }`}
                 >
-                  <span className="text-xs font-bold block">{day.dayName}</span>
+                  {isSelected && (
+                    <motion.span
+                      layoutId="schedule-day-pill"
+                      transition={IOS_SPRING_PILL}
+                      className="absolute inset-0 rounded-lg bg-[#14231b] border border-[#2f553f]"
+                    />
+                  )}
+                  <span className="text-xs font-bold block relative z-10">{day.dayName}</span>
                   {/* Indicator dots for scheduled sports */}
-                  <div className="flex gap-0.5 mt-1 h-1.5">
+                  <div className="flex gap-0.5 mt-1 h-1.5 relative z-10">
                     {hasStrength && <div className="w-1.5 h-1.5 rounded-full bg-[#58C995]" />}
                     {hasBoxing && <div className="w-1.5 h-1.5 rounded-full bg-[#E06D53]" />}
                     {hasBasketball && <div className="w-1.5 h-1.5 rounded-full bg-[#E5A93C]" />}
@@ -471,63 +488,81 @@ export const WeeklyScheduleModal: React.FC<WeeklyScheduleModalProps> = ({
                       <div className="w-1 h-1 rounded-full bg-[#333]" />
                     )}
                   </div>
-                </button>
+                </motion.button>
               );
             })}
           </div>
         </div>
 
         {/* Selected Day Content */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4 [overscroll-behavior:contain] min-h-0">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-sm font-bold text-[#E8E9E7]">
-                {currentDay.fullDayName}
-              </h3>
-              <span className="text-xs text-[#92999A]">
-                {currentDay.activities.length === 0
-                  ? 'Нет запланированных занятий (свободный день)'
-                  : `${currentDay.activities.length} запланированных активности`}
-              </span>
-            </div>
-
-            <button
-              onClick={() => handleAddActivity(selectedDayIdx)}
-              className="py-1.5 px-3 bg-[#14231b] border border-[#2f553f] text-[#58C995] rounded-xl text-xs font-bold flex items-center gap-1.5 hover:bg-[#1a3124] transition-colors cursor-pointer"
+        <div className="flex-1 overflow-y-auto p-4 [overscroll-behavior:contain] min-h-0">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={selectedDayIdx}
+              variants={subTabVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="space-y-4"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Добавить занятие</span>
-            </button>
-          </div>
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-bold text-[#E8E9E7]">
+                    {currentDay.fullDayName}
+                  </h3>
+                  <span className="text-xs text-[#92999A]">
+                    {currentDay.activities.length === 0
+                      ? 'Нет запланированных занятий (свободный день)'
+                      : `${currentDay.activities.length} запланированных активности`}
+                  </span>
+                </div>
 
-          {/* List of activities for this day */}
-          {currentDay.activities.length === 0 ? (
-            <div className="p-8 text-center bg-[#080D0E] rounded-xl border border-[#202729] space-y-2">
-              <Moon className="w-8 h-8 text-[#555] mx-auto" />
-              <p className="text-xs font-semibold text-[#E8E9E7]">
-                В этот день занятий не запланировано
-              </p>
-              <p className="text-[11px] text-[#92999A]">
-                Вы можете добавить силовую тренировку, бокс, баскетбол, бег или оставить день для отдыха.
-              </p>
-              <button
-                onClick={() => handleAddActivity(selectedDayIdx)}
-                className="mt-2 py-2 px-4 bg-[#171D1F] hover:bg-[#202729] border border-[#252D2F] rounded-xl text-xs font-bold text-[#58C995] inline-flex items-center gap-1.5 transition-colors"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Запланировать тренировку</span>
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {currentDay.activities.map((act, actIdx) => {
-                const sportDef = SPORT_DEFINITIONS[act.sportType] || SPORT_DEFINITIONS.other_sport;
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.95 }}
+                  onClick={() => handleAddActivity(selectedDayIdx)}
+                  className="py-1.5 px-3 bg-[#14231b] border border-[#2f553f] text-[#58C995] rounded-xl text-xs font-bold flex items-center gap-1.5 hover:bg-[#1a3124] transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Добавить занятие</span>
+                </motion.button>
+              </div>
 
-                return (
-                  <div
-                    key={act.id}
-                    className="p-3.5 bg-[#080D0E] border border-[#202729] rounded-xl space-y-3 relative group"
+              {/* List of activities for this day */}
+              {currentDay.activities.length === 0 ? (
+                <div className="p-8 text-center bg-[#080D0E] rounded-xl border border-[#202729] space-y-2">
+                  <Moon className="w-8 h-8 text-[#555] mx-auto" />
+                  <p className="text-xs font-semibold text-[#E8E9E7]">
+                    В этот день занятий не запланировано
+                  </p>
+                  <p className="text-[11px] text-[#92999A]">
+                    Вы можете добавить силовую тренировку, бокс, баскетбол, бег или оставить день для отдыха.
+                  </p>
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.96 }}
+                    onClick={() => handleAddActivity(selectedDayIdx)}
+                    className="mt-2 py-2 px-4 bg-[#171D1F] hover:bg-[#202729] border border-[#252D2F] rounded-xl text-xs font-bold text-[#58C995] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                   >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Запланировать тренировку</span>
+                  </motion.button>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <AnimatePresence initial={false}>
+                    {currentDay.activities.map((act) => {
+                      const sportDef = SPORT_DEFINITIONS[act.sportType] || SPORT_DEFINITIONS.other_sport;
+
+                      return (
+                        <motion.div
+                          key={act.id}
+                          initial={{ opacity: 0, y: 8, scale: 0.985 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          exit={{ opacity: 0, y: -6, scale: 0.97 }}
+                          transition={{ duration: 0.2, ease: IOS_EASE }}
+                          className="p-3.5 bg-[#080D0E] border border-[#202729] rounded-xl space-y-3 relative group"
+                        >
                     {/* Top Row: Sport Icon + Sport Selector + Delete */}
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 flex-1 min-w-0">
@@ -661,21 +696,24 @@ export const WeeklyScheduleModal: React.FC<WeeklyScheduleModalProps> = ({
                       </div>
                     )}
 
-                    {/* Notes */}
-                    <input
-                      type="text"
-                      value={act.notes || ''}
-                      onChange={(e) =>
-                        handleUpdateActivity(selectedDayIdx, act.id, 'notes', e.target.value)
-                      }
-                      placeholder="Заметки: раунды, веса, экипировка..."
-                      className="w-full bg-[#101719] border border-[#252D2F] rounded-lg px-2.5 py-1 text-[11px] text-[#92999A] focus:outline-none focus:border-[#58C995]"
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          )}
+                      {/* Notes */}
+                      <input
+                        type="text"
+                        value={act.notes || ''}
+                        onChange={(e) =>
+                          handleUpdateActivity(selectedDayIdx, act.id, 'notes', e.target.value)
+                        }
+                        placeholder="Заметки: раунды, веса, экипировка..."
+                        className="w-full bg-[#101719] border border-[#252D2F] rounded-lg px-2.5 py-1 text-[11px] text-[#92999A] focus:outline-none focus:border-[#58C995]"
+                      />
+                    </motion.div>
+                  );
+                })}
+                  </AnimatePresence>
+                </div>
+              )}
+            </motion.div>
+          </AnimatePresence>
         </div>
 
         {/* Footer Summary & Save was moved to Modal footer */}

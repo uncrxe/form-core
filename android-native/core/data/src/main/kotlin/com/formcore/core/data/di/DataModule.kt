@@ -1,0 +1,21 @@
+package com.formcore.core.data.di
+
+import com.formcore.core.data.DefaultOverviewRepository
+import com.formcore.core.data.DefaultSettingsRepository
+import com.formcore.core.data.OverviewRepository
+import com.formcore.core.data.SettingsRepository
+import dagger.Binds
+import dagger.Module
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class DataModule {
+
+    @Binds
+    abstract fun bindOverviewRepository(impl: DefaultOverviewRepository): OverviewRepository
+
+    @Binds
+    abstract fun bindSettingsRepository(impl: DefaultSettingsRepository): SettingsRepository
+}

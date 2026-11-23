@@ -13,7 +13,7 @@ import {
 } from '../types/workout';
 import { StorageService } from '../services/storage';
 import { formatLocalIsoDate } from '../training-core/dateUtils';
-import { findExerciseInUnifiedCatalog } from '../training-core/catalog';
+import { findExerciseInUnifiedCatalog, isBodyweightOnlyExercise } from '../training-core/catalog';
 import { normalizeMuscleKeyPure } from '../training-core/muscles';
 import {
   resolveSessionDurationSeconds,
@@ -63,6 +63,14 @@ import {
   ShieldAlert,
   Moon,
 } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+import {
+  IOS_EASE,
+  IOS_SPRING_PILL,
+  expandCollapseVariants,
+  subTabVariants,
+  toastVariants,
+} from '../utils/animations';
 
 interface WorkoutsTabProps {
   programs: WorkoutProgram[];
@@ -409,91 +417,92 @@ export const WorkoutsTab: React.FC<WorkoutsTabProps> = ({
       </div>
 
       {/* 2. Active Draft Alert Banner if unfinished workout exists */}
-      {activeDraft && onResumeDraft && (
-        <div className="w-full bg-[#11181B] border border-[#58C995]/40 rounded-3xl p-4 sm:p-5 flex items-center justify-between gap-3 shadow-[0_4px_24px_rgba(0,0,0,0.35)]">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-[#161F23] border border-[#243136] text-[#58C995] flex items-center justify-center shrink-0">
-              <Play className="w-4 h-4 fill-[#58C995]" />
+      <AnimatePresence>
+        {activeDraft && onResumeDraft && (
+          <motion.div
+            variants={toastVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            className="w-full bg-[#11181B] border border-[#58C995]/40 rounded-3xl p-4 sm:p-5 flex items-center justify-between gap-3 shadow-[0_4px_24px_rgba(0,0,0,0.35)]"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-2xl bg-[#161F23] border border-[#243136] text-[#58C995] flex items-center justify-center shrink-0">
+                <Play className="w-4 h-4 fill-[#58C995]" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-[11px] font-medium text-[#58C995] block">
+                  Незавершённая тренировка
+                </span>
+                <p className="text-sm font-bold text-[#E8E9E7] truncate">{activeDraft.name}</p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <span className="text-[11px] font-medium text-[#58C995] block">
-                Незавершённая тренировка
-              </span>
-              <p className="text-sm font-bold text-[#E8E9E7] truncate">{activeDraft.name}</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {onDiscardDraft && (
-              <button
+            <div className="flex items-center gap-2 shrink-0">
+              {onDiscardDraft && (
+                <motion.button
+                  whileTap={{ scale: 0.95 }}
+                  type="button"
+                  onClick={() => setShowDiscardDraftConfirm(true)}
+                  className="px-2.5 py-2 text-xs font-medium text-[#869194] hover:text-[#E05353] rounded-xl hover:bg-[#161F23] transition-colors cursor-pointer"
+                >
+                  Сбросить
+                </motion.button>
+              )}
+              <motion.button
+                whileTap={{ scale: 0.95 }}
                 type="button"
-                onClick={() => setShowDiscardDraftConfirm(true)}
-                className="px-2.5 py-2 text-xs font-medium text-[#869194] hover:text-[#E05353] rounded-xl hover:bg-[#161F23] transition-colors cursor-pointer"
+                onClick={() => onResumeDraft(activeDraft)}
+                className="px-4 py-2 bg-[#58C995] hover:bg-[#68D7A4] text-[#080D0E] font-bold text-xs rounded-2xl transition-colors cursor-pointer"
               >
-                Сбросить
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => onResumeDraft(activeDraft)}
-              className="px-4 py-2 bg-[#58C995] hover:bg-[#68D7A4] text-[#080D0E] font-bold text-xs rounded-2xl transition-colors cursor-pointer"
-            >
-              Продолжить
-            </button>
-          </div>
-        </div>
-      )}
+                Продолжить
+              </motion.button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* 3. Sub-navigation tabs: Programs, Analytics, History, Catalog */}
       <div className="w-full grid grid-cols-4 items-center gap-1 p-1 bg-[#11181B] rounded-2xl border border-[#1E282B] shadow-[0_4px_20px_rgba(0,0,0,0.28)]">
-        <button
-          type="button"
-          onClick={() => setActiveSubTab('programs')}
-          className={`min-h-[38px] py-2 px-1.5 text-[11px] sm:text-xs font-semibold rounded-xl text-center truncate cursor-pointer transition-colors border ${
-            activeSubTab === 'programs'
-              ? 'bg-[#13201C] border-[#58C995]/40 text-[#58C995] font-bold'
-              : 'border-transparent text-[#869194] hover:text-[#E8E9E7]'
-          }`}
-        >
-          Программы
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveSubTab('analytics')}
-          className={`min-h-[38px] py-2 px-1.5 text-[11px] sm:text-xs font-semibold rounded-xl text-center truncate cursor-pointer transition-colors border ${
-            activeSubTab === 'analytics'
-              ? 'bg-[#13201C] border-[#58C995]/40 text-[#58C995] font-bold'
-              : 'border-transparent text-[#869194] hover:text-[#E8E9E7]'
-          }`}
-        >
-          Аналитика
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveSubTab('history')}
-          className={`min-h-[38px] py-2 px-1.5 text-[11px] sm:text-xs font-semibold rounded-xl text-center truncate cursor-pointer transition-colors border ${
-            activeSubTab === 'history'
-              ? 'bg-[#13201C] border-[#58C995]/40 text-[#58C995] font-bold'
-              : 'border-transparent text-[#869194] hover:text-[#E8E9E7]'
-          }`}
-        >
-          История ({sessions.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveSubTab('library')}
-          className={`min-h-[38px] py-2 px-1.5 text-[11px] sm:text-xs font-semibold rounded-xl text-center truncate cursor-pointer transition-colors border ${
-            activeSubTab === 'library'
-              ? 'bg-[#13201C] border-[#58C995]/40 text-[#58C995] font-bold'
-              : 'border-transparent text-[#869194] hover:text-[#E8E9E7]'
-          }`}
-        >
-          Каталог
-        </button>
+        {[
+          { id: 'programs' as const, label: 'Программы' },
+          { id: 'analytics' as const, label: 'Аналитика' },
+          { id: 'history' as const, label: `История (${sessions.length})` },
+          { id: 'library' as const, label: 'Каталог' },
+        ].map((tab) => {
+          const isActive = activeSubTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveSubTab(tab.id)}
+              className={`relative min-h-[38px] py-2 px-1.5 text-[11px] sm:text-xs rounded-xl text-center truncate cursor-pointer transition-colors ${
+                isActive ? 'text-[#58C995] font-bold' : 'font-semibold text-[#869194] hover:text-[#E8E9E7]'
+              }`}
+            >
+              {isActive && (
+                <motion.div
+                  layoutId="workouts-subtab-pill"
+                  transition={IOS_SPRING_PILL}
+                  className="absolute inset-0 bg-[#13201C] border border-[#58C995]/40 rounded-xl"
+                />
+              )}
+              <span className="relative z-10">{tab.label}</span>
+            </button>
+          );
+        })}
       </div>
 
+      <AnimatePresence mode="wait" initial={false}>
       {/* SUB-TAB 1: MAIN WORKOUTS SCREEN (4 CORE ELEMENTS) */}
       {activeSubTab === 'programs' && (
-        <div className="space-y-3">
+        <motion.div
+          key="programs"
+          variants={subTabVariants}
+          initial="initial"
+          animate="animate"
+          exit="exit"
+          className="space-y-3"
+        >
           {/* ========================================================= */}
           {/* 1. СЕГОДНЯШНИЙ ПЛАН                                       */}
           {/* ========================================================= */}
@@ -1063,29 +1072,40 @@ export const WorkoutsTab: React.FC<WorkoutsTabProps> = ({
                                 </div>
                               </div>
 
-                              {isExpanded && day.exercises && day.exercises.length > 0 && (
-                                <div className="space-y-1.5 pt-2 border-t border-[#1E282B] text-xs">
-                                  {day.exercises.map((ex, exIdx) => (
-                                    <div
-                                      key={exIdx}
-                                      className="flex items-center justify-between text-[#E8E9E7] py-1.5 px-2.5 rounded-lg bg-[#11181B] border border-[#1E282B]"
-                                    >
-                                      <span className="font-medium truncate pr-2">{ex.name}</span>
-                                      <span className="text-[#869194] tabular-nums shrink-0 font-semibold">
-                                        {ex.sets} × {ex.reps}
-                                      </span>
-                                    </div>
-                                  ))}
-                                  <button
-                                    type="button"
-                                    onClick={() => handleOpenPreview(day, p.name, p.id)}
-                                    className="w-full mt-1 py-2 bg-[#11181B] hover:bg-[#1C272C] border border-[#243136] text-[#58C995] font-semibold text-xs rounded-xl flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                              <AnimatePresence initial={false}>
+                                {isExpanded && day.exercises && day.exercises.length > 0 && (
+                                  <motion.div
+                                    variants={expandCollapseVariants}
+                                    initial="initial"
+                                    animate="animate"
+                                    exit="exit"
+                                    className="overflow-hidden"
                                   >
-                                    <span>Открыть план дня</span>
-                                    <ChevronRight className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              )}
+                                    <div className="space-y-1.5 pt-2 border-t border-[#1E282B] text-xs">
+                                      {day.exercises.map((ex, exIdx) => (
+                                        <div
+                                          key={exIdx}
+                                          className="flex items-center justify-between text-[#E8E9E7] py-1.5 px-2.5 rounded-lg bg-[#11181B] border border-[#1E282B]"
+                                        >
+                                          <span className="font-medium truncate pr-2">{ex.name}</span>
+                                          <span className="text-[#869194] tabular-nums shrink-0 font-semibold">
+                                            {ex.sets} × {ex.reps}
+                                          </span>
+                                        </div>
+                                      ))}
+                                      <motion.button
+                                        whileTap={{ scale: 0.98 }}
+                                        type="button"
+                                        onClick={() => handleOpenPreview(day, p.name, p.id)}
+                                        className="w-full mt-1 py-2 bg-[#11181B] hover:bg-[#1C272C] border border-[#243136] text-[#58C995] font-semibold text-xs rounded-xl flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                                      >
+                                        <span>Открыть план дня</span>
+                                        <ChevronRight className="w-3.5 h-3.5" />
+                                      </motion.button>
+                                    </div>
+                                  </motion.div>
+                                )}
+                              </AnimatePresence>
                             </div>
                           );
                         })}
@@ -1096,43 +1116,70 @@ export const WorkoutsTab: React.FC<WorkoutsTabProps> = ({
               </div>
             )}
           </section>
-        </div>
+        </motion.div>
       )}
 
       {/* SUB-TAB 2: WORKOUT ANALYTICS */}
       {activeSubTab === 'analytics' && (
-        <WorkoutAnalyticsView
-          onStartWorkout={onStartCustomQuickWorkout}
-          adaptiveLoadAnalysis={adaptiveLoadAnalysis}
-          adaptiveHistory={adaptiveHistory}
-          onAcceptRecommendation={onAcceptRecommendation}
-          onDismissRecommendation={onDismissRecommendation}
-        />
+        <motion.div
+          key="analytics"
+          variants={subTabVariants}
+          initial="initial"
+          animate="animate"
+          exit="exit"
+        >
+          <WorkoutAnalyticsView
+            onStartWorkout={onStartCustomQuickWorkout}
+            adaptiveLoadAnalysis={adaptiveLoadAnalysis}
+            adaptiveHistory={adaptiveHistory}
+            onAcceptRecommendation={onAcceptRecommendation}
+            onDismissRecommendation={onDismissRecommendation}
+          />
+        </motion.div>
       )}
 
       {/* SUB-TAB 3: EXERCISE CATALOG */}
       {activeSubTab === 'library' && (
-        <React.Suspense
-          fallback={
-            <div className={`${CARD_SURFACE_CLASS} py-10 text-center text-xs text-[#869194]`}>
-              Загрузка каталога упражнений...
-            </div>
-          }
+        <motion.div
+          key="library"
+          variants={subTabVariants}
+          initial="initial"
+          animate="animate"
+          exit="exit"
         >
-          <LazyExerciseLibraryView />
-        </React.Suspense>
+          <React.Suspense
+            fallback={
+              <div className={`${CARD_SURFACE_CLASS} py-10 text-center text-xs text-[#869194]`}>
+                Загрузка каталога упражнений...
+              </div>
+            }
+          >
+            <LazyExerciseLibraryView />
+          </React.Suspense>
+        </motion.div>
       )}
 
       {/* SUB-TAB 4: WORKOUT HISTORY & REAL PRS */}
       {activeSubTab === 'history' && (
-        <div className="space-y-3">
+        <motion.div
+          key="history"
+          variants={subTabVariants}
+          initial="initial"
+          animate="animate"
+          exit="exit"
+          className="space-y-3"
+        >
           {/* PRs overview */}
           {(() => {
             const benchPR = StorageService.getPersonalRecord('Жим штанги лежа');
             const squatPR = StorageService.getPersonalRecord('Приседания со штангой');
             const deadliftPR = StorageService.getPersonalRecord('Становая тяга');
             const pullupPR = StorageService.getPersonalRecord('Подтягивания широким хватом');
-            const hasAnyPR = Boolean(benchPR || squatPR || deadliftPR || pullupPR);
+            const hasWeight = (pr: typeof benchPR) =>
+              Boolean(pr && typeof pr.maxWeight === 'number' && pr.maxWeight > 0);
+            const hasAnyPR = Boolean(
+              hasWeight(benchPR) || hasWeight(squatPR) || hasWeight(deadliftPR) || pullupPR
+            );
 
             return (
               <div className={`${CARD_SURFACE_CLASS} space-y-3.5`}>
@@ -1148,26 +1195,28 @@ export const WorkoutsTab: React.FC<WorkoutsTabProps> = ({
                     <div className="rounded-2xl bg-[#161F23] border border-[#1E282B] p-3">
                       <span className="text-xs font-medium text-[#869194] block">Жим лёжа</span>
                       <span className="text-base font-extrabold text-[#E8E9E7] tabular-nums mt-1 block">
-                        {benchPR ? `${benchPR.maxWeight} кг` : '—'}
+                        {hasWeight(benchPR) ? `${benchPR!.maxWeight} кг` : '—'}
                       </span>
                     </div>
                     <div className="rounded-2xl bg-[#161F23] border border-[#1E282B] p-3">
                       <span className="text-xs font-medium text-[#869194] block">Приседания</span>
                       <span className="text-base font-extrabold text-[#E8E9E7] tabular-nums mt-1 block">
-                        {squatPR ? `${squatPR.maxWeight} кг` : '—'}
+                        {hasWeight(squatPR) ? `${squatPR!.maxWeight} кг` : '—'}
                       </span>
                     </div>
                     <div className="rounded-2xl bg-[#161F23] border border-[#1E282B] p-3">
                       <span className="text-xs font-medium text-[#869194] block">Становая тяга</span>
                       <span className="text-base font-extrabold text-[#E8E9E7] tabular-nums mt-1 block">
-                        {deadliftPR ? `${deadliftPR.maxWeight} кг` : '—'}
+                        {hasWeight(deadliftPR) ? `${deadliftPR!.maxWeight} кг` : '—'}
                       </span>
                     </div>
                     <div className="rounded-2xl bg-[#161F23] border border-[#1E282B] p-3">
                       <span className="text-xs font-medium text-[#869194] block">Подтягивания</span>
                       <span className="text-base font-extrabold text-[#E8E9E7] tabular-nums mt-1 block">
                         {pullupPR
-                          ? `${pullupPR.maxWeight > 0 ? `+${pullupPR.maxWeight} кг` : 'свой вес'}`
+                          ? hasWeight(pullupPR)
+                            ? `+${pullupPR.maxWeight} кг`
+                            : `${pullupPR.maxReps} повт`
                           : '—'}
                       </span>
                     </div>
@@ -1191,9 +1240,16 @@ export const WorkoutsTab: React.FC<WorkoutsTabProps> = ({
               </p>
             </div>
           ) : (
-            sessions.map((sess) => (
-              <div
+            sessions.map((sess, sessIdx) => (
+              <motion.div
                 key={sess.id}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  duration: 0.2,
+                  delay: Math.min(sessIdx * 0.03, 0.18),
+                  ease: IOS_EASE,
+                }}
                 className={`${CARD_SURFACE_CLASS} hover:border-[#2C3A3F] space-y-3 transition-colors`}
               >
                 <div className="flex items-start gap-3">
@@ -1313,11 +1369,12 @@ export const WorkoutsTab: React.FC<WorkoutsTabProps> = ({
                   }
                   return null;
                 })()}
-              </div>
+              </motion.div>
             ))
           )}
-        </div>
+        </motion.div>
       )}
+      </AnimatePresence>
 
       {/* ======================================================================= */}
       {/* 2. UNIFIED MODAL: WORKOUT PREVIEW / LAUNCH SHEET                        */}
@@ -1603,7 +1660,11 @@ export const WorkoutsTab: React.FC<WorkoutsTabProps> = ({
                             {ex.sets} × {ex.reps}
                           </span>
                           <span className="text-[11px] text-[#869194]">
-                            {ex.targetWeight ? `${ex.targetWeight} кг` : 'рабочий вес'}
+                            {isBodyweightOnlyExercise(ex, customExercisesForPreview)
+                              ? 'Собственный вес'
+                              : ex.targetWeight > 0
+                              ? `${ex.isBodyweight ? '+' : ''}${ex.targetWeight} кг`
+                              : 'Подберите вес'}
                           </span>
                         </div>
                       </div>

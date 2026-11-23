@@ -8,6 +8,9 @@ import {
   getWorkoutsPluralRu,
 } from '../training-core/calendar';
 import { Activity, Check, X } from 'lucide-react';
+import { IOS_EASE, toastVariants } from '../utils/animations';
+import { AnimatedNumber } from './common/MotionPrimitives';
+import { useAppAnimations } from '../context/AnimationContext';
 
 interface AnnualHeatmapCalendarProps {
   year?: number;
@@ -29,6 +32,7 @@ export const AnnualHeatmapCalendar: React.FC<AnnualHeatmapCalendarProps> = ({
   onDayClick,
   onOpenSportModal,
 }) => {
+  const { isMotionReduced } = useAppAnimations();
   const currentYear = year ?? new Date().getFullYear();
   const [inspectingDay, setInspectingDay] = useState<AnnualCalendarSquare | null>(null);
 
@@ -104,9 +108,9 @@ export const AnnualHeatmapCalendar: React.FC<AnnualHeatmapCalendarProps> = ({
     <div className="w-full flex flex-col select-none space-y-2">
       {/* Main Reference Card Container in FORM Core style */}
       <motion.div
-        initial={{ opacity: 0, y: 12, scale: 0.99 }}
+        initial={isMotionReduced ? false : { opacity: 0, y: 10, scale: 0.99 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+        transition={{ duration: 0.24, ease: IOS_EASE }}
         className="w-full bg-[#11181B] border border-[#1E282B] rounded-3xl p-4 sm:p-5 shadow-[0_4px_24px_rgba(0,0,0,0.35)] flex flex-col space-y-4 relative overflow-hidden"
       >
         {/* Top Header Row: Year left, Real completed workouts count right */}
@@ -120,7 +124,7 @@ export const AnnualHeatmapCalendar: React.FC<AnnualHeatmapCalendarProps> = ({
               data-testid="calendar-completed-count"
               className="text-2xl sm:text-3xl font-extrabold text-[#58C995] tabular-nums tracking-tight"
             >
-              {completedCount}
+              <AnimatedNumber value={completedCount} />
             </span>
             <span className="text-sm sm:text-base font-semibold text-[#869194] uppercase tracking-wider">
               {getWorkoutsPluralRu(completedCount)}
@@ -143,10 +147,20 @@ export const AnnualHeatmapCalendar: React.FC<AnnualHeatmapCalendarProps> = ({
             ))}
           </div>
 
-          {/* Matrix Grid: 52/53 columns x 7 rows */}
+          {/* Matrix Grid: 52/53 columns x 7 rows — fast GPU column wave reveal */}
           <div className="w-full flex justify-between gap-[1.5px] sm:gap-[2px] items-center pt-1">
             {matrix.map((week, weekIdx) => (
-              <div key={weekIdx} className="flex flex-col gap-[1.5px] sm:gap-[2px] flex-1 min-w-0">
+              <motion.div
+                key={weekIdx}
+                initial={isMotionReduced ? false : { opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  duration: 0.2,
+                  delay: Math.min(0.24, weekIdx * 0.004),
+                  ease: IOS_EASE,
+                }}
+                className="flex flex-col gap-[1.5px] sm:gap-[2px] flex-1 min-w-0"
+              >
                 {Array.from({ length: 7 }).map((_, dayRowIdx) => {
                   const daySq = week.find((s) => s.dayOfWeekIndex === dayRowIdx);
 
@@ -161,35 +175,19 @@ export const AnnualHeatmapCalendar: React.FC<AnnualHeatmapCalendarProps> = ({
 
                   const isCompleted = daySq.status === 'completed';
                   const isSkipped = daySq.status === 'skipped';
-                  const hasHighlight = isCompleted || isSkipped;
-
-                  const targetBg = isCompleted ? '#58C995' : isSkipped ? '#EF4444' : '#121A1C';
-                  const targetBorder = isCompleted ? '#58C995' : isSkipped ? '#EF4444' : '#223236';
-
                   const isInspecting = inspectingDay?.dateStr === daySq.dateStr;
 
-                  const columnStartDelay = weekIdx * 0.045;
-                  const cellInColumnDelay = dayRowIdx * 0.006;
-                  const cellDelaySec = columnStartDelay + cellInColumnDelay;
+                  const cellColorClass = isCompleted
+                    ? 'bg-[#58C995] border-[#58C995] shadow-[0_0_4px_rgba(88,201,149,0.35)]'
+                    : isSkipped
+                    ? 'bg-[#EF4444] border-[#EF4444]'
+                    : 'bg-[#121A1C] border-[#223236] hover:border-[#354C52]';
 
                   return (
-                    <motion.div
+                    <div
                       key={daySq.dateStr}
                       data-date={daySq.dateStr}
                       data-status={daySq.status}
-                      initial={{
-                        backgroundColor: '#121A1C',
-                        borderColor: '#223236',
-                      }}
-                      animate={{
-                        backgroundColor: targetBg,
-                        borderColor: targetBorder,
-                      }}
-                      transition={{
-                        duration: hasHighlight ? 0.12 : 0,
-                        delay: hasHighlight ? cellDelaySec : 0,
-                        ease: 'easeOut',
-                      }}
                       onClick={(e) => {
                         e.stopPropagation();
                         setInspectingDay(daySq);
@@ -197,9 +195,7 @@ export const AnnualHeatmapCalendar: React.FC<AnnualHeatmapCalendarProps> = ({
                           onDayClick(daySq.dateStr, daySq.status === 'future' ? 'none' : daySq.status);
                         }
                       }}
-                      className={`w-full aspect-square rounded-[1px] cursor-pointer border transition-transform duration-150 ${
-                        isCompleted ? 'shadow-[0_0_4px_rgba(88,201,149,0.35)]' : ''
-                      } ${
+                      className={`w-full aspect-square rounded-[1px] cursor-pointer border transition-transform duration-150 active:scale-90 ${cellColorClass} ${
                         daySq.isToday ? 'ring-1 ring-white scale-125 z-10' : ''
                       } ${
                         isInspecting ? 'ring-2 ring-white scale-150 z-20' : ''
@@ -207,7 +203,7 @@ export const AnnualHeatmapCalendar: React.FC<AnnualHeatmapCalendarProps> = ({
                     />
                   );
                 })}
-              </div>
+              </motion.div>
             ))}
           </div>
         </div>
@@ -232,9 +228,11 @@ export const AnnualHeatmapCalendar: React.FC<AnnualHeatmapCalendarProps> = ({
       <AnimatePresence>
         {inspectingDay && (
           <motion.div
-            initial={{ opacity: 0, y: 10, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.98 }}
+            key={inspectingDay.dateStr}
+            variants={toastVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
             className="bg-[#11181B] border border-[#274537] rounded-2xl p-3 shadow-2xl flex items-center justify-between gap-2"
           >
             <div className="flex items-center gap-2.5 min-w-0">

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle2, X, Check } from 'lucide-react';
 import {
   WorkoutSession,
@@ -12,6 +12,8 @@ import {
   formatDurationHMS,
 } from '../training-core/workoutDuration';
 import { resolveSessionWellbeing } from '../training-core/adaptiveLoad';
+import { useAppAnimations } from '../context/AnimationContext';
+import { IOS_EASE, IOS_SPRING_PILL, IOS_SPRING_SHEET, IOS_SPRING_SNAPPY } from '../utils/animations';
 
 interface WorkoutCompletionScreenProps {
   session: WorkoutSession;
@@ -31,6 +33,7 @@ export const WorkoutCompletionScreen: React.FC<WorkoutCompletionScreenProps> = (
   onGoToHistory,
   onClose,
 }) => {
+  const { isMotionReduced } = useAppAnimations();
   const totalSeconds = resolveSessionDurationSeconds(session);
   const showCompactPrimary = totalSeconds >= 60;
   const primaryDurationText = showCompactPrimary
@@ -82,10 +85,10 @@ export const WorkoutCompletionScreen: React.FC<WorkoutCompletionScreenProps> = (
       className="fixed inset-0 z-50 bg-[#080D0E]/95 backdrop-blur-md flex items-center justify-center p-4 select-none font-sans overflow-y-auto"
     >
       <motion.div
-        initial={{ opacity: 0, scale: 0.96, y: 12 }}
+        initial={isMotionReduced ? false : { opacity: 0, scale: 0.95, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.96, y: 12 }}
-        transition={{ duration: 0.22, ease: 'easeOut' }}
+        exit={{ opacity: 0, scale: 0.96, y: 10 }}
+        transition={isMotionReduced ? { duration: 0 } : IOS_SPRING_SHEET}
         className="relative w-full max-w-sm bg-[#11181B] border border-[#1E282B] rounded-3xl px-5 py-6 text-center shadow-[0_12px_40px_rgba(0,0,0,0.55)] max-h-[92dvh] overflow-y-auto"
       >
         <button
@@ -97,9 +100,14 @@ export const WorkoutCompletionScreen: React.FC<WorkoutCompletionScreenProps> = (
           <X className="w-4 h-4" />
         </button>
 
-        <div className="w-11 h-11 rounded-2xl bg-[#13201C] border border-[#58C995]/30 text-[#58C995] flex items-center justify-center mx-auto mb-4">
+        <motion.div
+          initial={isMotionReduced ? false : { scale: 0.6, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={isMotionReduced ? { duration: 0 } : IOS_SPRING_SNAPPY}
+          className="w-11 h-11 rounded-2xl bg-[#13201C] border border-[#58C995]/30 text-[#58C995] flex items-center justify-center mx-auto mb-4"
+        >
           <CheckCircle2 className="w-5 h-5" />
-        </div>
+        </motion.div>
 
         <h2
           id="workout-completion-title"
@@ -140,114 +148,151 @@ export const WorkoutCompletionScreen: React.FC<WorkoutCompletionScreenProps> = (
           data-testid="post-workout-wellbeing-banner"
           className="mb-5 bg-[#161F23] border border-[#243136] rounded-2xl p-4 text-left space-y-3"
         >
-          {existingWellbeing.status === 'rated' && existingWellbeing.score !== null ? (
-            <div
-              data-testid="wellbeing-saved-confirmation"
-              className="flex items-center justify-between gap-2 text-xs"
-            >
-              <span className="text-[#869194] font-medium">Самочувствие сохранено</span>
-              <span className="font-bold text-[#58C995] tabular-nums">
-                {existingWellbeing.score} — {POST_WORKOUT_WELLBEING_LABELS[existingWellbeing.score]}
-              </span>
-            </div>
-          ) : existingWellbeing.status === 'skipped' ? (
-            <div
-              data-testid="wellbeing-skipped-confirmation"
-              className="text-xs text-[#869194] font-medium text-center"
-            >
-              Оценка самочувствия пропущена
-            </div>
-          ) : (
-            <>
-              <h3 className="text-xs sm:text-sm font-bold text-[#E8E9E7] text-center leading-snug">
-                Как ты себя чувствуешь после тренировки?
-              </h3>
-
-              {/* 5 отдельных кнопок с цифрами */}
-              <div
-                role="radiogroup"
-                aria-label="Шкала самочувствия от 1 до 5"
-                className="grid grid-cols-5 gap-1.5"
+          <AnimatePresence mode="wait" initial={false}>
+            {existingWellbeing.status === 'rated' && existingWellbeing.score !== null ? (
+              <motion.div
+                key="wellbeing-rated"
+                initial={isMotionReduced ? false : { opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: IOS_EASE }}
+                data-testid="wellbeing-saved-confirmation"
+                className="flex items-center justify-between gap-2 text-xs"
               >
-                {WELLBEING_SCORES.map((score) => {
-                  const isSelected = selectedScore === score;
-                  const label = POST_WORKOUT_WELLBEING_LABELS[score];
-                  return (
-                    <button
-                      key={score}
-                      type="button"
-                      role="radio"
-                      aria-checked={isSelected}
-                      aria-label={`${score} — ${label}`}
-                      data-testid={`wellbeing-score-${score}`}
-                      onClick={() => {
-                        setSelectedScore(score);
-                        if (feedbackError) setFeedbackError(null);
-                      }}
-                      className={`min-h-[44px] rounded-xl border text-base font-extrabold tabular-nums transition-colors cursor-pointer flex items-center justify-center ${
-                        isSelected
-                          ? 'bg-[#13201C] border-[#58C995] text-[#58C995]'
-                          : 'bg-[#11181B] border-[#1E282B] text-[#E8E9E7] hover:border-[#2C3A3F]'
-                      }`}
-                    >
-                      {score}
-                    </button>
-                  );
-                })}
-              </div>
+                <span className="text-[#869194] font-medium">Самочувствие сохранено</span>
+                <span className="font-bold text-[#58C995] tabular-nums">
+                  {existingWellbeing.score} — {POST_WORKOUT_WELLBEING_LABELS[existingWellbeing.score]}
+                </span>
+              </motion.div>
+            ) : existingWellbeing.status === 'skipped' ? (
+              <motion.div
+                key="wellbeing-skipped"
+                initial={isMotionReduced ? false : { opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: IOS_EASE }}
+                data-testid="wellbeing-skipped-confirmation"
+                className="text-xs text-[#869194] font-medium text-center"
+              >
+                Оценка самочувствия пропущена
+              </motion.div>
+            ) : (
+              <motion.div
+                key="wellbeing-form"
+                initial={isMotionReduced ? false : { opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15 }}
+                className="space-y-3"
+              >
+                <h3 className="text-xs sm:text-sm font-bold text-[#E8E9E7] text-center leading-snug">
+                  Как ты себя чувствуешь после тренировки?
+                </h3>
 
-              {/* Текстовые пояснения ко всем 5 оценкам */}
-              <div className="space-y-1 pt-0.5">
-                {WELLBEING_SCORES.map((score) => {
-                  const isSelected = selectedScore === score;
-                  return (
-                    <div
-                      key={score}
-                      className={`flex items-center justify-between text-[11px] px-1.5 py-0.5 rounded-lg transition-colors ${
-                        isSelected ? 'text-[#58C995] font-bold bg-[#11181B]' : 'text-[#869194]'
-                      }`}
-                    >
-                      <span className="tabular-nums">{score} — {POST_WORKOUT_WELLBEING_LABELS[score]}</span>
-                      {isSelected && <Check className="w-3 h-3 text-[#58C995] shrink-0" />}
-                    </div>
-                  );
-                })}
-              </div>
-
-              {feedbackError && (
-                <p className="text-[11px] text-[#FCA5A5] text-center">{feedbackError}</p>
-              )}
-
-              <div className="flex gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={handleSkipRating}
-                  data-testid="wellbeing-skip-btn"
-                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#11181B] hover:bg-[#1C272C] border border-[#243136] text-xs font-semibold text-[#869194] hover:text-[#E8E9E7] transition-colors cursor-pointer"
+                {/* 5 отдельных кнопок с цифрами */}
+                <div
+                  role="radiogroup"
+                  aria-label="Шкала самочувствия от 1 до 5"
+                  className="grid grid-cols-5 gap-1.5"
                 >
-                  Пропустить
-                </button>
-                <button
-                  type="button"
-                  disabled={selectedScore === null}
-                  onClick={handleSaveRating}
-                  data-testid="wellbeing-save-btn"
-                  className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#58C995] hover:bg-[#68D7A4] disabled:bg-[#1C272C] disabled:text-[#6D777B] text-[#080D0E] font-extrabold text-xs transition-colors cursor-pointer disabled:cursor-not-allowed"
-                >
-                  Сохранить оценку
-                </button>
-              </div>
-            </>
-          )}
+                  {WELLBEING_SCORES.map((score) => {
+                    const isSelected = selectedScore === score;
+                    const label = POST_WORKOUT_WELLBEING_LABELS[score];
+                    return (
+                      <motion.button
+                        key={score}
+                        type="button"
+                        role="radio"
+                        aria-checked={isSelected}
+                        aria-label={`${score} — ${label}`}
+                        data-testid={`wellbeing-score-${score}`}
+                        whileTap={isMotionReduced ? undefined : { scale: 0.92 }}
+                        onClick={() => {
+                          setSelectedScore(score);
+                          if (feedbackError) setFeedbackError(null);
+                        }}
+                        className={`relative min-h-[44px] rounded-xl border text-base font-extrabold tabular-nums transition-colors cursor-pointer flex items-center justify-center ${
+                          isSelected
+                            ? 'border-[#58C995] text-[#58C995]'
+                            : 'bg-[#11181B] border-[#1E282B] text-[#E8E9E7] hover:border-[#2C3A3F]'
+                        }`}
+                      >
+                        {isSelected && (
+                          <motion.span
+                            layoutId="wellbeing-score-highlight"
+                            transition={isMotionReduced ? { duration: 0 } : IOS_SPRING_PILL}
+                            className="absolute inset-0 rounded-[11px] bg-[#13201C]"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span className="relative z-10">{score}</span>
+                      </motion.button>
+                    );
+                  })}
+                </div>
+
+                {/* Текстовые пояснения ко всем 5 оценкам */}
+                <div className="space-y-1 pt-0.5">
+                  {WELLBEING_SCORES.map((score) => {
+                    const isSelected = selectedScore === score;
+                    return (
+                      <div
+                        key={score}
+                        className={`flex items-center justify-between text-[11px] px-1.5 py-0.5 rounded-lg transition-colors ${
+                          isSelected ? 'text-[#58C995] font-bold bg-[#11181B]' : 'text-[#869194]'
+                        }`}
+                      >
+                        <span className="tabular-nums">{score} — {POST_WORKOUT_WELLBEING_LABELS[score]}</span>
+                        {isSelected && (
+                          <motion.span
+                            initial={isMotionReduced ? false : { scale: 0.5, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            transition={isMotionReduced ? { duration: 0 } : IOS_SPRING_SNAPPY}
+                          >
+                            <Check className="w-3 h-3 text-[#58C995] shrink-0" />
+                          </motion.span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {feedbackError && (
+                  <p className="text-[11px] text-[#FCA5A5] text-center">{feedbackError}</p>
+                )}
+
+                <div className="flex gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleSkipRating}
+                    data-testid="wellbeing-skip-btn"
+                    className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#11181B] hover:bg-[#1C272C] border border-[#243136] text-xs font-semibold text-[#869194] hover:text-[#E8E9E7] transition-colors cursor-pointer"
+                  >
+                    Пропустить
+                  </button>
+                  <button
+                    type="button"
+                    disabled={selectedScore === null}
+                    onClick={handleSaveRating}
+                    data-testid="wellbeing-save-btn"
+                    className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#58C995] hover:bg-[#68D7A4] disabled:bg-[#1C272C] disabled:text-[#6D777B] text-[#080D0E] font-extrabold text-xs transition-colors cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    Сохранить оценку
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </section>
 
-        <button
+        <motion.button
           type="button"
+          whileTap={isMotionReduced ? undefined : { scale: 0.985 }}
           onClick={onGoToHistory}
-          className="w-full min-h-[44px] py-3 px-5 bg-[#58C995] hover:bg-[#68D7A4] text-[#080D0E] font-extrabold text-sm rounded-2xl shadow-[0_4px_24px_rgba(88,201,149,0.28)] active:scale-[0.99] transition-all cursor-pointer"
+          className="w-full min-h-[44px] py-3 px-5 bg-[#58C995] hover:bg-[#68D7A4] text-[#080D0E] font-extrabold text-sm rounded-2xl shadow-[0_4px_24px_rgba(88,201,149,0.28)] transition-colors cursor-pointer"
         >
           К истории тренировок
-        </button>
+        </motion.button>
       </motion.div>
     </motion.div>
   );

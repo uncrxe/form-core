@@ -1,0 +1,139 @@
+package com.formcore.core.database.dao
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import com.formcore.core.database.entity.AdaptiveRecommendationHistoryEntity
+import com.formcore.core.database.entity.BodyMeasurementEntity
+import com.formcore.core.database.entity.CustomActivityDayEntity
+import com.formcore.core.database.entity.EquipmentEntity
+import com.formcore.core.database.entity.ProgramDayEntity
+import com.formcore.core.database.entity.ProgramWithDays
+import com.formcore.core.database.entity.SportSessionEntity
+import com.formcore.core.database.entity.UserFitnessParametersEntity
+import com.formcore.core.database.entity.UserProfileEntity
+import com.formcore.core.database.entity.WeeklyScheduleEntity
+import com.formcore.core.database.entity.WellbeingCheckinEntity
+import com.formcore.core.database.entity.WorkoutProgramEntity
+import com.formcore.core.database.entity.WorkoutSessionEntity
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface UserProfileDao {
+    @Query("SELECT * FROM user_profile WHERE id = 0 LIMIT 1")
+    fun observeProfile(): Flow<UserProfileEntity?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertProfile(profile: UserProfileEntity)
+}
+
+@Dao
+interface WorkoutProgramDao {
+    @Transaction
+    @Query("SELECT * FROM workout_programs ORDER BY sortOrder ASC, createdAt DESC")
+    fun observeProgramsWithDays(): Flow<List<ProgramWithDays>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertProgram(program: WorkoutProgramEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDays(days: List<ProgramDayEntity>)
+
+    @Query("DELETE FROM program_days WHERE programId = :programId")
+    suspend fun deleteDaysForProgram(programId: String)
+
+    @Query("DELETE FROM workout_programs WHERE id = :programId")
+    suspend fun deleteProgram(programId: String)
+
+    @Transaction
+    suspend fun saveProgramWithDays(program: WorkoutProgramEntity, days: List<ProgramDayEntity>) {
+        upsertProgram(program)
+        deleteDaysForProgram(program.id)
+        if (days.isNotEmpty()) {
+            upsertDays(days)
+        }
+    }
+}
+
+@Dao
+interface WorkoutSessionDao {
+    @Query("SELECT * FROM workout_sessions ORDER BY date DESC, completedAt DESC")
+    fun observeAllSessions(): Flow<List<WorkoutSessionEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSession(session: WorkoutSessionEntity)
+
+    @Query("DELETE FROM workout_sessions WHERE id = :sessionId")
+    suspend fun deleteSession(sessionId: String)
+}
+
+@Dao
+interface SportSessionDao {
+    @Query("SELECT * FROM sport_sessions ORDER BY date DESC, completedAt DESC")
+    fun observeAllSportSessions(): Flow<List<SportSessionEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSportSession(session: SportSessionEntity)
+
+    @Query("DELETE FROM sport_sessions WHERE id = :sessionId")
+    suspend fun deleteSportSession(sessionId: String)
+}
+
+@Dao
+interface WeeklyScheduleDao {
+    @Query("SELECT * FROM weekly_schedule ORDER BY dayOfWeek ASC")
+    fun observeWeeklySchedule(): Flow<List<WeeklyScheduleEntity>>
+
+    @Query("SELECT COUNT(*) FROM weekly_schedule")
+    suspend fun countDays(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSchedule(days: List<WeeklyScheduleEntity>)
+}
+
+@Dao
+interface ActivityDayDao {
+    @Query("SELECT * FROM custom_activity_days")
+    fun observeCustomActivityDays(): Flow<List<CustomActivityDayEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDay(day: CustomActivityDayEntity)
+
+    @Query("DELETE FROM custom_activity_days WHERE dateStr = :dateStr")
+    suspend fun deleteDay(dateStr: String)
+}
+
+@Dao
+interface ProfileDetailsDao {
+    @Query("SELECT * FROM equipment_items")
+    fun observeEquipment(): Flow<List<EquipmentEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertEquipment(items: List<EquipmentEntity>)
+
+    @Query("SELECT * FROM user_fitness_parameters WHERE id = 0 LIMIT 1")
+    fun observeFitnessParameters(): Flow<UserFitnessParametersEntity?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFitnessParameters(params: UserFitnessParametersEntity)
+
+    @Query("SELECT * FROM wellbeing_checkins ORDER BY date DESC, createdAt DESC")
+    fun observeWellbeingCheckins(): Flow<List<WellbeingCheckinEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertWellbeingCheckin(checkin: WellbeingCheckinEntity)
+
+    @Query("SELECT * FROM body_measurements ORDER BY date DESC, createdAt DESC")
+    fun observeBodyMeasurements(): Flow<List<BodyMeasurementEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertBodyMeasurement(measurement: BodyMeasurementEntity)
+
+    @Query("SELECT * FROM adaptive_recommendation_history ORDER BY decidedAt DESC")
+    fun observeAdaptiveHistory(): Flow<List<AdaptiveRecommendationHistoryEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAdaptiveHistory(entry: AdaptiveRecommendationHistoryEntity)
+}

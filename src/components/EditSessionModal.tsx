@@ -8,7 +8,7 @@ import {
 import { StorageService, resolveSessionBodyWeightKg } from '../services/storage';
 import { isBodyweightOnlyExercise } from '../training-core/catalog';
 import { calculateWorkoutMetrics } from '../training-core/coreMath';
-import { ConfirmModal } from './common/Modal';
+import { Modal, ConfirmModal } from './common/Modal';
 
 const LazyExerciseLibraryView = React.lazy(() =>
   import('./ExerciseLibraryView').then((m) => ({ default: m.ExerciseLibraryView }))
@@ -25,6 +25,13 @@ import {
   ArrowDown,
   BookOpen,
 } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+import {
+  IOS_EASE,
+  IOS_SPRING_SNAPPY,
+  modalBackdropVariants,
+  modalDialogVariants,
+} from '../utils/animations';
 
 interface EditSessionModalProps {
   session: WorkoutSession;
@@ -82,6 +89,9 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
     const next = [...exercises];
     const setObj = next[exIdx].sets[setIdx];
     if (field === 'weightKg') {
+      if (isBodyweightOnlyExercise(next[exIdx], StorageService.getCustomExercises())) {
+        return;
+      }
       const trimmed = String(val ?? '').trim();
       if (trimmed === '') {
         setObj.weightKg = null;
@@ -116,7 +126,21 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
   const handleAddExerciseFromCatalog = (catalogItem: any) => {
     const defaultSetsCount = catalogItem.defaultSets || 3;
     const defaultRepsCount = catalogItem.defaultReps || 10;
-    const defaultWeightVal = 0;
+    const customExercises = StorageService.getCustomExercises();
+    const bwOnly = isBodyweightOnlyExercise(
+      {
+        exerciseId: catalogItem.id,
+        name: catalogItem.name,
+        targetMuscle: catalogItem.primaryMuscle,
+        isBodyweight: Boolean(catalogItem.isBodyweight),
+        requiredEquipment: catalogItem.requiredEquipment,
+      },
+      customExercises
+    );
+    const prev = StorageService.getPreviousExerciseResults(catalogItem.name, {
+      exerciseId: catalogItem.id,
+      targetMuscle: catalogItem.primaryMuscle,
+    });
     const restSec = catalogItem.defaultRestSeconds || 75;
 
     const newEx: WorkoutExercise = {
@@ -126,10 +150,15 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
       targetMuscle: catalogItem.primaryMuscle || 'chest',
       secondaryMuscles: catalogItem.secondaryMuscles || [],
       isBodyweight: Boolean(catalogItem.isBodyweight),
+      requiredEquipment: catalogItem.requiredEquipment,
       restSeconds: restSec,
       sets: Array.from({ length: defaultSetsCount }).map((_, i) => ({
         setNumber: i + 1,
-        weightKg: defaultWeightVal,
+        weightKg: bwOnly
+          ? 0
+          : prev && prev.sets.length > 0
+          ? (prev.sets[i]?.weightKg ?? prev.lastWeightKg ?? null)
+          : null,
         reps: defaultRepsCount,
         completed: true,
       })),
@@ -172,28 +201,36 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3.5 sm:p-5 select-none font-sans animate-in fade-in">
-      <div className="w-full max-w-md bg-[#11171A] border border-[#253338] rounded-[28px] max-h-[88vh] flex flex-col overflow-hidden shadow-2xl">
-        {/* Header */}
-        <div className="px-5 py-3.5 border-b border-[#1E282D] flex items-center justify-between">
-          <div>
-            <span className="text-[11px] font-bold text-[#58C995] uppercase tracking-wider block">
-              Редактирование записи
-            </span>
-            <h2 className="text-base font-bold text-[#E8E9E7] truncate max-w-[280px]">
-              {name || 'Тренировка'}
-            </h2>
-          </div>
-          <button
+    <Modal
+      isOpen={true}
+      onClose={onClose}
+      title={name || 'Тренировка'}
+      subtitle="Редактирование записи"
+      icon={<Dumbbell className="w-4 h-4 text-[#58C995]" />}
+      maxWidth="max-w-md"
+      footer={
+        <div className="flex gap-2 w-full">
+          <motion.button
+            whileTap={{ scale: 0.96 }}
+            type="button"
             onClick={onClose}
-            className="p-1 text-[#92999A] hover:text-[#E8E9E7] transition-colors rounded-lg cursor-pointer"
+            className="flex-1 py-2.5 bg-[#080D0E] border border-[#252D2F] hover:border-[#384346] text-[#92999A] font-semibold text-xs rounded-xl transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
-          </button>
+            Отмена
+          </motion.button>
+          <motion.button
+            whileTap={{ scale: 0.96 }}
+            type="button"
+            onClick={handleSave}
+            className="flex-1 py-2.5 bg-[#58C995] hover:bg-[#68d7a4] text-black font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 shadow-md transition-colors cursor-pointer"
+          >
+            <Check className="w-4 h-4 stroke-[2.5]" />
+            <span>Сохранить</span>
+          </motion.button>
         </div>
-
-        {/* Form Body */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      }
+    >
+      <div className="space-y-4">
           {/* Workout Name */}
           <div>
             <label className="block text-xs font-semibold text-[#92999A] mb-1">
@@ -265,11 +302,17 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
 
           {/* Exercise list */}
           <div className="space-y-3">
-            {exercises.map((ex, exIdx) => (
-              <div
-                key={ex.id || exIdx}
-                className="bg-[#080D0E] border border-[#202729] rounded-xl p-3 space-y-2.5"
-              >
+            <AnimatePresence initial={false}>
+              {exercises.map((ex, exIdx) => (
+                <motion.div
+                  key={ex.id || exIdx}
+                  layout
+                  initial={{ opacity: 0, y: 10, scale: 0.985 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.14 } }}
+                  transition={{ duration: 0.2, ease: IOS_EASE }}
+                  className="bg-[#080D0E] border border-[#202729] rounded-xl p-3 space-y-2.5"
+                >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
                     <span className="w-5 h-5 rounded-full bg-[#101719] border border-[#252D2F] text-[10px] text-[#92999A] flex items-center justify-center font-bold">
@@ -328,8 +371,11 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
                   </div>
 
                   {ex.sets.map((set, setIdx) => (
-                    <div
+                    <motion.div
                       key={setIdx}
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.16, ease: IOS_EASE }}
                       className="grid grid-cols-12 gap-1.5 items-center bg-[#101719] p-1.5 rounded-lg border border-[#1e2628]"
                     >
                       <span className="col-span-2 text-center text-xs font-bold text-[#92999A]">
@@ -353,7 +399,7 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
                               }
                               disabled={bwOnly}
                               className="w-full bg-[#080D0E] border border-[#252D2F] rounded px-1.5 py-1 text-xs text-center text-[#E8E9E7] focus:outline-none focus:border-[#58C995]"
-                              placeholder={bwOnly ? 'Свой' : 'Не задано'}
+                              placeholder={bwOnly ? 'Свой' : ex.isBodyweight ? 'Доп. кг' : 'Подберите вес'}
                             />
                           );
                         })()}
@@ -372,19 +418,28 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
                       </div>
 
                       <div className="col-span-2 flex justify-center">
-                        <button
+                        <motion.button
+                          whileTap={{ scale: 0.88 }}
                           type="button"
                           onClick={() =>
                             handleSetChange(exIdx, setIdx, 'completed', !set.completed)
                           }
-                          className={`w-6 h-6 rounded flex items-center justify-center border transition-all ${
+                          className={`w-6 h-6 rounded flex items-center justify-center border transition-colors cursor-pointer ${
                             set.completed
                               ? 'bg-[#58C995] border-[#58C995] text-black font-bold'
                               : 'bg-[#080D0E] border-[#252D2F] text-[#92999A]'
                           }`}
                         >
-                          {set.completed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                        </button>
+                          {set.completed && (
+                            <motion.span
+                              initial={{ scale: 0.6 }}
+                              animate={{ scale: 1 }}
+                              transition={IOS_SPRING_SNAPPY}
+                            >
+                              <Check className="w-3.5 h-3.5 stroke-[3]" />
+                            </motion.span>
+                          )}
+                        </motion.button>
                       </div>
 
                       <div className="col-span-1 flex justify-center">
@@ -398,20 +453,22 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
                           </button>
                         )}
                       </div>
-                    </div>
+                    </motion.div>
                   ))}
                 </div>
 
                 {/* Add set button */}
-                <button
+                <motion.button
+                  whileTap={{ scale: 0.98 }}
                   type="button"
                   onClick={() => handleAddSet(exIdx)}
-                  className="w-full py-1 text-[11px] font-semibold text-[#58C995] hover:bg-[#14231b] rounded-lg border border-dashed border-[#2f553f] transition-colors"
+                  className="w-full py-1 text-[11px] font-semibold text-[#58C995] hover:bg-[#14231b] rounded-lg border border-dashed border-[#2f553f] transition-colors cursor-pointer"
                 >
                   + Добавить подход
-                </button>
-              </div>
+                </motion.button>
+              </motion.div>
             ))}
+            </AnimatePresence>
           </div>
 
           {/* Overall Notes */}
@@ -427,31 +484,25 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
               className="w-full bg-[#080D0E] border border-[#252D2F] rounded-xl p-2.5 text-xs text-[#E8E9E7] focus:outline-none focus:border-[#58C995] resize-none"
             />
           </div>
-        </div>
+      </div>
 
-        {/* Footer CTAs */}
-        <div className="p-3 border-t border-[#252D2F] flex gap-2 bg-[#101719]">
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex-1 py-2.5 bg-[#080D0E] border border-[#252D2F] hover:border-[#384346] text-[#92999A] font-semibold text-xs rounded-xl transition-colors cursor-pointer"
-          >
-            Отмена
-          </button>
-          <button
-            type="button"
-            onClick={handleSave}
-            className="flex-1 py-2.5 bg-[#58C995] hover:bg-[#68d7a4] text-black font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 shadow-md transition-colors cursor-pointer"
-          >
-            <Check className="w-4 h-4 stroke-[2.5]" />
-            <span>Сохранить</span>
-          </button>
-        </div>
-
-        {/* Add Exercise Modal */}
+      {/* Add Exercise Modal */}
+      <AnimatePresence>
         {showAddPicker && (
-          <div className="fixed inset-0 z-60 bg-black/90 backdrop-blur-sm flex items-center justify-center p-3 animate-in fade-in">
-            <div className="w-full max-w-lg bg-[#080D0E] border border-[#252D2F] rounded-2xl max-h-[85vh] flex flex-col overflow-y-auto p-3 shadow-2xl">
+          <motion.div
+            variants={modalBackdropVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            className="fixed inset-0 z-60 bg-black/90 backdrop-blur-sm flex items-center justify-center p-3"
+          >
+            <motion.div
+              variants={modalDialogVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="w-full max-w-lg bg-[#080D0E] border border-[#252D2F] rounded-2xl max-h-[85vh] flex flex-col overflow-y-auto p-3 shadow-2xl"
+            >
               <React.Suspense fallback={<div className="py-10 text-center text-xs text-[#92999A]">Загрузка каталога упражнений...</div>}>
                 <LazyExerciseLibraryView
                   selectionMode={true}
@@ -459,10 +510,10 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
                   onClose={() => setShowAddPicker(false)}
                 />
               </React.Suspense>
-            </div>
-          </div>
+            </motion.div>
+          </motion.div>
         )}
-      </div>
+      </AnimatePresence>
 
       {/* Confirmation Modal for Exercise Deletion */}
       <ConfirmModal
@@ -484,6 +535,6 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
         cancelText="Отмена"
         variant="danger"
       />
-    </div>
+    </Modal>
   );
 };

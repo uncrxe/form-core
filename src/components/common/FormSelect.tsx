@@ -108,19 +108,20 @@ export function FormSelect<T extends string | number = string>({
       <AnimatePresence>
         {isOpen && (
           <motion.div
-            initial={{ opacity: 0, y: -4, scale: 0.98 }}
+            initial={{ opacity: 0, y: -5, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -4, scale: 0.98 }}
-            transition={{ duration: 0.16, ease: [0.2, 0, 0, 1] }}
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
             className={`absolute left-0 right-0 mt-1.5 z-50 bg-[#141C1E] border border-[#2A3437] rounded-xl shadow-2xl overflow-hidden backdrop-blur-md max-h-60 overflow-y-auto overscroll-contain ${menuClassName}`}
           >
             <div className="p-1 space-y-0.5">
               {options.map((option) => {
                 const isSelected = option.value === value;
                 return (
-                  <button
+                  <motion.button
                     key={String(option.value)}
                     type="button"
+                    whileTap={{ scale: 0.985 }}
                     onClick={() => handleSelect(option.value)}
                     className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-left text-xs transition-colors cursor-pointer ${
                       isSelected
@@ -142,8 +143,16 @@ export function FormSelect<T extends string | number = string>({
                       </div>
                     </div>
 
-                    {isSelected && <Check className="w-3.5 h-3.5 text-[#58C995] shrink-0" />}
-                  </button>
+                    {isSelected && (
+                      <motion.span
+                        initial={{ scale: 0.7, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        transition={{ duration: 0.15 }}
+                      >
+                        <Check className="w-3.5 h-3.5 text-[#58C995] shrink-0" />
+                      </motion.span>
+                    )}
+                  </motion.button>
                 );
               })}
             </div>

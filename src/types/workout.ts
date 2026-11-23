@@ -509,9 +509,19 @@ export interface WorkoutProgram {
   direction?: 'programs' | 'mobility';
 }
 
+export interface ExercisePersonalRecord {
+  recordType: 'weight' | 'reps';
+  maxWeight: number | null;
+  maxRepsAtMax: number | null;
+  maxReps: number;
+  date: string;
+  maxRepsDate: string;
+}
+
 export interface PersonalRecordInfo {
   exerciseName: string;
-  weightKg: number;
+  recordType?: 'weight' | 'reps';
+  weightKg?: number | null;
   reps: number;
   date: string;
   isNew?: boolean;
@@ -1370,19 +1380,19 @@ export const EXERCISE_CATALOG: ExerciseLibraryItem[] = [
   // OBLIQUES (Косые мышцы живота)
   {
     id: 'russian_twists',
-    name: 'Русские скручивания с весом',
+    name: 'Русские скручивания',
     primaryMuscle: 'obliques',
     secondaryMuscles: ['abs'],
-    isBodyweight: false,
+    isBodyweight: true,
     requiredEquipment: 'bodyweight',
     difficulty: 'Средний',
     type: 'Изолирующее',
     homeFriendly: true,
     defaultSets: 3,
     defaultReps: 20,
-    defaultWeight: 8,
+    defaultWeight: 0,
     defaultRestSeconds: 60,
-    technique: 'Сидя на полу с согнутыми коленями и отклоненным назад корпусом под 45 градусов. Поворачивайте корпус из стороны в сторону, касаясь снарядом пола.',
+    technique: 'Сидя на полу с согнутыми коленями и отклоненным назад корпусом под 45 градусов. Поворачивайте корпус из стороны в сторону.',
     alternatives: ['Боковая планка с подъемом таза', 'Скручивания на боку', 'Дровосек на блоке'],
   },
   {

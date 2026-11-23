@@ -8,16 +8,22 @@ import {
   ExerciseLibraryItem,
 } from '../types/workout';
 import { FormSelect } from './common/FormSelect';
+import { Modal } from './common/Modal';
 
 const LazyExerciseLibraryView = React.lazy(() =>
   import('./ExerciseLibraryView').then((m) => ({ default: m.ExerciseLibraryView }))
 );
 import { X, Plus, Trash2, ArrowRightLeft, ChevronDown, ChevronUp, BookOpen, Copy, ShieldAlert } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { modalBackdropVariants, modalDialogVariants } from '../utils/animations';
+import {
+  IOS_EASE,
+  modalBackdropVariants,
+  modalDialogVariants,
+  toastVariants,
+} from '../utils/animations';
 import { formatLocalIsoDate } from '../training-core/dateUtils';
 import { checkAddExerciseSafety, checkWorkoutLaunchSafety } from '../services/safetyContext';
-import { findExerciseInUnifiedCatalog } from '../training-core/catalog';
+import { findExerciseInUnifiedCatalog, isBodyweightOnlyExercise } from '../training-core/catalog';
 import { StorageService } from '../services/storage';
 
 interface ProgramEditorModalProps {
@@ -92,6 +98,7 @@ export const ProgramEditorModal: React.FC<ProgramEditorModalProps> = ({
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [justDuplicatedId, setJustDuplicatedId] = useState<string | null>(null);
   const [safetyError, setSafetyError] = useState<string | null>(null);
+  const customExercises = StorageService.getCustomExercises();
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -133,6 +140,7 @@ export const ProgramEditorModal: React.FC<ProgramEditorModalProps> = ({
 
     // Deep clone exercises with all parameters
     const clonedExercises: ProgramExerciseTemplate[] = (originalDay.exercises || []).map((ex) => ({
+      exerciseId: ex.exerciseId,
       name: ex.name,
       targetMuscle: ex.targetMuscle,
       secondaryMuscles: ex.secondaryMuscles ? [...ex.secondaryMuscles] : [],
@@ -141,6 +149,8 @@ export const ProgramEditorModal: React.FC<ProgramEditorModalProps> = ({
       sets: Number(ex.sets) || 3,
       reps: Number(ex.reps) || 10,
       targetWeight: Number(ex.targetWeight) || 0,
+      targetWeightOrigin: ex.targetWeightOrigin,
+      weightRecommendationReason: ex.weightRecommendationReason,
       restSeconds: Number(ex.restSeconds) || 75,
       technique: ex.technique || '',
       notes: ex.notes || '',
@@ -188,10 +198,29 @@ export const ProgramEditorModal: React.FC<ProgramEditorModalProps> = ({
     val: any
   ) => {
     const next = [...workouts];
-    (next[dayIndex].exercises[exIndex] as any)[field] = val;
-    if (field === 'isBodyweight' && val === true) {
-      next[dayIndex].exercises[exIndex].targetWeight = 0;
+    const currentEx = { ...next[dayIndex].exercises[exIndex] };
+    (currentEx as any)[field] = val;
+    const bwOnly = isBodyweightOnlyExercise(currentEx, customExercises);
+    if (field === 'isBodyweight') {
+      if (bwOnly) {
+        currentEx.targetWeight = 0;
+        currentEx.targetWeightOrigin = 'none';
+        delete currentEx.weightRecommendationReason;
+      }
+    } else if (field === 'targetWeight') {
+      if (bwOnly) {
+        currentEx.targetWeight = 0;
+        currentEx.targetWeightOrigin = 'none';
+        delete currentEx.weightRecommendationReason;
+      } else {
+        const numVal = Number(val);
+        const cleanVal = Number.isFinite(numVal) ? numVal : 0;
+        currentEx.targetWeight = cleanVal;
+        currentEx.targetWeightOrigin = cleanVal > 0 ? 'user' : 'none';
+        delete currentEx.weightRecommendationReason;
+      }
     }
+    next[dayIndex].exercises[exIndex] = currentEx;
     setSafetyError(null);
     setWorkouts(next);
   };
@@ -227,6 +256,34 @@ export const ProgramEditorModal: React.FC<ProgramEditorModalProps> = ({
     const { dayIndex, exIndex } = replacingTarget;
     const next = [...workouts];
     const prevEx = next[dayIndex].exercises[exIndex];
+    const nextSets = prevEx.sets || selected.defaultSets || 3;
+    const nextReps = prevEx.reps || selected.defaultReps || 10;
+    const bwOnly = isBodyweightOnlyExercise(
+      {
+        exerciseId: selected.id,
+        name: selected.name,
+        isBodyweight: Boolean(selected.isBodyweight),
+        requiredEquipment: selected.requiredEquipment,
+      },
+      customExercises
+    );
+    const weightRec = bwOnly
+      ? null
+      : StorageService.recommendStartingWeightForExercise({
+          exerciseId: selected.id,
+          exerciseName: selected.name,
+          targetMuscle: selected.primaryMuscle || 'chest',
+          secondaryMuscles: selected.secondaryMuscles || [],
+          isBodyweight: Boolean(selected.isBodyweight),
+          requiredEquipment: selected.requiredEquipment,
+          targetReps: nextReps,
+          setsCount: nextSets,
+          goal,
+        });
+    const resolvedTargetWeight =
+      !bwOnly && weightRec && weightRec.workingWeightKg !== null && weightRec.workingWeightKg > 0
+        ? weightRec.workingWeightKg
+        : 0;
 
     next[dayIndex].exercises[exIndex] = {
       exerciseId: selected.id,
@@ -235,9 +292,12 @@ export const ProgramEditorModal: React.FC<ProgramEditorModalProps> = ({
       secondaryMuscles: selected.secondaryMuscles || [],
       isBodyweight: Boolean(selected.isBodyweight),
       requiredEquipment: selected.requiredEquipment,
-      sets: prevEx.sets || selected.defaultSets || 3,
-      reps: prevEx.reps || selected.defaultReps || 10,
-      targetWeight: selected.isBodyweight ? 0 : (prevEx.targetWeight || 0),
+      sets: nextSets,
+      reps: nextReps,
+      targetWeight: resolvedTargetWeight,
+      targetWeightOrigin: resolvedTargetWeight > 0 ? 'auto' : 'none',
+      weightRecommendationReason:
+        resolvedTargetWeight > 0 && weightRec ? weightRec.reason : undefined,
       restSeconds: prevEx.restSeconds || selected.defaultRestSeconds || 75,
       technique: selected.technique || '',
       notes: prevEx.notes,
@@ -268,6 +328,34 @@ export const ProgramEditorModal: React.FC<ProgramEditorModalProps> = ({
 
     const dayIndex = showAddLibraryPicker;
     const next = [...workouts];
+    const nextSets = selected.defaultSets || 3;
+    const nextReps = selected.defaultReps || 10;
+    const bwOnly = isBodyweightOnlyExercise(
+      {
+        exerciseId: selected.id,
+        name: selected.name,
+        isBodyweight: Boolean(selected.isBodyweight),
+        requiredEquipment: selected.requiredEquipment,
+      },
+      customExercises
+    );
+    const weightRec = bwOnly
+      ? null
+      : StorageService.recommendStartingWeightForExercise({
+          exerciseId: selected.id,
+          exerciseName: selected.name,
+          targetMuscle: selected.primaryMuscle || 'chest',
+          secondaryMuscles: selected.secondaryMuscles || [],
+          isBodyweight: Boolean(selected.isBodyweight),
+          requiredEquipment: selected.requiredEquipment,
+          targetReps: nextReps,
+          setsCount: nextSets,
+          goal,
+        });
+    const resolvedTargetWeight =
+      !bwOnly && weightRec && weightRec.workingWeightKg !== null && weightRec.workingWeightKg > 0
+        ? weightRec.workingWeightKg
+        : 0;
 
     next[dayIndex].exercises.push({
       exerciseId: selected.id,
@@ -276,9 +364,12 @@ export const ProgramEditorModal: React.FC<ProgramEditorModalProps> = ({
       secondaryMuscles: selected.secondaryMuscles || [],
       isBodyweight: Boolean(selected.isBodyweight),
       requiredEquipment: selected.requiredEquipment,
-      sets: selected.defaultSets || 3,
-      reps: selected.defaultReps || 10,
-      targetWeight: 0,
+      sets: nextSets,
+      reps: nextReps,
+      targetWeight: resolvedTargetWeight,
+      targetWeightOrigin: resolvedTargetWeight > 0 ? 'auto' : 'none',
+      weightRecommendationReason:
+        resolvedTargetWeight > 0 && weightRec ? weightRec.reason : undefined,
       restSeconds: selected.defaultRestSeconds || 75,
       technique: selected.technique || '',
     });
@@ -310,7 +401,7 @@ export const ProgramEditorModal: React.FC<ProgramEditorModalProps> = ({
               ? ex.secondaryMuscles
               : entry?.secondaryMuscles,
           requiredEquipment: ex.requiredEquipment || entry?.requiredEquipment,
-          targetWeight: ex.isBodyweight
+          targetWeight: isBodyweightOnlyExercise(ex, customExercises)
             ? typeof ex.targetWeight === 'number' && ex.targetWeight < 0
               ? ex.targetWeight
               : 0
@@ -330,10 +421,18 @@ export const ProgramEditorModal: React.FC<ProgramEditorModalProps> = ({
 
     const sanitizedWorkouts = workouts.map((d) => ({
       ...d,
-      exercises: (d.exercises || []).map((ex) => ({
-        ...ex,
-        targetWeight: ex.isBodyweight ? 0 : ex.targetWeight,
-      })),
+      exercises: (d.exercises || []).map((ex) => {
+        const bwOnly = isBodyweightOnlyExercise(ex, customExercises);
+        const cleanWeight = bwOnly ? 0 : ex.targetWeight;
+        return {
+          ...ex,
+          targetWeight: cleanWeight,
+          targetWeightOrigin:
+            bwOnly || !(typeof cleanWeight === 'number' && cleanWeight > 0)
+              ? 'none'
+              : ex.targetWeightOrigin || 'user',
+        };
+      }),
     }));
 
     const programToSave: WorkoutProgram = {
@@ -352,20 +451,38 @@ export const ProgramEditorModal: React.FC<ProgramEditorModalProps> = ({
   };
 
   return (
-    <motion.div
-      variants={modalBackdropVariants}
-      initial="initial"
-      animate="animate"
-      exit="exit"
-      className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3"
+    <Modal
+      isOpen={true}
+      onClose={onClose}
+      title={initialProgram ? 'Редактировать программу' : 'Конструктор программы'}
+      subtitle="FORM Core"
+      icon={<BookOpen className="w-4 h-4 text-[#58C995]" />}
+      maxWidth="max-w-lg"
+      footer={
+        <div className="flex gap-2 w-full">
+          <motion.button
+            whileTap={{ scale: 0.96 }}
+            type="button"
+            onClick={onClose}
+            className="flex-1 py-2.5 bg-[#171D1F] text-[#92999A] text-xs font-semibold rounded-xl hover:text-[#E8E9E7] cursor-pointer"
+          >
+            Отмена
+          </motion.button>
+          <motion.button
+            whileTap={{ scale: 0.96 }}
+            type="button"
+            onClick={() => {
+              const form = document.getElementById('program-editor-form') as HTMLFormElement;
+              if (form) form.requestSubmit();
+            }}
+            className="flex-1 py-2.5 bg-[#58C995] text-[#080D0E] text-xs font-bold rounded-xl shadow-md hover:bg-[#48b885] cursor-pointer"
+          >
+            Сохранить программу
+          </motion.button>
+        </div>
+      }
     >
-      <motion.div
-        variants={modalDialogVariants}
-        initial="initial"
-        animate="animate"
-        exit="exit"
-        className="w-full max-w-lg bg-[#101719] border border-[#252D2F] rounded-2xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl relative"
-      >
+      <div className="relative space-y-4">
         {/* Toast Notification: Day duplicated */}
         <AnimatePresence>
           {toastMessage && (
@@ -374,7 +491,7 @@ export const ProgramEditorModal: React.FC<ProgramEditorModalProps> = ({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -12, scale: 0.95 }}
               transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }}
-              className="absolute top-14 left-4 right-4 z-40 mx-auto max-w-xs bg-[#14231b] border border-[#2f553f] text-[#E8E9E7] px-3 py-2 rounded-xl shadow-2xl flex items-center justify-between gap-2.5 backdrop-blur-md"
+              className="absolute top-0 left-0 right-0 z-40 mx-auto max-w-xs bg-[#14231b] border border-[#2f553f] text-[#E8E9E7] px-3 py-2 rounded-xl shadow-2xl flex items-center justify-between gap-2.5 backdrop-blur-md"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <div className="w-5 h-5 rounded-md bg-[#315D4B]/40 text-[#58C995] flex items-center justify-center shrink-0">
@@ -395,36 +512,32 @@ export const ProgramEditorModal: React.FC<ProgramEditorModalProps> = ({
           )}
         </AnimatePresence>
 
-        {/* Header */}
-        <div className="px-4 py-3 border-b border-[#252D2F] flex items-center justify-between">
-          <h2 className="text-base font-bold text-[#E8E9E7]">
-            {initialProgram ? 'Редактировать программу' : 'Конструктор программы'}
-          </h2>
-          <button onClick={onClose} className="text-[#92999A] hover:text-[#E8E9E7]">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 space-y-4 text-xs [overscroll-behavior:contain] min-h-0">
-          {safetyError && (
-            <div
-              role="alert"
-              className="p-2.5 rounded-xl bg-[#2B1414] border border-[#5C2626] text-[11px] text-[#FCA5A5] flex items-center justify-between gap-2"
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <ShieldAlert className="w-4 h-4 text-[#F87171] shrink-0" />
-                <span>{safetyError}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSafetyError(null)}
-                className="text-[#FCA5A5] hover:text-white shrink-0"
+        <form id="program-editor-form" onSubmit={handleSubmit} className="space-y-4 text-xs">
+          <AnimatePresence>
+            {safetyError && (
+              <motion.div
+                variants={toastVariants}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                role="alert"
+                className="p-2.5 rounded-xl bg-[#2B1414] border border-[#5C2626] text-[11px] text-[#FCA5A5] flex items-center justify-between gap-2"
               >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
+                <div className="flex items-center gap-2 min-w-0">
+                  <ShieldAlert className="w-4 h-4 text-[#F87171] shrink-0" />
+                  <span>{safetyError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSafetyError(null)}
+                  className="text-[#FCA5A5] hover:text-white shrink-0 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
           <div>
             <label className="block text-[11px] font-semibold text-[#92999A] mb-1">
               Название программы
@@ -499,20 +612,21 @@ export const ProgramEditorModal: React.FC<ProgramEditorModalProps> = ({
               </button>
             </div>
 
-            {workouts.map((day, dIdx) => (
-              <motion.div
-                key={day.id}
-                layout
-                initial={{ opacity: 0, y: 14, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }}
-                className={`bg-[#171D1F] border rounded-xl p-3 space-y-3 transition-colors ${
-                  justDuplicatedId === day.id
-                    ? 'border-[#58C995] ring-1 ring-[#58C995]/30 shadow-lg shadow-[#58C995]/10'
-                    : 'border-[#252D2F]'
-                }`}
-              >
+            <AnimatePresence initial={false}>
+              {workouts.map((day, dIdx) => (
+                <motion.div
+                  key={day.id}
+                  layout
+                  initial={{ opacity: 0, y: 12, scale: 0.985 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.14 } }}
+                  transition={{ duration: 0.22, ease: IOS_EASE }}
+                  className={`bg-[#171D1F] border rounded-xl p-3 space-y-3 transition-colors ${
+                    justDuplicatedId === day.id
+                      ? 'border-[#58C995] ring-1 ring-[#58C995]/30 shadow-lg shadow-[#58C995]/10'
+                      : 'border-[#252D2F]'
+                  }`}
+                >
                 <div className="flex items-center justify-between gap-2">
                   <input
                     type="text"
@@ -548,7 +662,9 @@ export const ProgramEditorModal: React.FC<ProgramEditorModalProps> = ({
 
                 {/* Exercises list in this day */}
                 <div className="space-y-2">
-                  {day.exercises.map((ex, exIdx) => (
+                  {day.exercises.map((ex, exIdx) => {
+                    const bwOnly = isBodyweightOnlyExercise(ex, customExercises);
+                    return (
                     <div
                       key={exIdx}
                       className="bg-[#101719] border border-[#252D2F] rounded-lg p-2.5 space-y-2 text-xs"
@@ -631,14 +747,20 @@ export const ProgramEditorModal: React.FC<ProgramEditorModalProps> = ({
                             type="number"
                             min="0"
                             step="0.5"
-                            value={ex.isBodyweight ? 0 : ex.targetWeight}
-                            disabled={ex.isBodyweight}
+                            value={bwOnly ? '' : ex.targetWeight > 0 ? ex.targetWeight : ''}
+                            placeholder={bwOnly ? 'Свой' : ex.isBodyweight ? 'Доп.' : 'Авто'}
+                            disabled={bwOnly}
                             onChange={(e) =>
-                              handleExerciseChange(dIdx, exIdx, 'targetWeight', Number(e.target.value))
+                              handleExerciseChange(
+                                dIdx,
+                                exIdx,
+                                'targetWeight',
+                                e.target.value === '' ? 0 : Number(e.target.value)
+                              )
                             }
-                            className="w-12 bg-[#171D1F] border border-[#252D2F] rounded text-center text-[#E8E9E7] py-0.5 disabled:opacity-40"
+                            className="w-16 bg-[#171D1F] border border-[#252D2F] rounded text-center text-[#E8E9E7] placeholder:text-[#667072] placeholder:text-[10px] py-0.5 disabled:opacity-40"
                           />
-                          <span>кг</span>
+                          <span>{bwOnly ? 'свой вес' : 'кг'}</span>
                         </div>
                         <label className="flex items-center gap-1 cursor-pointer pl-1">
                           <input
@@ -653,7 +775,8 @@ export const ProgramEditorModal: React.FC<ProgramEditorModalProps> = ({
                         </label>
                       </div>
                     </div>
-                  ))}
+                  );
+                  })}
 
                   <button
                     type="button"
@@ -663,72 +786,75 @@ export const ProgramEditorModal: React.FC<ProgramEditorModalProps> = ({
                     + Добавить упражнение из библиотеки
                   </button>
                 </div>
-              </motion.div>
-            ))}
+                </motion.div>
+              ))}
+            </AnimatePresence>
           </div>
 
-          {/* Footer */}
-          <div className="flex gap-2 pt-3 border-t border-[#252D2F]">
-            <motion.button
-              whileTap={{ scale: 0.96 }}
-              type="button"
-              onClick={onClose}
-              className="flex-1 py-2.5 bg-[#171D1F] text-[#92999A] text-xs font-semibold rounded-xl hover:text-[#E8E9E7] cursor-pointer"
-            >
-              Отмена
-            </motion.button>
-            <motion.button
-              whileTap={{ scale: 0.96 }}
-              type="submit"
-              className="flex-1 py-2.5 bg-[#58C995] text-[#080D0E] text-xs font-bold rounded-xl shadow-md hover:bg-[#48b885] cursor-pointer"
-            >
-              Сохранить программу
-            </motion.button>
-          </div>
         </form>
-      </motion.div>
+      </div>
 
       {/* Exercise Replacement & Add Picker Modal */}
-      {(replacingTarget !== null || showAddLibraryPicker !== null) && (
-        <div className="fixed inset-0 z-60 bg-black/90 backdrop-blur-sm flex items-center justify-center p-3 animate-in fade-in">
-          <div className="w-full max-w-md bg-[#080D0E] border border-[#252D2F] rounded-2xl max-h-[85vh] flex flex-col overflow-hidden p-3 shadow-2xl space-y-2">
-            {safetyError && (
-              <div
-                role="alert"
-                className="p-2.5 rounded-xl bg-[#2B1414] border border-[#5C2626] text-[11px] text-[#FCA5A5] flex items-center justify-between gap-2 shrink-0"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <ShieldAlert className="w-4 h-4 text-[#F87171] shrink-0" />
-                  <span>{safetyError}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSafetyError(null)}
-                  className="text-[#FCA5A5] hover:text-white shrink-0"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
-            <React.Suspense fallback={<div className="py-10 text-center text-xs text-[#92999A]">Загрузка каталога упражнений...</div>}>
-              <LazyExerciseLibraryView
-                selectionMode={true}
-                onSelectExercise={(selected) => {
-                  if (replacingTarget !== null) {
-                    handleSelectReplacement(selected);
-                  } else {
-                    handleAddFromLibrary(selected);
-                  }
-                }}
-                onClose={() => {
-                  setReplacingTarget(null);
-                  setShowAddLibraryPicker(null);
-                }}
-              />
-            </React.Suspense>
-          </div>
-        </div>
-      )}
-    </motion.div>
+      <AnimatePresence>
+        {(replacingTarget !== null || showAddLibraryPicker !== null) && (
+          <motion.div
+            variants={modalBackdropVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            className="fixed inset-0 z-60 bg-black/90 backdrop-blur-sm flex items-center justify-center p-3"
+          >
+            <motion.div
+              variants={modalDialogVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="w-full max-w-md bg-[#080D0E] border border-[#252D2F] rounded-2xl max-h-[85vh] flex flex-col overflow-hidden p-3 shadow-2xl space-y-2"
+            >
+              <AnimatePresence>
+                {safetyError && (
+                  <motion.div
+                    variants={toastVariants}
+                    initial="initial"
+                    animate="animate"
+                    exit="exit"
+                    role="alert"
+                    className="p-2.5 rounded-xl bg-[#2B1414] border border-[#5C2626] text-[11px] text-[#FCA5A5] flex items-center justify-between gap-2 shrink-0"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <ShieldAlert className="w-4 h-4 text-[#F87171] shrink-0" />
+                      <span>{safetyError}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSafetyError(null)}
+                      className="text-[#FCA5A5] hover:text-white shrink-0 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+              <React.Suspense fallback={<div className="py-10 text-center text-xs text-[#92999A]">Загрузка каталога упражнений...</div>}>
+                <LazyExerciseLibraryView
+                  selectionMode={true}
+                  onSelectExercise={(selected) => {
+                    if (replacingTarget !== null) {
+                      handleSelectReplacement(selected);
+                    } else {
+                      handleAddFromLibrary(selected);
+                    }
+                  }}
+                  onClose={() => {
+                    setReplacingTarget(null);
+                    setShowAddLibraryPicker(null);
+                  }}
+                />
+              </React.Suspense>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </Modal>
   );
 };

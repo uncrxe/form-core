@@ -1,6 +1,9 @@
 import React from 'react';
+import { motion } from 'motion/react';
 import { AdaptiveRecommendation } from '../types/workout';
 import { AlertTriangle, ShieldAlert, Info, Check, X } from 'lucide-react';
+import { IOS_EASE, EXIT_EASE, androidTapFeedback } from '../utils/animations';
+import { useAppAnimations } from '../context/AnimationContext';
 
 interface AdaptiveLoadBannerProps {
   recommendation: AdaptiveRecommendation;
@@ -13,6 +16,7 @@ export const AdaptiveLoadBanner: React.FC<AdaptiveLoadBannerProps> = ({
   onAccept,
   onDismiss,
 }) => {
+  const { isMotionReduced } = useAppAnimations();
   const isCritical = recommendation.severity === 'critical';
   const isWarning = recommendation.severity === 'warning';
 
@@ -41,7 +45,12 @@ export const AdaptiveLoadBanner: React.FC<AdaptiveLoadBannerProps> = ({
     : 'text-[#58C995]';
 
   return (
-    <section
+    <motion.section
+      layout
+      initial={isMotionReduced ? false : { opacity: 0, y: 8, scale: 0.99 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: -6, scale: 0.99, transition: { duration: 0.14, ease: EXIT_EASE } }}
+      transition={{ duration: 0.24, ease: IOS_EASE }}
       aria-label="Рекомендация адаптивной нагрузки"
       data-testid="adaptive-load-banner"
       data-recommendation-category={recommendation.category}
@@ -127,26 +136,28 @@ export const AdaptiveLoadBanner: React.FC<AdaptiveLoadBannerProps> = ({
 
       {/* 5 & 6. Кнопки подтверждения и отклонения */}
       <div className="flex flex-col sm:flex-row gap-2 pt-0.5">
-        <button
+        <motion.button
           type="button"
+          whileTap={isMotionReduced ? undefined : androidTapFeedback}
           onClick={() => onAccept(recommendation)}
           data-testid="adaptive-load-accept"
           className="flex-1 min-h-[44px] py-2.5 px-4 bg-[#58C995] hover:bg-[#68D7A4] text-[#080D0E] font-extrabold text-xs sm:text-sm rounded-2xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
         >
           <Check className="w-4 h-4 stroke-[2.5]" />
           <span>Принять рекомендацию</span>
-        </button>
+        </motion.button>
 
-        <button
+        <motion.button
           type="button"
+          whileTap={isMotionReduced ? undefined : androidTapFeedback}
           onClick={() => onDismiss(recommendation)}
           data-testid="adaptive-load-dismiss"
           className="sm:w-auto min-h-[44px] py-2.5 px-4 bg-[#161F23] hover:bg-[#1C272C] border border-[#243136] text-[#B6BFC1] hover:text-[#E8E9E7] font-bold text-xs sm:text-sm rounded-2xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
         >
           <X className="w-4 h-4" />
           <span>Отклонить</span>
-        </button>
+        </motion.button>
       </div>
-    </section>
+    </motion.section>
   );
 };

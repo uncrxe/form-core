@@ -1,8 +1,11 @@
-import React, { useState } from 'react';
+import React from 'react';
+import { motion } from 'motion/react';
 import { X, Check, AlertCircle, Dumbbell, Play, Plus, Swords, Trophy, Zap, Bike, Waves, Activity, Moon, Trash2, Edit3, Calendar } from 'lucide-react';
 import { WorkoutSession, SportSession, SPORT_DEFINITIONS, SportType, WeeklyScheduleDay } from '../types/workout';
 import { StorageService } from '../services/storage';
 import { Modal } from './common/Modal';
+import { androidTapFeedback, staggerListContainer, staggerListItem } from '../utils/animations';
+import { useAppAnimations } from '../context/AnimationContext';
 
 interface DayDetailsModalProps {
   dateStr: string;
@@ -33,6 +36,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   onDeleteStrengthSession,
   onClose,
 }) => {
+  const { isMotionReduced } = useAppAnimations();
   // Format Russian date e.g. "29 октября 2026, Четверг"
   const formatDateRu = (iso: string) => {
     try {
@@ -91,8 +95,9 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
       maxWidth="max-w-md"
       footer={
         <div className="grid grid-cols-2 gap-2 w-full">
-          <button
+          <motion.button
             type="button"
+            whileTap={isMotionReduced ? undefined : androidTapFeedback}
             onClick={() => {
               onAddSportSession(dateStr);
               onClose();
@@ -101,10 +106,11 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
           >
             <Plus className="w-3.5 h-3.5 text-[#58C995]" />
             <span>+ Бокс / Спорт</span>
-          </button>
+          </motion.button>
 
-          <button
+          <motion.button
             type="button"
+            whileTap={isMotionReduced ? undefined : androidTapFeedback}
             onClick={() => {
               onStartWorkoutForDay();
               onClose();
@@ -113,11 +119,16 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
           >
             <Play className="w-3.5 h-3.5 fill-black" />
             <span>Силовая сессия</span>
-          </button>
+          </motion.button>
         </div>
       }
     >
-      <div className="space-y-3">
+      <motion.div
+        variants={staggerListContainer}
+        initial={isMotionReduced ? false : 'hidden'}
+        animate="show"
+        className="space-y-3"
+      >
           {/* Current Day Status Badge */}
           <div className="p-2.5 bg-[#080D0E] rounded-xl border border-[#202729] space-y-1.5">
             <div className="flex items-center justify-between">
@@ -223,7 +234,8 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                 Выполненные силовые ({strengthSessions.length})
               </span>
               {strengthSessions.map((sess) => (
-                <div
+                <motion.div
+                  variants={staggerListItem}
                   key={sess.id}
                   className="p-3 bg-[#080D0E] border border-[#202729] rounded-xl space-y-2"
                 >
@@ -278,7 +290,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                   {sess.notes && (
                     <p className="text-[10px] text-[#92999A] italic">«{sess.notes}»</p>
                   )}
-                </div>
+                </motion.div>
               ))}
             </div>
           )}
@@ -293,7 +305,8 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                 const sportDef = SPORT_DEFINITIONS[sp.sportType] || SPORT_DEFINITIONS.other_sport;
 
                 return (
-                  <div
+                  <motion.div
+                    variants={staggerListItem}
                     key={sp.id}
                     className="p-3 bg-[#080D0E] border border-[#202729] rounded-xl space-y-2"
                   >
@@ -356,7 +369,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                     {sp.notes && (
                       <p className="text-[10px] text-[#92999A] italic">«{sp.notes}»</p>
                     )}
-                  </div>
+                  </motion.div>
                 );
               })}
             </div>
@@ -371,7 +384,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
               </p>
             </div>
           )}
-        </div>
+        </motion.div>
     </Modal>
   );
 };

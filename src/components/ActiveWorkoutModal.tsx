@@ -51,6 +51,14 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import {
+  IOS_EASE,
+  IOS_SPRING_SNAPPY,
+  bottomSheetVariants,
+  modalBackdropVariants,
+  modalDialogVariants,
+  toastVariants,
+} from '../utils/animations';
 
 export const AUTOSAVE_DEBOUNCE_MS = 300;
 
@@ -805,27 +813,69 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
     workoutDate: string
   ): PersonalRecordInfo[] => {
     const prs: PersonalRecordInfo[] = [];
+    const customExercises = StorageService.getCustomExercises();
     exList.forEach((ex) => {
-      if (!ex.isBodyweight && !ex.skipped) {
-        const histPR = StorageService.getPersonalRecord(ex.name);
-        let sessionMax = 0;
-        let sessionMaxReps = 0;
-        ex.sets.forEach((s) => {
-          if (s.completed && typeof s.weightKg === 'number' && s.weightKg > sessionMax) {
-            sessionMax = s.weightKg;
-            sessionMaxReps = s.reps;
-          }
-        });
+      if (ex.skipped) return;
+      const bwOnly = isExerciseBodyweightOnly(ex);
+      const entry = findExerciseInUnifiedCatalog(
+        ex.exerciseId,
+        ex.name,
+        customExercises,
+        ex.targetMuscle
+      );
+      const isBw = bwOnly || Boolean(ex.isBodyweight ?? entry?.isBodyweight);
+      const histPR = StorageService.getPersonalRecord(ex.name);
 
-        if (sessionMax > 0 && (!histPR || sessionMax > histPR.maxWeight)) {
-          prs.push({
-            exerciseName: ex.name,
-            weightKg: sessionMax,
-            reps: sessionMaxReps,
-            date: workoutDate,
-            isNew: true,
-          });
+      let sessionMaxWeight = 0;
+      let sessionMaxRepsAtMax = 0;
+      let sessionMaxReps = 0;
+
+      ex.sets.forEach((s) => {
+        if (!s.completed) return;
+        const rawW = typeof s.weightKg === 'number' ? s.weightKg : Number(s.weightKg ?? 0);
+        const w = bwOnly ? 0 : Number.isFinite(rawW) && rawW > 0 ? rawW : 0;
+        const r = Number.isFinite(Number(s.reps)) && Number(s.reps) > 0 ? Number(s.reps) : 0;
+
+        if (!bwOnly && w > 0) {
+          if (w > sessionMaxWeight || (w === sessionMaxWeight && r > sessionMaxRepsAtMax)) {
+            sessionMaxWeight = w;
+            sessionMaxRepsAtMax = r;
+          }
         }
+        if (r > sessionMaxReps && (bwOnly || isBw || w > 0)) {
+          sessionMaxReps = r;
+        }
+      });
+
+      const prevWeight = histPR?.maxWeight ?? 0;
+      const prevRepsAtMax = histPR?.maxRepsAtMax ?? 0;
+      const prevMaxReps = histPR?.maxReps ?? 0;
+
+      if (
+        !bwOnly &&
+        sessionMaxWeight > 0 &&
+        (!histPR ||
+          histPR.maxWeight === null ||
+          sessionMaxWeight > prevWeight ||
+          (sessionMaxWeight === prevWeight && sessionMaxRepsAtMax > prevRepsAtMax))
+      ) {
+        prs.push({
+          exerciseName: ex.name,
+          recordType: 'weight',
+          weightKg: sessionMaxWeight,
+          reps: sessionMaxRepsAtMax,
+          date: workoutDate,
+          isNew: true,
+        });
+      } else if ((bwOnly || isBw) && sessionMaxReps > 0 && (!histPR || sessionMaxReps > prevMaxReps)) {
+        prs.push({
+          exerciseName: ex.name,
+          recordType: 'reps',
+          weightKg: null,
+          reps: sessionMaxReps,
+          date: workoutDate,
+          isNew: true,
+        });
       }
     });
     return prs;
@@ -928,10 +978,10 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
 
   return (
     <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.18 }}
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: 8 }}
+      transition={{ duration: 0.22, ease: IOS_EASE }}
       className="fixed inset-0 z-50 bg-[#080C0E] text-[#E8E9E7] flex flex-col justify-between overflow-hidden select-none font-sans"
     >
       {/* ======================================================== */}
@@ -1029,42 +1079,54 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
         )}
       </AnimatePresence>
 
-      {saveError && !showFinishSummary && (
-        <div
-          role="alert"
-          className="relative z-40 mx-4 mt-1 px-3.5 py-2 rounded-2xl bg-[#2B1414] border border-[#5C2626] text-xs text-[#FCA5A5] flex items-center justify-between gap-2"
-        >
-          <span className="flex-1">{saveError}</span>
-          <button
-            type="button"
-            onClick={() => setSaveError(null)}
-            className="text-[#FCA5A5] hover:text-white p-0.5 cursor-pointer"
-            aria-label="Скрыть ошибку"
+      <AnimatePresence>
+        {saveError && !showFinishSummary && (
+          <motion.div
+            variants={toastVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            role="alert"
+            className="relative z-40 mx-4 mt-1 px-3.5 py-2 rounded-2xl bg-[#2B1414] border border-[#5C2626] text-xs text-[#FCA5A5] flex items-center justify-between gap-2"
           >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
+            <span className="flex-1">{saveError}</span>
+            <button
+              type="button"
+              onClick={() => setSaveError(null)}
+              className="text-[#FCA5A5] hover:text-white p-0.5 cursor-pointer"
+              aria-label="Скрыть ошибку"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      {safetyVetoNotice && (
-        <div
-          role="alert"
-          className="relative z-40 mx-4 mt-1 px-3.5 py-2 rounded-2xl bg-[#2B1414] border border-[#5C2626] text-xs text-[#FCA5A5] flex items-center justify-between gap-2"
-        >
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <ShieldAlert className="w-4 h-4 text-[#F87171] shrink-0" />
-            <span>{safetyVetoNotice}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setSafetyVetoNotice(null)}
-            className="text-[#FCA5A5] hover:text-white p-0.5 cursor-pointer shrink-0"
-            aria-label="Скрыть предупреждение Safety Guard"
+      <AnimatePresence>
+        {safetyVetoNotice && (
+          <motion.div
+            variants={toastVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            role="alert"
+            className="relative z-40 mx-4 mt-1 px-3.5 py-2 rounded-2xl bg-[#2B1414] border border-[#5C2626] text-xs text-[#FCA5A5] flex items-center justify-between gap-2"
           >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <ShieldAlert className="w-4 h-4 text-[#F87171] shrink-0" />
+              <span>{safetyVetoNotice}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSafetyVetoNotice(null)}
+              className="text-[#FCA5A5] hover:text-white p-0.5 cursor-pointer shrink-0"
+              aria-label="Скрыть предупреждение Safety Guard"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {(() => {
         const safetyCtx = getCurrentSafetyContext();
@@ -1157,17 +1219,18 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
                       fill="none"
                     />
                     {/* Progress Arc */}
-                    <circle
+                    <motion.circle
                       cx="50"
                       cy="50"
                       r={radius}
                       stroke="#58C995"
                       strokeWidth="6.5"
                       strokeDasharray={circumference}
-                      strokeDashoffset={strokeDashoffset}
+                      initial={false}
+                      animate={{ strokeDashoffset }}
+                      transition={{ duration: 0.35, ease: IOS_EASE }}
                       strokeLinecap="round"
                       fill="none"
-                      className="transition-all duration-300 ease-out"
                     />
                   </svg>
 
@@ -1182,8 +1245,8 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
                         <span className="text-xl sm:text-2xl font-black text-[#869194] tracking-tight font-mono leading-none">
                           —
                         </span>
-                        <span className="text-[10px] sm:text-[11px] text-[#869194] font-semibold mt-1">
-                          Не задано
+                        <span className="text-[9.5px] sm:text-[10.5px] text-[#869194] font-semibold mt-1 leading-tight">
+                          Подберите вес
                         </span>
                       </>
                     ) : (
@@ -1201,10 +1264,17 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
               );
 
               return (
-                <div
+                <motion.div
                   key={ex.id || exIdx}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    duration: 0.2,
+                    delay: Math.min(exIdx * 0.035, 0.16),
+                    ease: IOS_EASE,
+                  }}
                   data-testid={`exercise-card-${exIdx}`}
-                  className="bg-[#11171A] rounded-[32px] p-4.5 sm:p-5 border border-[#202E34] shadow-xl text-white w-full space-y-3.5 relative overflow-hidden transition-all"
+                  className="bg-[#11171A] rounded-[32px] p-4.5 sm:p-5 border border-[#202E34] shadow-xl text-white w-full space-y-3.5 relative overflow-hidden"
                 >
                   {/* Top Header of Card: Exercise Number Badge, Name, Visualize button */}
                   <div className="flex items-center justify-between pb-1 border-b border-[#182327]">
@@ -1322,11 +1392,12 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
                         const isActive = sIdx === effectiveActiveSetIdx;
 
                         return (
-                          <button
+                          <motion.button
                             key={sIdx}
+                            whileTap={{ scale: 0.88 }}
                             type="button"
                             onClick={() => handleToggleSetComplete(exIdx, sIdx)}
-                            className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-90 ${
+                            className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                               isCompleted
                                 ? 'bg-[#58C995] text-[#080D0E] shadow-[0_0_12px_rgba(88,201,149,0.35)]'
                                 : isActive
@@ -1343,15 +1414,21 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
                             aria-label={`Подход ${st.setNumber}`}
                           >
                             {isCompleted ? (
-                              <Check className="w-4 h-4 sm:w-5 sm:h-5 stroke-[3]" />
+                              <motion.span
+                                initial={{ scale: 0.6 }}
+                                animate={{ scale: 1 }}
+                                transition={IOS_SPRING_SNAPPY}
+                              >
+                                <Check className="w-4 h-4 sm:w-5 sm:h-5 stroke-[3]" />
+                              </motion.span>
                             ) : (
                               <span
-                                className={`w-2 h-2 rounded-full ${
-                                  isActive ? 'bg-[#58C995] animate-pulse' : 'bg-transparent'
+                                className={`w-2 h-2 rounded-full transition-colors ${
+                                  isActive ? 'bg-[#58C995]' : 'bg-transparent'
                                 }`}
                               />
                             )}
-                          </button>
+                          </motion.button>
                         );
                       })}
                     </div>
@@ -1396,7 +1473,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
                           }`}
                           title="Нажмите, чтобы указать вес"
                         >
-                          {displayWeightValue === null ? 'Не задано' : displayWeightValue}
+                          {displayWeightValue === null ? 'Подберите вес' : displayWeightValue}
                         </button>
                         <button
                           type="button"
@@ -1446,7 +1523,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
                   {/* Secondary Capsule Bar matching screenshot: ⏱️ Отдых 90 сек  > */}
                   <div
                     onClick={() => handleStartRestTimer(ex.restSeconds || 90, ex.name)}
-                    className="rounded-2xl bg-[#0C1014] border border-[#182027] hover:border-[#2D3945] py-3 px-4 flex items-center justify-between text-xs font-bold text-[#E8E9E7] shadow-inner cursor-pointer transition-all active:scale-[0.99]"
+                    className="rounded-2xl bg-[#0C1014] border border-[#182027] hover:border-[#2D3945] py-3 px-4 flex items-center justify-between text-xs font-bold text-[#E8E9E7] shadow-inner cursor-pointer transition-colors active:scale-[0.99]"
                   >
                     <div className="flex items-center gap-2 text-xs text-[#8E9CA3]">
                       <Timer className="w-3.5 h-3.5 text-[#58C995]" />
@@ -1456,7 +1533,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
                     </div>
                     <ChevronRight className="w-3.5 h-3.5 text-[#8E9CA3]" />
                   </div>
-                </div>
+                </motion.div>
               );
             })}
 
@@ -1490,55 +1567,75 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
       <AnimatePresence>
         {restSecondsRemaining !== null && (
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 20 }}
+            variants={bottomSheetVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
             className="fixed bottom-4 left-4 right-4 z-40 max-w-md mx-auto"
             style={{ bottom: 'max(env(safe-area-inset-bottom, 0px), 16px)' }}
           >
-            <div className="bg-[#11171A]/95 backdrop-blur-md rounded-[24px] border border-[#202E34] px-4 py-3 flex items-center justify-between text-white shadow-2xl">
-              <button
-                type="button"
-                onClick={() => setIsRestPaused(!isRestPaused)}
-                className="flex items-center gap-3 text-left cursor-pointer flex-1 min-w-0"
-              >
-                <div className="w-10 h-10 rounded-2xl bg-[#182327] text-[#58C995] flex items-center justify-center shrink-0">
-                  <Timer className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-black text-white tabular-nums font-mono">
-                      Отдых {restSecondsRemaining} сек
-                    </span>
-                    {!isRestPaused && (
-                      <span className="w-2 h-2 rounded-full bg-[#58C995] animate-ping" />
-                    )}
+            <div className="bg-[#11171A]/95 backdrop-blur-md rounded-[24px] border border-[#202E34] px-4 py-3 text-white shadow-2xl overflow-hidden relative">
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setIsRestPaused(!isRestPaused)}
+                  className="flex items-center gap-3 text-left cursor-pointer flex-1 min-w-0"
+                >
+                  <div className="w-10 h-10 rounded-2xl bg-[#182327] text-[#58C995] flex items-center justify-center shrink-0">
+                    <Timer className="w-5 h-5" />
                   </div>
-                  <span className="text-[10.5px] text-[#869194] truncate block">
-                    {activeRestExerciseName ? `${activeRestExerciseName} · ` : ''}
-                    {isRestPaused ? 'Пауза' : 'Нажмите для паузы'}
-                  </span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-black text-white tabular-nums font-mono">
+                        Отдых {restSecondsRemaining} сек
+                      </span>
+                      {!isRestPaused && (
+                        <span className="w-2 h-2 rounded-full bg-[#58C995]" />
+                      )}
+                    </div>
+                    <span className="text-[10.5px] text-[#869194] truncate block">
+                      {activeRestExerciseName ? `${activeRestExerciseName} · ` : ''}
+                      {isRestPaused ? 'Пауза' : 'Нажмите для паузы'}
+                    </span>
+                  </div>
+                </button>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <motion.button
+                    whileTap={{ scale: 0.92 }}
+                    type="button"
+                    onClick={() => setRestSecondsRemaining((prev) => (prev || 0) + 15)}
+                    className="px-2.5 py-1.5 bg-[#182327] hover:bg-[#202E34] text-[#58C995] font-bold text-xs rounded-xl cursor-pointer"
+                    title="+15 секунд"
+                  >
+                    +15с
+                  </motion.button>
+
+                  <motion.button
+                    whileTap={{ scale: 0.92 }}
+                    type="button"
+                    onClick={() => setRestSecondsRemaining(null)}
+                    className="px-2.5 py-1.5 bg-[#182327] hover:bg-[#202E34] text-[#869194] hover:text-white font-medium text-xs rounded-xl cursor-pointer"
+                    title="Пропустить отдых"
+                  >
+                    Стоп
+                  </motion.button>
                 </div>
-              </button>
+              </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setRestSecondsRemaining((prev) => (prev || 0) + 15)}
-                  className="px-2.5 py-1.5 bg-[#182327] hover:bg-[#202E34] text-[#58C995] font-bold text-xs rounded-xl cursor-pointer active:scale-90"
-                  title="+15 секунд"
-                >
-                  +15с
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setRestSecondsRemaining(null)}
-                  className="px-2.5 py-1.5 bg-[#182327] hover:bg-[#202E34] text-[#869194] hover:text-white font-medium text-xs rounded-xl cursor-pointer active:scale-90"
-                  title="Пропустить отдых"
-                >
-                  Стоп
-                </button>
+              {/* Subtle smooth countdown progress track */}
+              <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#182327]">
+                <motion.div
+                  className="h-full bg-[#58C995]"
+                  style={{ transformOrigin: 'left center' }}
+                  animate={{
+                    scaleX: Math.max(
+                      0,
+                      Math.min(1, restSecondsRemaining / Math.max(1, activeRestPreset))
+                    ),
+                  }}
+                  transition={{ duration: 0.25, ease: IOS_EASE }}
+                />
               </div>
             </div>
           </motion.div>
@@ -1550,11 +1647,18 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
       {/* ======================================================== */}
       <AnimatePresence>
         {visualizeExercise && (
-          <div className="fixed inset-0 z-60 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+          <motion.div
+            variants={modalBackdropVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            className="fixed inset-0 z-60 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+          >
             <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
+              variants={modalDialogVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
               className="w-full max-w-sm bg-[#11171A] border border-[#253338] rounded-[32px] p-6 text-white shadow-2xl space-y-4"
             >
               <div className="flex items-center justify-between pb-3 border-b border-[#1E282D]">
@@ -1625,7 +1729,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
                 Вернуться к тренировке
               </button>
             </motion.div>
-          </div>
+          </motion.div>
         )}
       </AnimatePresence>
 
@@ -1637,11 +1741,18 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
           const editingExercise = exercises[editingTarget.exIndex];
           const isEditingBwOnly = isExerciseBodyweightOnly(editingExercise);
           return (
-            <div className="fixed inset-0 z-60 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+            <motion.div
+              variants={modalBackdropVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="fixed inset-0 z-60 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+            >
               <motion.div
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
+                variants={modalDialogVariants}
+                initial="initial"
+                animate="animate"
+                exit="exit"
                 className="w-full max-w-xs bg-[#11171A] border border-[#253338] rounded-[32px] p-6 text-white shadow-2xl space-y-4"
               >
                 <div className="flex items-center justify-between pb-2 border-b border-[#1E282D]">
@@ -1671,7 +1782,11 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
                   </div>
                 ) : (
                   <div className="space-y-1.5">
-                    <label className="text-xs text-[#869194] font-medium">Рабочий вес (кг):</label>
+                    <label className="text-xs text-[#869194] font-medium">
+                      {editingExercise?.isBodyweight
+                        ? 'Дополнительный вес (кг, без веса тела):'
+                        : 'Рабочий вес (кг):'}
+                    </label>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
@@ -1692,7 +1807,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
                         step="0.5"
                         min="0"
                         value={editingWeightDraft}
-                        placeholder="Не задано"
+                        placeholder="Подберите вес"
                         onChange={(e) => setEditingWeightDraft(e.target.value)}
                         className="flex-1 bg-[#090E10] border border-[#202E34] rounded-xl py-2 text-center text-lg font-bold font-mono text-white placeholder:text-xs placeholder:font-sans placeholder:text-[#869194] outline-none focus:border-[#58C995]"
                       />
@@ -1764,7 +1879,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
                   Сохранить
                 </button>
               </motion.div>
-            </div>
+            </motion.div>
           );
         })()}
       </AnimatePresence>
@@ -1774,11 +1889,18 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
       {/* ======================================================== */}
       <AnimatePresence>
         {showFinishSummary && (
-          <div className="fixed inset-0 z-60 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+          <motion.div
+            variants={modalBackdropVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            className="fixed inset-0 z-60 bg-black/85 backdrop-blur-md flex items-center justify-center p-4"
+          >
             <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
+              variants={modalDialogVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
               className="w-full max-w-sm bg-[#11171A] border border-[#253338] rounded-[36px] p-6 space-y-4 text-white shadow-2xl"
             >
               <div className="flex items-center justify-between pb-2 border-b border-[#1E282D]">
@@ -1833,7 +1955,14 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
                     </div>
                     {prs.map((p, idx) => (
                       <div key={idx} className="text-white text-[11px]">
-                        • {p.exerciseName}: <span className="font-bold text-[#58C995]">{p.weightKg} кг</span> × {p.reps}
+                        • {p.exerciseName}:{' '}
+                        {typeof p.weightKg === 'number' && p.weightKg > 0 ? (
+                          <>
+                            <span className="font-bold text-[#58C995]">{p.weightKg} кг</span> × {p.reps}
+                          </>
+                        ) : (
+                          <span className="font-bold text-[#58C995]">{p.reps} повт</span>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -1869,7 +1998,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
                 </button>
               </div>
             </motion.div>
-          </div>
+          </motion.div>
         )}
       </AnimatePresence>
 
@@ -1878,27 +2007,45 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
       {/* ======================================================== */}
       <AnimatePresence>
         {showAddExercisePicker && (
-          <div className="fixed inset-0 z-60 bg-black/90 backdrop-blur-md flex items-center justify-center p-3">
-            <div className="w-full max-w-lg bg-[#11171A] border border-[#253338] rounded-[32px] max-h-[88vh] flex flex-col overflow-y-auto p-4 shadow-2xl space-y-3">
-              {safetyVetoNotice && (
-                <div
-                  role="alert"
-                  className="px-3.5 py-2.5 rounded-2xl bg-[#2B1414] border border-[#5C2626] text-xs text-[#FCA5A5] flex items-center justify-between gap-2 shrink-0"
-                >
-                  <div className="flex items-center gap-2 min-w-0 flex-1">
-                    <ShieldAlert className="w-4 h-4 text-[#F87171] shrink-0" />
-                    <span>{safetyVetoNotice}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setSafetyVetoNotice(null)}
-                    className="text-[#FCA5A5] hover:text-white p-0.5 cursor-pointer shrink-0"
-                    aria-label="Скрыть предупреждение Safety Guard"
+          <motion.div
+            variants={modalBackdropVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            className="fixed inset-0 z-60 bg-black/90 backdrop-blur-md flex items-center justify-center p-3"
+          >
+            <motion.div
+              variants={modalDialogVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="w-full max-w-lg bg-[#11171A] border border-[#253338] rounded-[32px] max-h-[88vh] flex flex-col overflow-y-auto p-4 shadow-2xl space-y-3"
+            >
+              <AnimatePresence>
+                {safetyVetoNotice && (
+                  <motion.div
+                    variants={toastVariants}
+                    initial="initial"
+                    animate="animate"
+                    exit="exit"
+                    role="alert"
+                    className="px-3.5 py-2.5 rounded-2xl bg-[#2B1414] border border-[#5C2626] text-xs text-[#FCA5A5] flex items-center justify-between gap-2 shrink-0"
                   >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <ShieldAlert className="w-4 h-4 text-[#F87171] shrink-0" />
+                      <span>{safetyVetoNotice}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSafetyVetoNotice(null)}
+                      className="text-[#FCA5A5] hover:text-white p-0.5 cursor-pointer shrink-0"
+                      aria-label="Скрыть предупреждение Safety Guard"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
               <React.Suspense fallback={<div className="py-10 text-center text-xs text-[#92999A]">Загрузка каталога упражнений...</div>}>
                 <LazyExerciseLibraryView
                   selectionMode={true}
@@ -1911,8 +2058,8 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
                   }}
                 />
               </React.Suspense>
-            </div>
-          </div>
+            </motion.div>
+          </motion.div>
         )}
       </AnimatePresence>
 

@@ -1,10 +1,14 @@
 import React, { useState } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import { WorkoutProgram } from '../types/workout';
 import { generateWorkoutProgram, GeneratorParams } from '../services/programGenerator';
 import { StorageService } from '../services/storage';
+import { isBodyweightOnlyExercise } from '../training-core/catalog';
 import { FormSelect } from './common/FormSelect';
 import { Modal } from './common/Modal';
 import { X, Sparkles, Loader2, Check, AlertCircle, Sliders, Dumbbell, ShieldCheck } from 'lucide-react';
+import { androidTapFeedback, subTabVariants, toastVariants } from '../utils/animations';
+import { useAppAnimations } from '../context/AnimationContext';
 
 interface ProgramGeneratorModalProps {
   onProgramGenerated: (program: WorkoutProgram) => void;
@@ -19,6 +23,7 @@ export const ProgramGeneratorModal: React.FC<ProgramGeneratorModalProps> = ({
   onOpenEquipment,
   onOpenParameters,
 }) => {
+  const { isMotionReduced } = useAppAnimations();
   const savedParams = StorageService.getUserParameters();
   const equipmentList = StorageService.getEquipmentList();
   const activeEquipCount = equipmentList.filter((e) => e.selected || e.owned).length;
@@ -128,25 +133,28 @@ export const ProgramGeneratorModal: React.FC<ProgramGeneratorModalProps> = ({
       footer={
         previewProgram ? (
           <div className="flex gap-2 w-full">
-            <button
+            <motion.button
               type="button"
+              whileTap={isMotionReduced ? undefined : androidTapFeedback}
               onClick={() => setPreviewProgram(null)}
               className="flex-1 py-2.5 bg-[#182327] hover:bg-[#202E34] text-[#92999A] font-semibold text-xs rounded-xl transition-colors cursor-pointer"
             >
               Назад
-            </button>
-            <button
+            </motion.button>
+            <motion.button
               type="button"
+              whileTap={isMotionReduced ? undefined : androidTapFeedback}
               onClick={handleSavePreview}
               className="flex-1 py-2.5 bg-[#58C995] hover:bg-[#68d7a4] text-black font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 shadow-md transition-colors cursor-pointer"
             >
               <Check className="w-4 h-4" />
               <span>Сохранить в программы</span>
-            </button>
+            </motion.button>
           </div>
         ) : (
-          <button
+          <motion.button
             type="button"
+            whileTap={isMotionReduced ? undefined : androidTapFeedback}
             onClick={() => {
               const form = document.getElementById('program-generator-form') as HTMLFormElement;
               if (form) form.requestSubmit();
@@ -165,13 +173,23 @@ export const ProgramGeneratorModal: React.FC<ProgramGeneratorModalProps> = ({
                 <span>Сгенерировать программу</span>
               </>
             )}
-          </button>
+          </motion.button>
         )
       }
     >
       <div className="space-y-3.5">
+        <AnimatePresence mode="wait" initial={false}>
         {!previewProgram ? (
-          <form id="program-generator-form" onSubmit={handleGenerate} className="space-y-3.5">
+          <motion.form
+            key="generator-form"
+            variants={subTabVariants}
+            initial={isMotionReduced ? false : 'initial'}
+            animate="animate"
+            exit="exit"
+            id="program-generator-form"
+            onSubmit={handleGenerate}
+            className="space-y-3.5"
+          >
             {/* Sync bar */}
             <div className="flex items-center justify-between p-2.5 bg-[#080D0E] border border-[#202729] rounded-xl text-xs">
               <div className="flex items-center gap-2 text-[#92999A]">
@@ -256,18 +274,19 @@ export const ProgramGeneratorModal: React.FC<ProgramGeneratorModalProps> = ({
               </label>
               <div className="flex gap-1.5">
                 {DAYS_LIST.map((d) => (
-                  <button
+                  <motion.button
                     type="button"
                     key={d}
+                    whileTap={isMotionReduced ? undefined : { scale: 0.92 }}
                     onClick={() => toggleDay(d)}
-                    className={`flex-1 py-1.5 text-xs font-bold rounded-lg border transition-all ${
+                    className={`flex-1 py-1.5 text-xs font-bold rounded-lg border transition-colors cursor-pointer ${
                       preferredDays.includes(d)
                         ? 'border-[#58C995] bg-[#14231b] text-[#58C995]'
                         : 'border-[#252D2F] bg-[#080D0E] text-[#92999A]'
                     }`}
                   >
                     {d}
-                  </button>
+                  </motion.button>
                 ))}
               </div>
             </div>
@@ -286,16 +305,31 @@ export const ProgramGeneratorModal: React.FC<ProgramGeneratorModalProps> = ({
               />
             </div>
 
-            {statusMessage && (
-              <div className="p-2.5 bg-[#080D0E] border border-[#202729] rounded-xl flex items-center gap-2 text-xs text-[#c7c9c7]">
-                <AlertCircle className="w-4 h-4 text-[#58C995] shrink-0" />
-                <span>{statusMessage}</span>
-              </div>
-            )}
-          </form>
+            <AnimatePresence>
+              {statusMessage && (
+                <motion.div
+                  variants={toastVariants}
+                  initial="initial"
+                  animate="animate"
+                  exit="exit"
+                  className="p-2.5 bg-[#080D0E] border border-[#202729] rounded-xl flex items-center gap-2 text-xs text-[#c7c9c7]"
+                >
+                  <AlertCircle className="w-4 h-4 text-[#58C995] shrink-0" />
+                  <span>{statusMessage}</span>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </motion.form>
         ) : (
           /* Preview and review generated program */
-          <div className="space-y-4">
+          <motion.div
+            key="generator-preview"
+            variants={subTabVariants}
+            initial={isMotionReduced ? false : 'initial'}
+            animate="animate"
+            exit="exit"
+            className="space-y-4"
+          >
             <div>
               <span className="text-[11px] font-bold text-[#58C995] uppercase tracking-wider block mb-1">
                 Готово к сохранению
@@ -321,23 +355,32 @@ export const ProgramGeneratorModal: React.FC<ProgramGeneratorModalProps> = ({
                   </div>
 
                   <div className="space-y-1">
-                    {day.exercises.map((ex, eIdx) => (
-                      <div
-                        key={eIdx}
-                        className="flex items-center justify-between text-[11px] py-1 px-2 bg-[#101719] rounded-lg"
-                      >
-                        <span className="text-[#c7c9c7]">{ex.name}</span>
-                        <span className="text-[#92999A] tabular-nums">
-                          {ex.sets} × {ex.reps} {ex.targetWeight > 0 ? `(${ex.targetWeight} кг)` : ''}
-                        </span>
-                      </div>
-                    ))}
+                    {day.exercises.map((ex, eIdx) => {
+                      const bwOnly = isBodyweightOnlyExercise(ex);
+                      const weightLabel = bwOnly
+                        ? 'Собственный вес'
+                        : ex.targetWeight > 0
+                        ? `${ex.isBodyweight ? '+' : ''}${ex.targetWeight} кг`
+                        : 'Подберите вес';
+                      return (
+                        <div
+                          key={eIdx}
+                          className="flex items-center justify-between text-[11px] py-1 px-2 bg-[#101719] rounded-lg"
+                        >
+                          <span className="text-[#c7c9c7]">{ex.name}</span>
+                          <span className="text-[#92999A] tabular-nums">
+                            {ex.sets} × {ex.reps} ({weightLabel})
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               ))}
             </div>
-          </div>
+          </motion.div>
         )}
+        </AnimatePresence>
       </div>
     </Modal>
   );

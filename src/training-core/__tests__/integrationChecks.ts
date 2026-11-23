@@ -1239,6 +1239,7 @@ export async function runAppHooksRegressionCheck(): Promise<TestCaseResult> {
       details: err?.message || String(err),
     };
   } finally {
+    await new Promise((r) => setTimeout(r, 20));
     console.error = originalConsoleError;
     ctx.cleanup();
   }
@@ -1311,6 +1312,7 @@ export async function runStartupAndRecoveryScreenUiTests(): Promise<TestCaseResu
           throw new Error('После автовосстановления профиль должен остаться исходным');
         }
         flushSync(() => root.unmount());
+        await new Promise((r) => setTimeout(r, 20));
       } finally {
         ctx.cleanup();
       }
@@ -1367,6 +1369,7 @@ export async function runStartupAndRecoveryScreenUiTests(): Promise<TestCaseResu
           throw new Error('После восстановления обычная запись обязана снова работать');
         }
         flushSync(() => root.unmount());
+        await new Promise((r) => setTimeout(r, 20));
       } finally {
         ctx.cleanup();
       }
@@ -2427,8 +2430,8 @@ export async function runProgramGeneratorIntegrationTests(): Promise<TestCaseRes
             if (day1.exercises[0].isBodyweight !== false) {
               throw new Error('isBodyweight должен браться из каталога, а не из сырого ответа AI');
             }
-            if (day1.exercises[0].targetWeight !== 0) {
-              throw new Error('targetWeight в шаблоне должен быть 0');
+            if (!(day1.exercises[0].targetWeight > 0) || day1.exercises[0].targetWeightOrigin !== 'auto') {
+              throw new Error(`targetWeight в шаблоне должен быть обоснованно подобран (> 0, origin=auto), получено ${day1.exercises[0].targetWeight} (${day1.exercises[0].targetWeightOrigin})`);
             }
             if (day1.targetMuscleGroups[1] !== 'lats') {
               throw new Error(`Ожидалась нормализация 'back' -> 'lats', получено ${day1.targetMuscleGroups[1]}`);
@@ -3739,9 +3742,9 @@ export async function runActiveWorkoutAutosaveTests(): Promise<TestCaseResult[]>
       }
     );
 
-    // 6. Упражнение с отягощением без истории: отображает «Не задано», не подставляет 0, сохраняет введённый вес и переносит в следующую тренировку
+    // 6. Упражнение с отягощением без истории и без данных уровня: отображает «Подберите вес», не подставляет 0, сохраняет введённый вес и переносит в следующую тренировку
     await runScenario(
-      'Упражнение с отягощением без истории показывает «Не задано», позволяет задать вес, сохраняет в черновике и подставляет при повторном запуске',
+      'Упражнение с отягощением без истории показывает «Подберите вес», позволяет задать вес, сохраняет в черновике и подставляет при повторном запуске',
       async () => {
         const { resolveInitialExerciseSets } = await import('../../services/storage');
         const ctx = setupReactDomTestEnv();
@@ -3802,8 +3805,8 @@ export async function runActiveWorkoutAutosaveTests(): Promise<TestCaseResult[]>
           const card = container.querySelector('[data-testid="exercise-card-0"]');
           if (!card) throw new Error('Карточка упражнения не найдена');
           const gaugeText = card.querySelector('[data-testid="weight-gauge-0"]')?.textContent || '';
-          if (!gaugeText.includes('Не задано') || gaugeText.includes('0 кг')) {
-            throw new Error(`Без истории ожидалось «Не задано», получено: «${gaugeText}»`);
+          if (!gaugeText.includes('Подберите вес') || gaugeText.includes('0 кг')) {
+            throw new Error(`Без истории ожидалось «Подберите вес», получено: «${gaugeText}»`);
           }
 
           // Открываем модалку редактирования: поле веса должно быть пустым, а изменение только повторов не должно сбрасывать null в 0
@@ -3829,8 +3832,8 @@ export async function runActiveWorkoutAutosaveTests(): Promise<TestCaseResult[]>
           flushSyncFn(() => modalSaveBtn.click());
 
           const afterRepsOnlyGauge = card.querySelector('[data-testid="weight-gauge-0"]')?.textContent || '';
-          if (!afterRepsOnlyGauge.includes('Не задано')) {
-            throw new Error(`После изменения только повторов вес должен оставаться «Не задано», получено: «${afterRepsOnlyGauge}»`);
+          if (!afterRepsOnlyGauge.includes('Подберите вес')) {
+            throw new Error(`После изменения только повторов вес должен оставаться «Подберите вес», получено: «${afterRepsOnlyGauge}»`);
           }
 
           // Вводим рабочий вес 24 кг через модалку
@@ -3907,7 +3910,7 @@ export async function runActiveWorkoutAutosaveTests(): Promise<TestCaseResult[]>
             }
           }
 
-          return 'Вес без истории отображается как «Не задано», вводится вручную, переживает рестарт черновика и подставляется в следующую тренировку';
+          return 'Вес без истории отображается как «Подберите вес», вводится вручную, переживает рестарт черновика и подставляется в следующую тренировку';
         } finally {
           try {
             flushSyncFn(() => root.unmount());
@@ -4023,8 +4026,8 @@ export async function runActiveWorkoutAutosaveTests(): Promise<TestCaseResult[]>
           const card1 = container.querySelector('[data-testid="exercise-card-1"]');
           if (!card1) throw new Error('Карточка pullup_bar не найдена');
           const gauge1 = card1.querySelector('[data-testid="weight-gauge-1"]') as HTMLButtonElement | null;
-          if (!gauge1 || !(gauge1.textContent || '').includes('Не задано')) {
-            throw new Error(`Для упражнения на турнике без истории ожидалось «Не задано», получено: «${gauge1?.textContent}»`);
+          if (!gauge1 || !(gauge1.textContent || '').includes('Подберите вес')) {
+            throw new Error(`Для упражнения на турнике без истории ожидалось «Подберите вес», получено: «${gauge1?.textContent}»`);
           }
           if (gauge1.tagName !== 'BUTTON') {
             throw new Error('Для упражнения на турнике датчик веса должен быть кликабельным');
@@ -4103,6 +4106,7 @@ export async function runWorkoutsTabUxTests(): Promise<TestCaseResult[]> {
 
   const originalConsoleError = console.error;
   let prevSkipAnimations: boolean | undefined;
+  let prevSkipMotion: boolean | undefined;
 
   try {
     console.error = () => {};
@@ -4112,15 +4116,18 @@ export async function runWorkoutsTabUxTests(): Promise<TestCaseResult[]> {
     let flushSyncFn: any;
 
     try {
-      const [{ createRoot, flushSync }, fm, mod] = await Promise.all([
+      const [{ createRoot, flushSync }, fm, mr, mod] = await Promise.all([
         getReactDomHelpers(),
         import('framer-motion'),
+        import('motion/react'),
         import('../../components/WorkoutsTab'),
       ]);
       createRootFn = createRoot;
       flushSyncFn = flushSync;
       prevSkipAnimations = fm.MotionGlobalConfig.skipAnimations;
+      prevSkipMotion = mr.MotionGlobalConfig.skipAnimations;
       fm.MotionGlobalConfig.skipAnimations = true;
+      mr.MotionGlobalConfig.skipAnimations = true;
       WorkoutsTab = mod.WorkoutsTab;
     } finally {
       await new Promise((r) => setTimeout(r, 20));
@@ -4469,6 +4476,10 @@ export async function runWorkoutsTabUxTests(): Promise<TestCaseResult[]> {
     if (prevSkipAnimations !== undefined) {
       const { MotionGlobalConfig } = await import('framer-motion');
       MotionGlobalConfig.skipAnimations = prevSkipAnimations;
+    }
+    if (prevSkipMotion !== undefined) {
+      const { MotionGlobalConfig } = await import('motion/react');
+      MotionGlobalConfig.skipAnimations = prevSkipMotion;
     }
     console.error = originalConsoleError;
   }
@@ -5583,6 +5594,356 @@ export async function runCalendarRealDataTests(): Promise<TestCaseResult[]> {
   return results;
 }
 
+export async function runPersonalRecordsUiTests(): Promise<TestCaseResult[]> {
+  const group = 'Personal Records UI';
+  const results: TestCaseResult[] = [];
+  const originalConsoleError = console.error;
+  let prevSkipMotion: boolean | undefined;
+  let prevSkipFramer: boolean | undefined;
 
+  try {
+    console.error = () => {};
+    const envInit = setupReactDomTestEnv();
+    let createRootFn: any;
+    let flushSyncFn: any;
+    let ExerciseProgressModal: any;
+    let WorkoutsTab: any;
+    let ProfileTab: any;
 
+    try {
+      const [{ createRoot, flushSync }, mReact, fMotion, progMod, workoutsMod, profileMod] = await Promise.all([
+        getReactDomHelpers(),
+        import('motion/react'),
+        import('framer-motion'),
+        import('../../components/ExerciseProgressModal'),
+        import('../../components/WorkoutsTab'),
+        import('../../components/ProfileTab'),
+      ]);
+      createRootFn = createRoot;
+      flushSyncFn = flushSync;
+      prevSkipMotion = mReact.MotionGlobalConfig.skipAnimations;
+      prevSkipFramer = fMotion.MotionGlobalConfig.skipAnimations;
+      mReact.MotionGlobalConfig.skipAnimations = true;
+      fMotion.MotionGlobalConfig.skipAnimations = true;
+      ExerciseProgressModal = progMod.ExerciseProgressModal;
+      WorkoutsTab = workoutsMod.WorkoutsTab;
+      ProfileTab = profileMod.ProfileTab;
+    } finally {
+      envInit.cleanup();
+    }
 
+    const runScenario = async (name: string, fn: () => Promise<string>) => {
+      try {
+        const details = await fn();
+        results.push({ group, name, passed: true, details });
+      } catch (err: any) {
+        results.push({
+          group,
+          name,
+          passed: false,
+          details: err?.message || String(err),
+        });
+      }
+    };
+
+    const noop = () => undefined;
+
+    await runScenario(
+      'ExerciseProgressModal скрывает «Макс. вес» для strictly bodyweight-only и не показывает «0 кг» для комбинированных без доп. отягощения',
+      async () => {
+        const ctx = setupReactDomTestEnv();
+        const container = ctx.dom.window.document.getElementById('root')!;
+        const root = createRootFn(container);
+
+        try {
+          ctx.store.set('form_schema_version_v1', '11');
+          StorageService.saveWorkoutSession({
+            id: 'ui_pr_s1',
+            name: 'База',
+            date: '2026-11-10',
+            startTime: '12:00',
+            durationMinutes: 40,
+            totalVolumeKg: 500,
+            completedSets: 2,
+            status: 'completed',
+            exercises: [
+              {
+                id: 'u_push',
+                exerciseId: 'pushups_classic',
+                name: 'Отжимания классические',
+                targetMuscle: 'chest_mid',
+                isBodyweight: true,
+                requiredEquipment: 'bodyweight',
+                restSeconds: 60,
+                sets: [{ setNumber: 1, weightKg: 0, reps: 22, completed: true }],
+              },
+              {
+                id: 'u_pull',
+                exerciseId: 'pullups_classic',
+                name: 'Подтягивания широким хватом',
+                targetMuscle: 'lats',
+                isBodyweight: true,
+                requiredEquipment: 'pullup_bar',
+                restSeconds: 90,
+                sets: [{ setNumber: 1, weightKg: 0, reps: 14, completed: true }],
+              },
+            ],
+          });
+
+          // 1. Strictly bodyweight-only
+          flushSyncFn(() => {
+            root.render(
+              React.createElement(ExerciseProgressModal, {
+                key: 'pushups_classic',
+                exercise: {
+                  id: 'pushups_classic',
+                  name: 'Отжимания классические',
+                  primaryMuscle: 'chest_mid',
+                  isBodyweight: true,
+                  requiredEquipment: 'bodyweight',
+                },
+                onClose: noop,
+              })
+            );
+          });
+
+          const portalBody = ctx.dom.window.document.body;
+          const bwText = portalBody.textContent || '';
+          if (!bwText.includes('Отжимания классические')) {
+            throw new Error(`ExerciseProgressModal не отрендерился для pushups_classic: ${bwText}`);
+          }
+          if (bwText.includes('Макс. вес')) {
+            throw new Error('Вкладка «Макс. вес» не должна отображаться для strictly bodyweight-only');
+          }
+          if (!bwText.includes('Рекорд (PR)22повт') && (!bwText.includes('22') || !bwText.includes('повт'))) {
+            throw new Error(`Ожидался рекорд 22 повт для отжиманий, получено: ${bwText}`);
+          }
+          if (bwText.includes('Рекорд (PR)0кг')) {
+            throw new Error(`На экране strictly bodyweight-only Рекорд (PR) не должен быть 0 кг: ${bwText}`);
+          }
+
+          // 2. Combined unweighted (0 kg)
+          flushSyncFn(() => {
+            root.render(
+              React.createElement(ExerciseProgressModal, {
+                key: 'pullups_classic',
+                exercise: {
+                  id: 'pullups_classic',
+                  name: 'Подтягивания широким хватом',
+                  primaryMuscle: 'lats',
+                  isBodyweight: true,
+                  requiredEquipment: 'pullup_bar',
+                },
+                onClose: noop,
+              })
+            );
+          });
+
+          const combText = portalBody.textContent || '';
+          if (!combText.includes('Подтягивания широким хватом')) {
+            throw new Error(`ExerciseProgressModal не отрендерился для подтягиваний: ${combText}`);
+          }
+          if (!combText.includes('14') || !combText.includes('повт')) {
+            throw new Error(`По умолчанию для подтягиваний без веса должен открываться график повторений (14 повт), получено: ${combText}`);
+          }
+
+          const maxWeightTab = Array.from(portalBody.querySelectorAll('button')).find((b) =>
+            (b.textContent || '').includes('Макс. вес')
+          );
+          if (!maxWeightTab) {
+            throw new Error('Для комбинированного упражнения вкладка «Макс. вес» должна оставаться доступной');
+          }
+          flushSyncFn(() => maxWeightTab.click());
+          const combWeightText = portalBody.textContent || '';
+          if (!combWeightText.includes('Рекорд (PR)—') || combWeightText.includes('Рекорд (PR)0кг')) {
+            throw new Error(`Во вкладке «Макс. вес» без доп. веса Рекорд (PR) должен показывать «—», а не «0 кг»: ${combWeightText}`);
+          }
+
+          return 'ExerciseProgressModal корректно скрывает «Макс. вес» для bodyweight-only и не выводит «0 кг» для комбинированных';
+        } finally {
+          try {
+            flushSyncFn(() => root.unmount());
+          } catch {
+            // ignore
+          }
+          await new Promise((r) => setTimeout(r, 15));
+          ctx.cleanup();
+        }
+      }
+    );
+
+    await runScenario(
+      'WorkoutsTab и ProfileTab корректно отображают PR для турника по повторениям при 0 кг и +вес кг при доп. отягощении',
+      async () => {
+        const ctx = setupReactDomTestEnv();
+        const container = ctx.dom.window.document.getElementById('root')!;
+        const root = createRootFn(container);
+
+        try {
+          ctx.store.set('form_schema_version_v1', '11');
+          StorageService.updateProfile({ name: 'Тест', weightKg: 78 });
+          StorageService.saveWorkoutSession({
+            id: 'ui_tab_s1',
+            name: 'Турник без веса',
+            date: '2026-11-11',
+            startTime: '18:00',
+            durationMinutes: 40,
+            totalVolumeKg: 600,
+            completedSets: 2,
+            status: 'completed',
+            exercises: [
+              {
+                id: 'tp_pull_1',
+                exerciseId: 'pullups_classic',
+                name: 'Подтягивания широким хватом',
+                targetMuscle: 'lats',
+                isBodyweight: true,
+                requiredEquipment: 'pullup_bar',
+                restSeconds: 90,
+                sets: [{ setNumber: 1, weightKg: 0, reps: 16, completed: true }],
+              },
+              {
+                id: 'tp_bench_zero',
+                exerciseId: 'barbell_bench_press_flat',
+                name: 'Жим штанги лежа',
+                targetMuscle: 'chest_mid',
+                isBodyweight: false,
+                requiredEquipment: 'barbell',
+                restSeconds: 90,
+                sets: [{ setNumber: 1, weightKg: 0, reps: 10, completed: true }],
+              },
+            ],
+          });
+
+          const sessions1 = StorageService.getWorkoutSessions();
+          const profile = StorageService.getProfile();
+          const emptyStats = StorageService.getMuscleStats();
+
+          // Проверяем WorkoutsTab -> История
+          flushSyncFn(() => {
+            root.render(
+              React.createElement(WorkoutsTab, {
+                programs: [],
+                sessions: sessions1,
+                weeklySchedule: [],
+                requestedSubTab: { tab: 'history' },
+                onStartProgramWorkout: noop,
+                onStartCustomQuickWorkout: noop,
+                onCreateProgram: noop,
+                onGenerateProgram: noop,
+                onEditProgram: noop,
+                onDuplicateProgram: noop,
+                onDeleteProgram: noop,
+                onDeleteSession: noop,
+              })
+            );
+          });
+
+          const wtText1 = container.textContent || '';
+          if (!wtText1.includes('16 повт')) {
+            throw new Error(`WorkoutsTab должен показывать «16 повт» для подтягиваний без веса: ${wtText1}`);
+          }
+          if (wtText1.includes('0 кг')) {
+            throw new Error(`WorkoutsTab не должен выводить «0 кг» в личных рекордах: ${wtText1}`);
+          }
+
+          // Проверяем ProfileTab -> вкладка «Турник» (без веса)
+          flushSyncFn(() => {
+            root.render(
+              React.createElement(ProfileTab, {
+                profile,
+                onUpdateProfile: noop,
+                muscleStats: emptyStats,
+                sessions: sessions1,
+                onOpenEquipment: noop,
+                onOpenParameters: noop,
+                onOpenSettings: noop,
+              })
+            );
+          });
+
+          const pullupsTabBtn = Array.from(container.querySelectorAll('button')).find(
+            (b) => (b.textContent || '').trim() === 'Турник'
+          );
+          if (!pullupsTabBtn) throw new Error('Вкладка «Турник» в ProfileTab не найдена');
+          flushSyncFn(() => pullupsTabBtn.click());
+
+          const profText1 = container.textContent || '';
+          if (!profText1.includes('16 повт (макс)')) {
+            throw new Error(`ProfileTab при 0 кг должен показывать «16 повт (макс)», получено: ${profText1}`);
+          }
+
+          // Добавляем тренировку с доп. весом +15 кг × 8
+          StorageService.saveWorkoutSession({
+            id: 'ui_tab_s2',
+            name: 'Турник с блином',
+            date: '2026-11-14',
+            startTime: '18:00',
+            durationMinutes: 45,
+            totalVolumeKg: 900,
+            completedSets: 1,
+            status: 'completed',
+            exercises: [
+              {
+                id: 'tp_pull_2',
+                exerciseId: 'pullups_classic',
+                name: 'Подтягивания широким хватом',
+                targetMuscle: 'lats',
+                isBodyweight: true,
+                requiredEquipment: 'pullup_bar',
+                restSeconds: 90,
+                sets: [{ setNumber: 1, weightKg: 15, reps: 8, completed: true }],
+              },
+            ],
+          });
+
+          const sessions2 = StorageService.getWorkoutSessions();
+          flushSyncFn(() => {
+            root.render(
+              React.createElement(ProfileTab, {
+                profile,
+                onUpdateProfile: noop,
+                muscleStats: emptyStats,
+                sessions: sessions2,
+                onOpenEquipment: noop,
+                onOpenParameters: noop,
+                onOpenSettings: noop,
+              })
+            );
+          });
+          const pullupsTabBtn2 = Array.from(container.querySelectorAll('button')).find(
+            (b) => (b.textContent || '').trim() === 'Турник'
+          );
+          flushSyncFn(() => pullupsTabBtn2?.click());
+
+          const profText2 = container.textContent || '';
+          if (!profText2.includes('+15 кг (макс)')) {
+            throw new Error(`ProfileTab с доп. отягощением должен показывать «+15 кг (макс)», получено: ${profText2}`);
+          }
+
+          return 'WorkoutsTab и ProfileTab корректно отображают «16 повт» без веса, «+15 кг» с отягощением и скрывают «0 кг»';
+        } finally {
+          try {
+            flushSyncFn(() => root.unmount());
+          } catch {
+            // ignore
+          }
+          await new Promise((r) => setTimeout(r, 15));
+          ctx.cleanup();
+        }
+      }
+    );
+  } finally {
+    if (prevSkipMotion !== undefined) {
+      const { MotionGlobalConfig } = await import('motion/react');
+      MotionGlobalConfig.skipAnimations = prevSkipMotion;
+    }
+    if (prevSkipFramer !== undefined) {
+      const { MotionGlobalConfig } = await import('framer-motion');
+      MotionGlobalConfig.skipAnimations = prevSkipFramer;
+    }
+    console.error = originalConsoleError;
+  }
+
+  return results;
+}

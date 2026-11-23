@@ -7,7 +7,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { StorageService, resolveInitialExerciseSets } from './services/storage';
 import { SafeWriteResult, StartupRecoveryResolution } from './services/migrations';
-import { findExerciseInUnifiedCatalog } from './training-core/catalog';
+import { findExerciseInUnifiedCatalog, isBodyweightOnlyExercise } from './training-core/catalog';
 import { normalizeMuscleKeyPure, normalizeMuscleListPure } from './training-core/muscles';
 import { formatLocalIsoDate } from './training-core/dateUtils';
 import {
@@ -34,7 +34,7 @@ import {
 } from './types/workout';
 import type { AdaptiveLoadAnalysis } from './training-core/adaptiveLoad';
 import { AnimationProvider } from './context/AnimationContext';
-import { tabContentVariants } from './utils/animations';
+import { tabContentVariants, toastVariants } from './utils/animations';
 import { BottomNavigation, TabType } from './components/BottomNavigation';
 import { OverviewTab } from './components/OverviewTab';
 import { WorkoutsTab } from './components/WorkoutsTab';
@@ -284,6 +284,7 @@ function MainAppContent() {
     const now = new Date();
     const todayStr = overrideDate || formatLocalIsoDate(now);
     const customExercises = StorageService.getCustomExercises();
+    const activeProgram = programs.find((p) => p.id === programId);
 
     // Create an immutable snapshot of the program day and planned exercises
     const programSnapshot: ProgramSnapshot = {
@@ -292,15 +293,34 @@ function MainAppContent() {
       dayId: day.id,
       dayName: day.dayName,
       targetMuscleGroups: day.targetMuscleGroups ? [...day.targetMuscleGroups] : undefined,
-      plannedExercises: (day.exercises || []).map((ex) => ({
-        name: ex.name,
-        targetMuscle: normalizeMuscleKeyPure(ex.targetMuscle) || ex.targetMuscle,
-        sets: ex.sets || 3,
-        reps: ex.reps || 10,
-        targetWeight: ex.isBodyweight ? 0 : (ex.targetWeight || 0),
-        isBodyweight: Boolean(ex.isBodyweight),
-        restSeconds: ex.restSeconds || 90,
-      })),
+      plannedExercises: (day.exercises || []).map((ex) => {
+        const catalogEntry = findExerciseInUnifiedCatalog(
+          ex.exerciseId,
+          ex.name,
+          customExercises,
+          ex.targetMuscle
+        );
+        const bwOnly = isBodyweightOnlyExercise(
+          {
+            exerciseId: ex.exerciseId || catalogEntry?.id,
+            name: ex.name,
+            targetMuscle: ex.targetMuscle || catalogEntry?.primaryMuscle,
+            isBodyweight:
+              typeof ex.isBodyweight === 'boolean' ? ex.isBodyweight : catalogEntry?.isBodyweight,
+            requiredEquipment: ex.requiredEquipment || catalogEntry?.requiredEquipment,
+          },
+          customExercises
+        );
+        return {
+          name: ex.name,
+          targetMuscle: normalizeMuscleKeyPure(ex.targetMuscle) || ex.targetMuscle,
+          sets: ex.sets || 3,
+          reps: ex.reps || 10,
+          targetWeight: bwOnly ? 0 : (ex.targetWeight || 0),
+          isBodyweight: Boolean(ex.isBodyweight),
+          restSeconds: ex.restSeconds || 90,
+        };
+      }),
     };
 
     const startTs = now.getTime();
@@ -360,7 +380,9 @@ function MainAppContent() {
             setsCount: ex.sets || 3,
             defaultReps: ex.reps || 10,
             explicitTargetWeight: ex.targetWeight,
+            explicitTargetWeightOrigin: ex.targetWeightOrigin,
             isBodyweight: resolvedIsBodyweight,
+            goal: activeProgram?.goal,
           }),
         };
       }),
@@ -665,37 +687,6 @@ function MainAppContent() {
     setInspectingDay(null);
   };
 
-  // Export JSON backup
-  const handleExportData = (): SafeWriteResult => {
-    try {
-      const json = StorageService.exportBackupJson();
-      const blob = new Blob([json], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `FORM_workout_backup_${formatLocalIsoDate(new Date())}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      return { ok: true, error: null };
-    } catch (err: any) {
-      const msg = err?.message || 'Не удалось сформировать файл резервной копии.';
-      setStorageErrorNotice(msg);
-      return { ok: false, error: msg };
-    }
-  };
-
-  // Import JSON backup
-  const handleImportData = (jsonStr: string): SafeWriteResult => {
-    const res = StorageService.importBackupJsonWithResult(jsonStr);
-    if (res.ok) {
-      setStorageErrorNotice(null);
-      reloadData();
-    } else {
-      setStorageErrorNotice(res.error || 'Не удалось импортировать резервную копию.');
-    }
-    return res;
-  };
-
   // Save weekly schedule
   const handleSaveWeeklySchedule = (newSchedule: WeeklyScheduleDay[]) => {
     const res = StorageService.saveWeeklySchedule(newSchedule);
@@ -765,53 +756,60 @@ function MainAppContent() {
       <div className="h-full min-h-[100dvh] w-full bg-[#080D0E] text-[#E8E9E7] flex justify-center selection:bg-[#58C995] selection:text-black overflow-hidden">
         {/* Mobile Smartphone Frame Container */}
         <div className="w-full max-w-md h-full bg-[#080D0E] flex flex-col relative px-3.5 sm:px-4 pt-0 pb-0 sm:border-x sm:border-[#161E21] shadow-2xl overflow-hidden">
-          {(storageErrorNotice || corruptedKeysCount > 0) && (
-            <div
-              role="alert"
-              className="mb-2 px-3 py-2 rounded-2xl bg-[#2B1414] border border-[#5C2626] text-[11px] text-[#FCA5A5] flex items-center justify-between gap-2 shrink-0"
-            >
-              <div className="min-w-0 flex-1">
-                <strong className="text-[#F87171] block">
-                  {corruptedKeysCount > 0
-                    ? `Обнаружены повреждённые ключи (${corruptedKeysCount})`
-                    : 'Ошибка сохранения данных'}
-                </strong>
-                <span className="truncate block">
-                  {storageErrorNotice ||
-                    'Повреждённый раздел заблокирован от перезаписи. Откройте настройки → Данные.'}
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setShowSettings(true)}
-                  className="px-2 py-1 rounded-lg bg-[#3A1C1C] hover:bg-[#4B2323] text-white font-bold text-[10px] cursor-pointer"
-                >
-                  Данные
-                </button>
-                {storageErrorNotice && (
+          <AnimatePresence>
+            {(storageErrorNotice || corruptedKeysCount > 0) && (
+              <motion.div
+                key="storage-error-banner"
+                role="alert"
+                variants={toastVariants}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                className="mb-2 px-3 py-2 rounded-2xl bg-[#2B1414] border border-[#5C2626] text-[11px] text-[#FCA5A5] flex items-center justify-between gap-2 shrink-0"
+              >
+                <div className="min-w-0 flex-1">
+                  <strong className="text-[#F87171] block">
+                    {corruptedKeysCount > 0
+                      ? `Обнаружены повреждённые ключи (${corruptedKeysCount})`
+                      : 'Ошибка сохранения данных'}
+                  </strong>
+                  <span className="truncate block">
+                    {storageErrorNotice ||
+                      'Повреждённый раздел заблокирован от перезаписи. Откройте настройки → Данные.'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
-                    onClick={() => {
-                      StorageService.clearLastWriteError();
-                      setStorageErrorNotice(null);
-                    }}
-                    className="px-1.5 py-1 rounded-lg text-[#FCA5A5] hover:text-white font-bold text-[10px] cursor-pointer"
-                    aria-label="Скрыть уведомление"
+                    onClick={() => setShowSettings(true)}
+                    className="px-2 py-1 rounded-lg bg-[#3A1C1C] hover:bg-[#4B2323] text-white font-bold text-[10px] cursor-pointer"
                   >
-                    ✕
+                    Данные
                   </button>
-                )}
-              </div>
-            </div>
-          )}
+                  {storageErrorNotice && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        StorageService.clearLastWriteError();
+                        setStorageErrorNotice(null);
+                      }}
+                      className="px-1.5 py-1 rounded-lg text-[#FCA5A5] hover:text-white font-bold text-[10px] cursor-pointer"
+                      aria-label="Скрыть уведомление"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {/* Tab Content Display with authentic iOS-style elastic scrolling */}
           <main className="flex-1 min-h-0 w-full relative flex flex-col overflow-hidden">
             <ElasticScroll
               className="flex-1 min-h-0 w-full"
             >
-              <AnimatePresence mode="wait">
+              <AnimatePresence mode="wait" initial={false}>
                 {activeTab === 'overview' && (
                   <motion.div
                     key="overview"
@@ -1082,8 +1080,6 @@ function MainAppContent() {
               <SettingsModal
                 key="modal-settings"
                 onClose={() => setShowSettings(false)}
-                onExportData={handleExportData}
-                onImportData={handleImportData}
                 onResetData={() => {
                   const res = StorageService.resetAllData();
                   reloadData();

@@ -5,6 +5,9 @@ import { StorageService } from '../services/storage';
 import { SPORT_DEFINITIONS, SportType, WeeklyScheduleDay } from '../types/workout';
 
 import { deriveRealActivityMap } from '../training-core/calendar';
+import { IOS_EASE, IOS_SPRING_SNAPPY } from '../utils/animations';
+import { AnimatedNumber } from './common/MotionPrimitives';
+import { useAppAnimations } from '../context/AnimationContext';
 
 interface MonthCalendarProps {
   activityMap: Record<string, 'completed' | 'skipped' | 'none'>;
@@ -38,6 +41,7 @@ export const MonthCalendar: React.FC<MonthCalendarProps> = ({
   onYearChange,
   weeklySchedule = [],
 }) => {
+  const { isMotionReduced } = useAppAnimations();
   // Real current date
   const now = new Date();
   const realCurrentYear = now.getFullYear();
@@ -306,13 +310,13 @@ export const MonthCalendar: React.FC<MonthCalendarProps> = ({
       </div>
 
       {/* Animated Days Grid */}
-      <AnimatePresence mode="wait">
+      <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={`${viewYear}-${viewMonth}`}
-          initial={{ opacity: 0, x: direction === 'right' ? 12 : -12 }}
+          initial={isMotionReduced ? false : { opacity: 0, x: direction === 'right' ? 18 : -18 }}
           animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: direction === 'right' ? -12 : 12 }}
-          transition={{ duration: 0.18, ease: 'easeOut' }}
+          exit={{ opacity: 0, x: direction === 'right' ? -18 : 18 }}
+          transition={{ duration: 0.2, ease: IOS_EASE }}
           className="grid grid-cols-7 gap-1"
         >
           {days.map((cell) => {
@@ -370,8 +374,11 @@ export const MonthCalendar: React.FC<MonthCalendarProps> = ({
                 {/* Activity Dots / Badges */}
                 <div className="flex items-center gap-0.5 mt-1 h-1.5 justify-center">
                   {hasWorkout && (
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full ${isJustFinished ? 'animate-ping' : ''}`}
+                    <motion.span
+                      initial={isJustFinished && !isMotionReduced ? { scale: 0.4, opacity: 0 } : false}
+                      animate={{ scale: 1, opacity: 1 }}
+                      transition={IOS_SPRING_SNAPPY}
+                      className="w-1.5 h-1.5 rounded-full"
                       style={{ backgroundColor: dotColor }}
                       title="Активность завершена"
                     />
@@ -390,9 +397,14 @@ export const MonthCalendar: React.FC<MonthCalendarProps> = ({
                   )}
                 </div>
 
-                {/* Subtitle pulse if completed today */}
+                {/* Highlight badge dot if completed today */}
                 {isJustFinished && (
-                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#58C995] ring-2 ring-[#080D0E]" />
+                  <motion.span
+                    initial={isMotionReduced ? false : { scale: 0 }}
+                    animate={{ scale: 1 }}
+                    transition={IOS_SPRING_SNAPPY}
+                    className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#58C995] ring-2 ring-[#080D0E]"
+                  />
                 )}
               </motion.button>
             );
@@ -405,17 +417,17 @@ export const MonthCalendar: React.FC<MonthCalendarProps> = ({
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-[#58C995]" />
-            <span>Выполнено: <b className="text-[#E8E9E7]">{monthWorkoutsCount}</b></span>
+            <span>Выполнено: <b className="text-[#E8E9E7]"><AnimatedNumber value={monthWorkoutsCount} /></b></span>
           </div>
           {monthPlannedCount > 0 && (
             <div className="flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full border border-[#58C995] bg-[#58C995]/20" />
-              <span>План: <b className="text-[#E8E9E7]">{monthPlannedCount}</b></span>
+              <span>План: <b className="text-[#E8E9E7]"><AnimatedNumber value={monthPlannedCount} /></b></span>
             </div>
           )}
           <div className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-[#E06D53]" />
-            <span>Спорт: <b className="text-[#E8E9E7]">{monthSportsCount}</b></span>
+            <span>Спорт: <b className="text-[#E8E9E7]"><AnimatedNumber value={monthSportsCount} /></b></span>
           </div>
         </div>
 
