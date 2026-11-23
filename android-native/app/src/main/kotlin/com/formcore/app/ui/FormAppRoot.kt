@@ -36,6 +36,7 @@ import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.feature.overview.OverviewScreen
+import com.formcore.feature.workouts.WorkoutsScreen
 
 @Composable
 fun FormAppRoot(modifier: Modifier = Modifier) {
@@ -83,11 +84,7 @@ fun FormAppRoot(modifier: Modifier = Modifier) {
                 OverviewScreen()
             }
             composable<WorkoutsRoute> {
-                StageModuleDestinationScreen(
-                    title = "Тренировки",
-                    stageName = "Этапы 1–3 миграции",
-                    summary = "Здесь будут размещены конструктор и каталог программ, локальный генератор сплитов, редактор тренировочных дней и экран активной силовой сессии с таймером.",
-                )
+                WorkoutsScreen()
             }
             composable<AnatomyRoute> {
                 StageModuleDestinationScreen(

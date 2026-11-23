@@ -4,6 +4,7 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import com.formcore.core.database.dao.ActivityDayDao
+import com.formcore.core.database.dao.ExerciseCatalogDao
 import com.formcore.core.database.dao.ProfileDetailsDao
 import com.formcore.core.database.dao.SportSessionDao
 import com.formcore.core.database.dao.UserProfileDao
@@ -13,7 +14,9 @@ import com.formcore.core.database.dao.WorkoutSessionDao
 import com.formcore.core.database.entity.AdaptiveRecommendationHistoryEntity
 import com.formcore.core.database.entity.BodyMeasurementEntity
 import com.formcore.core.database.entity.CustomActivityDayEntity
+import com.formcore.core.database.entity.CustomExerciseEntity
 import com.formcore.core.database.entity.EquipmentEntity
+import com.formcore.core.database.entity.FavoriteExerciseEntity
 import com.formcore.core.database.entity.ProgramDayEntity
 import com.formcore.core.database.entity.SportSessionEntity
 import com.formcore.core.database.entity.UserFitnessParametersEntity
@@ -37,8 +40,10 @@ import com.formcore.core.database.entity.WorkoutSessionEntity
         WellbeingCheckinEntity::class,
         BodyMeasurementEntity::class,
         AdaptiveRecommendationHistoryEntity::class,
+        CustomExerciseEntity::class,
+        FavoriteExerciseEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(FormTypeConverters::class)
@@ -50,4 +55,5 @@ abstract class FormDatabase : RoomDatabase() {
     abstract fun weeklyScheduleDao(): WeeklyScheduleDao
     abstract fun activityDayDao(): ActivityDayDao
     abstract fun profileDetailsDao(): ProfileDetailsDao
+    abstract fun exerciseCatalogDao(): ExerciseCatalogDao
 }

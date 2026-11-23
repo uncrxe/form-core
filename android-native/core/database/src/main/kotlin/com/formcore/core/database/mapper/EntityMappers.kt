@@ -212,3 +212,146 @@ fun WeeklyScheduleDay.toEntity(): WeeklyScheduleEntity = WeeklyScheduleEntity(
     fullDayName = fullDayName,
     activities = activities,
 )
+
+fun com.formcore.core.database.entity.EquipmentEntity.toDomain(): com.formcore.core.model.EquipmentItem =
+    com.formcore.core.model.EquipmentItem(
+        id = id,
+        name = name,
+        categoryName = categoryName,
+        iconName = iconName,
+        selected = selected,
+        owned = owned,
+        minWeightKg = minWeightKg,
+        maxWeightKg = maxWeightKg,
+        weightStepKg = weightStepKg,
+        singleDumbbellWeightKg = singleDumbbellWeightKg,
+        notes = notes,
+    )
+
+fun com.formcore.core.model.EquipmentItem.toEntity(): com.formcore.core.database.entity.EquipmentEntity =
+    com.formcore.core.database.entity.EquipmentEntity(
+        id = id,
+        name = name,
+        categoryName = categoryName,
+        iconName = iconName,
+        selected = selected,
+        owned = owned,
+        minWeightKg = minWeightKg,
+        maxWeightKg = maxWeightKg,
+        weightStepKg = weightStepKg,
+        singleDumbbellWeightKg = singleDumbbellWeightKg,
+        notes = notes,
+    )
+
+fun com.formcore.core.database.entity.UserFitnessParametersEntity.toDomain(): com.formcore.core.model.UserFitnessParameters =
+    com.formcore.core.model.UserFitnessParameters(
+        goal = goal,
+        level = level,
+        location = location,
+        daysPerWeek = daysPerWeek,
+        durationMinutes = durationMinutes,
+        availableDays = availableDays,
+        preferredMuscles = preferredMuscles,
+        excludedExercises = excludedExercises,
+        healthRestrictions = healthRestrictions,
+        notes = notes,
+        trainingExperienceMonths = trainingExperienceMonths,
+        priorSports = priorSports,
+    )
+
+fun com.formcore.core.model.UserFitnessParameters.toEntity(): com.formcore.core.database.entity.UserFitnessParametersEntity =
+    com.formcore.core.database.entity.UserFitnessParametersEntity(
+        id = 0,
+        goal = goal,
+        level = level,
+        location = location,
+        daysPerWeek = daysPerWeek,
+        durationMinutes = durationMinutes,
+        availableDays = availableDays,
+        preferredMuscles = preferredMuscles,
+        excludedExercises = excludedExercises,
+        healthRestrictions = healthRestrictions,
+        notes = notes,
+        trainingExperienceMonths = trainingExperienceMonths,
+        priorSports = priorSports,
+    )
+
+fun com.formcore.core.database.entity.WellbeingCheckinEntity.toDomain(): com.formcore.core.model.WellbeingCheckin =
+    com.formcore.core.model.WellbeingCheckin(
+        id = id,
+        date = date,
+        sleepHours = sleepHours,
+        fatigue = fatigue,
+        soreness = soreness,
+        jointPain = jointPain,
+        painByMuscle = painByMuscle,
+        notes = notes,
+        createdAt = createdAt,
+    )
+
+fun com.formcore.core.model.WellbeingCheckin.toEntity(): com.formcore.core.database.entity.WellbeingCheckinEntity =
+    com.formcore.core.database.entity.WellbeingCheckinEntity(
+        id = id,
+        date = date,
+        sleepHours = sleepHours,
+        fatigue = fatigue,
+        soreness = soreness,
+        jointPain = jointPain,
+        painByMuscle = painByMuscle,
+        notes = notes,
+        createdAt = createdAt,
+    )
+
+fun com.formcore.core.database.entity.CustomExerciseEntity.toDomain(): com.formcore.core.model.ExerciseLibraryItem =
+    com.formcore.core.model.ExerciseLibraryItem(
+        id = id,
+        name = name,
+        nameEn = nameEn,
+        categoryKey = categoryKey,
+        categoryNameRu = categoryNameRu,
+        subCategory = subCategory,
+        primaryMuscle = primaryMuscle,
+        secondaryMuscles = secondaryMuscles,
+        isBodyweight = isBodyweight,
+        requiredEquipment = requiredEquipment,
+        equipmentNameRu = equipmentNameRu,
+        location = location,
+        type = type,
+        difficulty = difficulty,
+        homeFriendly = homeFriendly,
+        defaultSets = defaultSets,
+        defaultReps = defaultReps,
+        defaultWeight = defaultWeight,
+        defaultRestSeconds = defaultRestSeconds,
+        technique = technique,
+        alternatives = alternatives,
+        isCustom = true,
+    )
+
+fun com.formcore.core.model.ExerciseLibraryItem.toCustomEntity(
+    createdAt: Long = System.currentTimeMillis(),
+): com.formcore.core.database.entity.CustomExerciseEntity =
+    com.formcore.core.database.entity.CustomExerciseEntity(
+        id = id,
+        name = name,
+        nameEn = nameEn,
+        categoryKey = categoryKey,
+        categoryNameRu = categoryNameRu,
+        subCategory = subCategory,
+        primaryMuscle = primaryMuscle,
+        secondaryMuscles = secondaryMuscles,
+        isBodyweight = isBodyweight,
+        requiredEquipment = requiredEquipment,
+        equipmentNameRu = equipmentNameRu,
+        location = location,
+        type = type,
+        difficulty = difficulty,
+        homeFriendly = homeFriendly,
+        defaultSets = defaultSets,
+        defaultReps = defaultReps,
+        defaultWeight = defaultWeight,
+        defaultRestSeconds = defaultRestSeconds,
+        technique = technique,
+        alternatives = alternatives,
+        createdAt = createdAt,
+    )

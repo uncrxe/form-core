@@ -9,6 +9,8 @@ import com.formcore.core.model.AdaptiveRecommendationSeverity
 import com.formcore.core.model.CalendarDayStatus
 import com.formcore.core.model.DayActivityItem
 import com.formcore.core.model.EquipmentCategory
+import com.formcore.core.model.ExerciseCategoryKey
+import com.formcore.core.model.ExerciseLocation
 import com.formcore.core.model.MuscleGroup
 import com.formcore.core.model.PersonalRecordInfo
 import com.formcore.core.model.PostWorkoutWellbeingStatus
@@ -186,4 +188,23 @@ class FormTypeConverters {
     @TypeConverter
     fun toAdaptiveDecisionStatus(raw: String): AdaptiveRecommendationDecisionStatus =
         AdaptiveRecommendationDecisionStatus.valueOf(raw)
+
+    @TypeConverter
+    fun fromMuscleGroup(value: MuscleGroup): String = value.name
+
+    @TypeConverter
+    fun toMuscleGroup(raw: String): MuscleGroup = MuscleGroup.valueOf(raw)
+
+    @TypeConverter
+    fun fromExerciseCategoryKey(value: ExerciseCategoryKey?): String? = value?.name
+
+    @TypeConverter
+    fun toExerciseCategoryKey(raw: String?): ExerciseCategoryKey? =
+        raw?.let { ExerciseCategoryKey.valueOf(it) }
+
+    @TypeConverter
+    fun fromExerciseLocation(value: ExerciseLocation): String = value.name
+
+    @TypeConverter
+    fun toExerciseLocation(raw: String): ExerciseLocation = ExerciseLocation.valueOf(raw)
 }

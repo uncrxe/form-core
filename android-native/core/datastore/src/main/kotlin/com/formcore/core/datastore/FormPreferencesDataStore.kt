@@ -81,6 +81,10 @@ class FormPreferencesDataStore @Inject constructor(
         prefs[Keys.ANATOMY_RESET_TIME_MS]
     }
 
+    val activeDraftJsonFlow: Flow<String?> = context.formPreferencesDataStore.data.map { prefs ->
+        prefs[Keys.ACTIVE_WORKOUT_DRAFT_JSON]
+    }
+
     val legacyMigrationDoneFlow: Flow<Boolean> = context.formPreferencesDataStore.data.map { prefs ->
         prefs[Keys.LEGACY_MIGRATION_DONE] ?: false
     }

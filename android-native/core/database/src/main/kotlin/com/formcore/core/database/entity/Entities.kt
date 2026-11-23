@@ -244,3 +244,35 @@ data class AdaptiveRecommendationHistoryEntity(
     val decidedDate: String,
     val appliedDetails: String?,
 )
+
+@Entity(tableName = "custom_exercises")
+data class CustomExerciseEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val nameEn: String,
+    val categoryKey: com.formcore.core.model.ExerciseCategoryKey?,
+    val categoryNameRu: String,
+    val subCategory: String?,
+    val primaryMuscle: MuscleGroup,
+    val secondaryMuscles: List<String>,
+    val isBodyweight: Boolean,
+    val requiredEquipment: EquipmentCategory,
+    val equipmentNameRu: String,
+    val location: com.formcore.core.model.ExerciseLocation,
+    val type: String,
+    val difficulty: String,
+    val homeFriendly: Boolean,
+    val defaultSets: Int,
+    val defaultReps: Int,
+    val defaultWeight: Double,
+    val defaultRestSeconds: Int,
+    val technique: String,
+    val alternatives: List<String>,
+    val createdAt: Long,
+)
+
+@Entity(tableName = "favorite_exercises")
+data class FavoriteExerciseEntity(
+    @PrimaryKey val exerciseId: String,
+    val addedAt: Long,
+)

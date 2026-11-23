@@ -2,8 +2,10 @@ package com.formcore.core.data.di
 
 import com.formcore.core.data.DefaultOverviewRepository
 import com.formcore.core.data.DefaultSettingsRepository
+import com.formcore.core.data.DefaultWorkoutsRepository
 import com.formcore.core.data.OverviewRepository
 import com.formcore.core.data.SettingsRepository
+import com.formcore.core.data.WorkoutsRepository
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -18,4 +20,7 @@ abstract class DataModule {
 
     @Binds
     abstract fun bindSettingsRepository(impl: DefaultSettingsRepository): SettingsRepository
+
+    @Binds
+    abstract fun bindWorkoutsRepository(impl: DefaultWorkoutsRepository): WorkoutsRepository
 }

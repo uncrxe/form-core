@@ -35,8 +35,15 @@ interface WorkoutProgramDao {
     @Query("SELECT * FROM workout_programs ORDER BY sortOrder ASC, createdAt DESC")
     fun observeProgramsWithDays(): Flow<List<ProgramWithDays>>
 
+    @Transaction
+    @Query("SELECT * FROM workout_programs ORDER BY sortOrder ASC, createdAt DESC")
+    suspend fun getProgramsWithDaysSnapshot(): List<ProgramWithDays>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertProgram(program: WorkoutProgramEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPrograms(programs: List<WorkoutProgramEntity>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertDays(days: List<ProgramDayEntity>)
@@ -110,8 +117,14 @@ interface ProfileDetailsDao {
     @Query("SELECT * FROM equipment_items")
     fun observeEquipment(): Flow<List<EquipmentEntity>>
 
+    @Query("SELECT COUNT(*) FROM equipment_items")
+    suspend fun countEquipment(): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertEquipment(items: List<EquipmentEntity>)
+
+    @Query("DELETE FROM equipment_items")
+    suspend fun clearEquipment()
 
     @Query("SELECT * FROM user_fitness_parameters WHERE id = 0 LIMIT 1")
     fun observeFitnessParameters(): Flow<UserFitnessParametersEntity?>
@@ -136,4 +149,25 @@ interface ProfileDetailsDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAdaptiveHistory(entry: AdaptiveRecommendationHistoryEntity)
+}
+
+@Dao
+interface ExerciseCatalogDao {
+    @Query("SELECT * FROM custom_exercises ORDER BY createdAt DESC")
+    fun observeCustomExercises(): Flow<List<com.formcore.core.database.entity.CustomExerciseEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCustomExercise(exercise: com.formcore.core.database.entity.CustomExerciseEntity)
+
+    @Query("DELETE FROM custom_exercises WHERE id = :exerciseId")
+    suspend fun deleteCustomExercise(exerciseId: String)
+
+    @Query("SELECT exerciseId FROM favorite_exercises ORDER BY addedAt DESC")
+    fun observeFavoriteExerciseIds(): Flow<List<String>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFavorite(favorite: com.formcore.core.database.entity.FavoriteExerciseEntity)
+
+    @Query("DELETE FROM favorite_exercises WHERE exerciseId = :exerciseId")
+    suspend fun deleteFavorite(exerciseId: String)
 }
