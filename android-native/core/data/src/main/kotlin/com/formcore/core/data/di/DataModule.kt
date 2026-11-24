@@ -6,6 +6,8 @@ import com.formcore.core.data.DefaultWorkoutsRepository
 import com.formcore.core.data.OverviewRepository
 import com.formcore.core.data.SettingsRepository
 import com.formcore.core.data.WorkoutsRepository
+import com.formcore.core.datastore.FormPreferencesDataStore
+import com.formcore.core.datastore.WorkoutsPreferencesGateway
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -23,4 +25,7 @@ abstract class DataModule {
 
     @Binds
     abstract fun bindWorkoutsRepository(impl: DefaultWorkoutsRepository): WorkoutsRepository
+
+    @Binds
+    abstract fun bindWorkoutsPreferencesGateway(impl: FormPreferencesDataStore): WorkoutsPreferencesGateway
 }

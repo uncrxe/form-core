@@ -26,10 +26,21 @@ private val Context.formPreferencesDataStore: DataStore<Preferences> by preferen
     name = "form_core_preferences"
 )
 
+interface WorkoutsPreferencesGateway {
+    val settingsFlow: Flow<AppSettings>
+    val activeDirectionFlow: Flow<ActiveDirection?>
+    val activeDraftJsonFlow: Flow<String?>
+    val activeRestTimerJsonFlow: Flow<String?>
+
+    suspend fun setActiveDirection(direction: ActiveDirection?)
+    suspend fun saveActiveWorkoutDraftJson(draftJson: String?)
+    suspend fun saveActiveRestTimerJson(timerJson: String?)
+}
+
 @Singleton
 class FormPreferencesDataStore @Inject constructor(
     @ApplicationContext private val context: Context,
-) {
+) : WorkoutsPreferencesGateway {
     private object Keys {
         val THEME = stringPreferencesKey("theme")
         val TEXT_SIZE = stringPreferencesKey("text_size")
@@ -49,10 +60,11 @@ class FormPreferencesDataStore @Inject constructor(
         val ACTIVE_DIRECTION = stringPreferencesKey("active_direction")
         val ANATOMY_RESET_TIME_MS = longPreferencesKey("anatomy_reset_time_ms")
         val ACTIVE_WORKOUT_DRAFT_JSON = stringPreferencesKey("active_workout_draft_json")
+        val ACTIVE_REST_TIMER_JSON = stringPreferencesKey("active_rest_timer_json")
         val LEGACY_MIGRATION_DONE = booleanPreferencesKey("legacy_migration_done")
     }
 
-    val settingsFlow: Flow<AppSettings> = context.formPreferencesDataStore.data.map { prefs ->
+    override val settingsFlow: Flow<AppSettings> = context.formPreferencesDataStore.data.map { prefs ->
         AppSettings(
             theme = enumValueOrDefault(prefs[Keys.THEME], ThemeMode.DARK),
             textSize = enumValueOrDefault(prefs[Keys.TEXT_SIZE], TextSizeMode.NORMAL),
@@ -71,7 +83,7 @@ class FormPreferencesDataStore @Inject constructor(
         )
     }
 
-    val activeDirectionFlow: Flow<ActiveDirection?> = context.formPreferencesDataStore.data.map { prefs ->
+    override val activeDirectionFlow: Flow<ActiveDirection?> = context.formPreferencesDataStore.data.map { prefs ->
         prefs[Keys.ACTIVE_DIRECTION]?.let { raw ->
             runCatching { ActiveDirection.valueOf(raw) }.getOrNull()
         }
@@ -81,8 +93,12 @@ class FormPreferencesDataStore @Inject constructor(
         prefs[Keys.ANATOMY_RESET_TIME_MS]
     }
 
-    val activeDraftJsonFlow: Flow<String?> = context.formPreferencesDataStore.data.map { prefs ->
+    override val activeDraftJsonFlow: Flow<String?> = context.formPreferencesDataStore.data.map { prefs ->
         prefs[Keys.ACTIVE_WORKOUT_DRAFT_JSON]
+    }
+
+    override val activeRestTimerJsonFlow: Flow<String?> = context.formPreferencesDataStore.data.map { prefs ->
+        prefs[Keys.ACTIVE_REST_TIMER_JSON]
     }
 
     val legacyMigrationDoneFlow: Flow<Boolean> = context.formPreferencesDataStore.data.map { prefs ->
@@ -125,7 +141,7 @@ class FormPreferencesDataStore @Inject constructor(
         }
     }
 
-    suspend fun setActiveDirection(direction: ActiveDirection?) {
+    override suspend fun setActiveDirection(direction: ActiveDirection?) {
         context.formPreferencesDataStore.edit { prefs ->
             if (direction == null) {
                 prefs.remove(Keys.ACTIVE_DIRECTION)
@@ -145,12 +161,22 @@ class FormPreferencesDataStore @Inject constructor(
         }
     }
 
-    suspend fun saveActiveWorkoutDraftJson(draftJson: String?) {
+    override suspend fun saveActiveWorkoutDraftJson(draftJson: String?) {
         context.formPreferencesDataStore.edit { prefs ->
             if (draftJson.isNullOrBlank()) {
                 prefs.remove(Keys.ACTIVE_WORKOUT_DRAFT_JSON)
             } else {
                 prefs[Keys.ACTIVE_WORKOUT_DRAFT_JSON] = draftJson
+            }
+        }
+    }
+
+    override suspend fun saveActiveRestTimerJson(timerJson: String?) {
+        context.formPreferencesDataStore.edit { prefs ->
+            if (timerJson.isNullOrBlank()) {
+                prefs.remove(Keys.ACTIVE_REST_TIMER_JSON)
+            } else {
+                prefs[Keys.ACTIVE_REST_TIMER_JSON] = timerJson
             }
         }
     }

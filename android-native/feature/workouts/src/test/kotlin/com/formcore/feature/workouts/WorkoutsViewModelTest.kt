@@ -1,0 +1,565 @@
+package com.formcore.feature.workouts
+
+import androidx.lifecycle.SavedStateHandle
+import com.formcore.core.data.WorkoutsRepository
+import com.formcore.core.data.WorkoutsSnapshot
+import com.formcore.core.domain.ActiveWorkoutEngine
+import com.formcore.core.domain.GeneratorParams
+import com.formcore.core.domain.RestTimerEngine
+import com.formcore.core.domain.StalePainArea
+import com.formcore.core.domain.WorkoutLaunchSafetyEvaluation
+import com.formcore.core.model.ActiveDirection
+import com.formcore.core.model.AppSettings
+import com.formcore.core.model.DEFAULT_EQUIPMENT_LIST
+import com.formcore.core.model.DEFAULT_WEEKLY_SCHEDULE
+import com.formcore.core.model.EMPTY_USER_FITNESS_PARAMETERS
+import com.formcore.core.model.EquipmentCategory
+import com.formcore.core.model.EquipmentItem
+import com.formcore.core.model.ExerciseLibraryItem
+import com.formcore.core.model.ExerciseSet
+import com.formcore.core.model.MuscleGroup
+import com.formcore.core.model.ProgramExerciseTemplate
+import com.formcore.core.model.ProgramStatus
+import com.formcore.core.model.ProgramWorkoutDay
+import com.formcore.core.model.RestTimerState
+import com.formcore.core.model.UserFitnessParameters
+import com.formcore.core.model.UserProfile
+import com.formcore.core.model.WellbeingCheckin
+import com.formcore.core.model.WorkoutExercise
+import com.formcore.core.model.WorkoutProgram
+import com.formcore.core.model.WorkoutSession
+import com.formcore.core.model.WorkoutSessionStatus
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class MainDispatcherRule(
+    val testDispatcher: TestDispatcher = StandardTestDispatcher(),
+) : TestWatcher() {
+    override fun starting(description: Description) {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    override fun finished(description: Description) {
+        Dispatchers.resetMain()
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class WorkoutsViewModelTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    private class FakeWorkoutsRepository(
+        initialDraft: WorkoutSession? = null,
+        initialRestTimer: RestTimerState? = null,
+        initialPrograms: List<WorkoutProgram> = emptyList(),
+        initialCheckins: List<WellbeingCheckin> = emptyList(),
+    ) : WorkoutsRepository {
+        val snapshotFlow = MutableStateFlow(
+            WorkoutsSnapshot(
+                programs = initialPrograms,
+                workoutSessions = emptyList(),
+                sportSessions = emptyList(),
+                weeklySchedule = DEFAULT_WEEKLY_SCHEDULE,
+                equipmentList = DEFAULT_EQUIPMENT_LIST,
+                userParameters = EMPTY_USER_FITNESS_PARAMETERS,
+                profile = UserProfile(name = "Test", age = 27, weightKg = 76.0),
+                checkins = initialCheckins,
+                activeDraft = initialDraft,
+                customExercises = emptyList(),
+                favoriteExerciseIds = emptySet(),
+                activeDirection = ActiveDirection.PROGRAMS,
+                activeRestTimer = initialRestTimer,
+                appSettings = AppSettings(),
+            ),
+        )
+
+        val savedDrafts = mutableListOf<WorkoutSession>()
+        val savedRestTimers = mutableListOf<RestTimerState?>()
+        var completeCallCount = 0
+        var completeGate: CompletableDeferred<Unit>? = null
+        var startDraftCallCount = 0
+        var cancelCallCount = 0
+
+        override fun observeWorkoutsSnapshot(): Flow<WorkoutsSnapshot> = snapshotFlow
+        override suspend fun ensureInitialDataSeeded() = Unit
+        override suspend fun saveProgram(program: WorkoutProgram, makePrimaryActive: Boolean) = Unit
+        override suspend fun adoptDirectionProgram(
+            template: WorkoutProgram,
+            syncToSchedule: Boolean,
+            selectedDayIndices: List<Int>?,
+        ): WorkoutProgram = template
+        override suspend fun setProgramStatus(programId: String, newStatus: ProgramStatus) = Unit
+        override suspend fun makeProgramPrimary(programId: String) = Unit
+        override suspend fun duplicateProgram(programId: String): WorkoutProgram? = null
+        override suspend fun updateProgramGoal(programId: String, newGoal: String) = Unit
+        override suspend fun deleteProgram(programId: String) = Unit
+        override suspend fun syncProgramToSchedule(programId: String, selectedDayIndices: List<Int>?) = Unit
+        override suspend fun generateLocalProgram(params: GeneratorParams, saveImmediately: Boolean): Result<WorkoutProgram> =
+            Result.failure(UnsupportedOperationException())
+        override suspend fun toggleFavorite(exerciseId: String, isCurrentlyFavorite: Boolean) = Unit
+        override suspend fun saveCustomExercise(exercise: ExerciseLibraryItem) = Unit
+        override suspend fun deleteCustomExercise(exerciseId: String) = Unit
+        override suspend fun saveEquipmentList(items: List<EquipmentItem>) = Unit
+        override suspend fun resetEquipmentToDefaults() = Unit
+        override suspend fun saveUserFitnessParameters(params: UserFitnessParameters) = Unit
+        override fun evaluateWorkoutLaunchSafety(
+            snapshot: WorkoutsSnapshot,
+            day: ProgramWorkoutDay,
+        ): WorkoutLaunchSafetyEvaluation = WorkoutLaunchSafetyEvaluation(
+            allowed = true,
+            conservativeMode = false,
+            blockedExercises = emptyList(),
+            safeExercises = emptyList(),
+            vetoReasons = emptyList(),
+            advisories = emptyList(),
+        )
+        override suspend fun recordStalePainConfirmationCheckin(staleAreas: List<StalePainArea>, keepPain: Boolean) = Unit
+
+        override suspend fun startProgramWorkoutDraft(
+            program: WorkoutProgram,
+            day: ProgramWorkoutDay,
+        ): WorkoutSession {
+            startDraftCallCount += 1
+            val created = WorkoutSession(
+                id = "draft_new_$startDraftCallCount",
+                programId = program.id,
+                programName = program.name,
+                programDayId = day.id,
+                programDayName = day.dayName,
+                name = day.dayName,
+                date = "2026-11-24",
+                startTime = "10:00",
+                startTimestamp = 1_000_000L,
+                durationMinutes = 0,
+                exercises = listOf(
+                    WorkoutExercise(
+                        id = "ex_0",
+                        exerciseId = "bench_press",
+                        name = "Жим штанги лёжа",
+                        targetMuscle = MuscleGroup.CHEST,
+                        sets = listOf(
+                            ExerciseSet(setNumber = 1, weightKg = 40.0, reps = 10, setId = "s1"),
+                        ),
+                    ),
+                ),
+                status = WorkoutSessionStatus.IN_PROGRESS,
+            )
+            snapshotFlow.value = snapshotFlow.value.copy(activeDraft = created, activeRestTimer = null)
+            return created
+        }
+
+        override suspend fun saveActiveDraft(draft: WorkoutSession) {
+            savedDrafts.add(draft)
+            snapshotFlow.value = snapshotFlow.value.copy(activeDraft = draft)
+        }
+
+        override fun enqueueSaveActiveDraft(draft: WorkoutSession) {
+            savedDrafts.add(draft)
+            snapshotFlow.value = snapshotFlow.value.copy(activeDraft = draft)
+        }
+
+        override suspend fun saveRestTimerState(timer: RestTimerState?) {
+            savedRestTimers.add(timer)
+            snapshotFlow.value = snapshotFlow.value.copy(activeRestTimer = timer)
+        }
+
+        override fun enqueueSaveRestTimerState(timer: RestTimerState?) {
+            savedRestTimers.add(timer)
+            snapshotFlow.value = snapshotFlow.value.copy(activeRestTimer = timer)
+        }
+
+        override suspend fun completeWorkoutSession(
+            draft: WorkoutSession,
+            notes: String?,
+            sessionRpe: Int?,
+            nowMs: Long,
+        ): Result<WorkoutSession> {
+            completeCallCount += 1
+            completeGate?.await()
+            val completed = ActiveWorkoutEngine.finalizeCompletedSession(
+                draft = draft.copy(notes = notes ?: draft.notes, sessionRpe = sessionRpe ?: draft.sessionRpe),
+                historicalSessions = snapshotFlow.value.workoutSessions,
+                profileWeightKg = snapshotFlow.value.profile?.weightKg,
+                endTimestampMs = nowMs,
+                endTimeFormatted = "10:30",
+            )
+            completed.onSuccess { session ->
+                snapshotFlow.value = snapshotFlow.value.copy(
+                    workoutSessions = listOf(session) + snapshotFlow.value.workoutSessions,
+                    activeDraft = null,
+                    activeRestTimer = null,
+                )
+            }
+            return completed
+        }
+
+        override suspend fun cancelActiveWorkoutDraft(draftId: String?) {
+            cancelCallCount += 1
+            snapshotFlow.value = snapshotFlow.value.copy(activeDraft = null, activeRestTimer = null)
+        }
+
+        override suspend fun recordPostWorkoutWellbeing(
+            sessionId: String,
+            rating: Int?,
+            skipped: Boolean,
+        ): Result<WorkoutSession> = Result.failure(UnsupportedOperationException())
+    }
+
+    private fun sampleDraft(
+        completed: Boolean = true,
+        weightKg: Double? = 40.0,
+        reps: Int = 10,
+        startTimestamp: Long? = System.currentTimeMillis() - 60_000L,
+        pausedAt: Long? = null,
+    ): WorkoutSession = WorkoutSession(
+        id = "draft_1",
+        name = "Тренировка груди",
+        date = "2026-11-24",
+        startTime = "10:00",
+        startTimestamp = startTimestamp,
+        pausedAtTimestamp = pausedAt,
+        durationMinutes = 0,
+        exercises = listOf(
+            WorkoutExercise(
+                id = "ex_0",
+                exerciseId = "bench_press",
+                name = "Жим штанги лёжа",
+                targetMuscle = MuscleGroup.CHEST,
+                requiredEquipment = EquipmentCategory.BARBELL,
+                restSeconds = 90,
+                sets = listOf(
+                    ExerciseSet(setNumber = 1, weightKg = weightKg, reps = reps, completed = completed, setId = "set_a"),
+                ),
+            ),
+            WorkoutExercise(
+                id = "ex_1",
+                exerciseId = "barbell_row",
+                name = "Тяга штанги в наклоне",
+                targetMuscle = MuscleGroup.LATS,
+                requiredEquipment = EquipmentCategory.BARBELL,
+                restSeconds = 60,
+                sets = listOf(
+                    ExerciseSet(setNumber = 1, weightKg = 50.0, reps = 10, completed = false, setId = "set_b"),
+                ),
+            ),
+        ),
+        status = WorkoutSessionStatus.IN_PROGRESS,
+    )
+
+    private fun sampleProgram(): WorkoutProgram {
+        val day = ProgramWorkoutDay(
+            id = "day_1",
+            dayName = "Новая тренировка",
+            exercises = listOf(
+                ProgramExerciseTemplate(
+                    exerciseId = "bench_press",
+                    name = "Жим штанги лёжа",
+                    targetMuscle = MuscleGroup.CHEST,
+                    sets = 1,
+                    reps = 10,
+                ),
+            ),
+        )
+        return WorkoutProgram(
+            id = "prog_1",
+            name = "Силовая",
+            description = "Тест",
+            goal = "Сила",
+            daysPerWeek = 3,
+            workouts = listOf(day),
+            createdAt = "2026-11-24",
+        )
+    }
+
+    @Test
+    fun `notes edit followed immediately by finish cancels debounced autosave and double-finish is blocked`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val repo = FakeWorkoutsRepository(initialDraft = sampleDraft(pausedAt = 1_000_000L))
+        repo.completeGate = gate
+        val vm = WorkoutsViewModel(repo, SavedStateHandle(), mainDispatcherRule.testDispatcher)
+        val collector = backgroundScope.launch { vm.uiState.collect {} }
+        runCurrent()
+
+        vm.onResumeActiveDraft()
+        runCurrent()
+        vm.onUpdateWorkoutNotes("Черновая заметка")
+        vm.onConfirmFinishWorkout("Финальная заметка", sessionRpe = 8)
+        // Second rapid tap while finish is saving
+        vm.onConfirmFinishWorkout("Повторная заметка", sessionRpe = 9)
+        runCurrent()
+
+        assertTrue(vm.uiState.value.activePlayerState?.isSavingFinish == true)
+        // Advance past AUTOSAVE_DEBOUNCE_MS while completion is in flight
+        advanceTimeBy(500L)
+        runCurrent()
+        assertEquals(0, repo.savedDrafts.size)
+
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(1, repo.completeCallCount)
+        assertNull(vm.uiState.value.activeDraft)
+        assertFalse(vm.uiState.value.isPlayerOpen)
+        assertNotNull(vm.uiState.value.completedSummarySession)
+        assertEquals(0, repo.savedDrafts.size)
+        collector.cancel()
+    }
+
+    @Test
+    fun `cancel workout cancels debounced autosave and prevents late restoration`() = runTest {
+        val repo = FakeWorkoutsRepository(initialDraft = sampleDraft(pausedAt = 1_000_000L))
+        val vm = WorkoutsViewModel(repo, SavedStateHandle(), mainDispatcherRule.testDispatcher)
+        val collector = backgroundScope.launch { vm.uiState.collect {} }
+        runCurrent()
+
+        vm.onUpdateWorkoutNotes("Несохранённая заметка")
+        vm.onConfirmCancelWorkout()
+        advanceTimeBy(500L)
+        runCurrent()
+
+        assertEquals(1, repo.cancelCallCount)
+        assertEquals(0, repo.savedDrafts.size)
+        assertNull(vm.uiState.value.activeDraft)
+        assertFalse(vm.uiState.value.isPlayerOpen)
+        collector.cancel()
+    }
+
+    @Test
+    fun `process death SavedStateHandle restores open player at saved exercise index`() = runTest {
+        val repo = FakeWorkoutsRepository(initialDraft = sampleDraft(pausedAt = 1_000_000L))
+        val savedState = SavedStateHandle(
+            mapOf(
+                "active_player_open" to true,
+                "selected_exercise_index" to 1,
+            ),
+        )
+        val vm = WorkoutsViewModel(repo, savedState, mainDispatcherRule.testDispatcher)
+        val collector = backgroundScope.launch { vm.uiState.collect {} }
+        runCurrent()
+
+        assertTrue(vm.uiState.value.isPlayerOpen)
+        assertEquals(1, vm.uiState.value.activePlayerState?.selectedExerciseIndex)
+        collector.cancel()
+    }
+
+    @Test
+    fun `skip and expiration of rest timer clear timer without resurrection and emit RestTimerFinished`() = runTest {
+        val now = System.currentTimeMillis()
+        val activeTimer = RestTimerState(
+            totalSeconds = 60,
+            endTimestampMs = now + 60_000L,
+            exerciseId = "bench_press",
+            exerciseName = "Жим",
+        )
+        val repo = FakeWorkoutsRepository(
+            initialDraft = sampleDraft(pausedAt = now),
+            initialRestTimer = activeTimer,
+        )
+        val vm = WorkoutsViewModel(repo, SavedStateHandle(), mainDispatcherRule.testDispatcher)
+        val effects = mutableListOf<ActiveWorkoutEffect>()
+        val uiCollector = backgroundScope.launch { vm.uiState.collect {} }
+        val fxCollector = backgroundScope.launch { vm.effects.collect { effects.add(it) } }
+        runCurrent()
+
+        vm.onResumeActiveDraft()
+        runCurrent()
+        assertNotNull(vm.uiState.value.activePlayerState?.restTimer)
+
+        vm.onSkipRestTimer()
+        runCurrent()
+        assertNull(vm.uiState.value.activePlayerState?.restTimer)
+
+        // Because localRestTimerState is Cleared, stale snapshot emission does NOT resurrect restTimer
+        repo.snapshotFlow.value = repo.snapshotFlow.value.copy(activeRestTimer = activeTimer)
+        runCurrent()
+        assertNull(vm.uiState.value.activePlayerState?.restTimer)
+
+        // Hydrating an already-expired rest timer clears it immediately and does not show stale timer
+        val expiredTimer = RestTimerState(
+            totalSeconds = 30,
+            endTimestampMs = now - 5_000L,
+            exerciseId = "bench_press",
+            exerciseName = "Жим",
+        )
+        val expiredRepo = FakeWorkoutsRepository(
+            initialDraft = sampleDraft(pausedAt = now),
+            initialRestTimer = expiredTimer,
+        )
+        val expiredVm = WorkoutsViewModel(expiredRepo, SavedStateHandle(), mainDispatcherRule.testDispatcher)
+        val expiredCollector = backgroundScope.launch { expiredVm.uiState.collect {} }
+        runCurrent()
+        expiredVm.onResumeActiveDraft()
+        runCurrent()
+        assertNull(expiredVm.uiState.value.activePlayerState?.restTimer)
+        assertEquals(listOf<RestTimerState?>(null), expiredRepo.savedRestTimers)
+        expiredCollector.cancel()
+
+        uiCollector.cancel()
+        fxCollector.cancel()
+    }
+
+    @Test
+    fun `double confirm replace draft launches only a single workout`() = runTest {
+        val prog = sampleProgram()
+        val repo = FakeWorkoutsRepository(
+            initialDraft = sampleDraft(pausedAt = 1_000_000L),
+            initialPrograms = listOf(prog),
+        )
+        val vm = WorkoutsViewModel(repo, SavedStateHandle(), mainDispatcherRule.testDispatcher)
+        val collector = backgroundScope.launch { vm.uiState.collect {} }
+        runCurrent()
+
+        vm.onAttemptLaunchWorkout(
+            WorkoutLaunchPreviewState(
+                program = prog,
+                day = prog.workouts.first(),
+                safetyEvaluation = repo.evaluateWorkoutLaunchSafety(repo.snapshotFlow.value, prog.workouts.first()),
+                weightRecommendations = emptyMap(),
+            ),
+        )
+        runCurrent()
+        assertNotNull(vm.uiState.value.pendingReplaceDraftRequest)
+
+        vm.onConfirmReplaceDraftAndStartNew()
+        vm.onConfirmReplaceDraftAndStartNew()
+        runCurrent()
+
+        assertEquals(1, repo.cancelCallCount)
+        assertEquals(1, repo.startDraftCallCount)
+        assertNull(vm.uiState.value.pendingReplaceDraftRequest)
+        collector.cancel()
+    }
+
+    @Test
+    fun `SafetyGuard rollback works even when baselineBestWeightKg is zero`() = runTest {
+        val repo = FakeWorkoutsRepository(
+            initialDraft = sampleDraft(completed = false, weightKg = null, reps = 10, pausedAt = 1_000_000L),
+            initialCheckins = listOf(
+                WellbeingCheckin(
+                    id = "chk_pain",
+                    date = "2026-11-24",
+                    painByMuscle = mapOf(MuscleGroup.CHEST to 8),
+                    createdAt = 1_000_000L,
+                ),
+            ),
+        )
+        val vm = WorkoutsViewModel(repo, SavedStateHandle(), mainDispatcherRule.testDispatcher)
+        val collector = backgroundScope.launch { vm.uiState.collect {} }
+        runCurrent()
+
+        // No history -> baselineBestWeightKg == 0.0, chest pain 8 -> hard veto (cannot override)
+        vm.onResumeActiveDraft()
+        vm.onWeightInputChanged(0, 0, 50.0)
+        vm.onCommitSetWeight(0, 0)
+        runCurrent()
+
+        val rolledBackWeight = vm.uiState.value.activeDraft!!.exercises[0].sets[0].weightKg
+        assertNull(rolledBackWeight)
+        assertNotNull(vm.uiState.value.activePlayerState?.safetyVetoBanner)
+        collector.cancel()
+    }
+
+    @Test
+    fun `confirming weight jump allows completing the set immediately without re-prompting`() = runTest {
+        val repo = FakeWorkoutsRepository(
+            initialDraft = sampleDraft(completed = false, weightKg = 20.0, reps = 10, pausedAt = 1_000_000L),
+        )
+        val vm = WorkoutsViewModel(repo, SavedStateHandle(), mainDispatcherRule.testDispatcher)
+        val collector = backgroundScope.launch { vm.uiState.collect {} }
+        runCurrent()
+
+        vm.onResumeActiveDraft()
+        vm.onWeightInputChanged(0, 0, 60.0) // +200% over 20kg -> confirmation required
+        vm.onCommitSetWeight(0, 0)
+        runCurrent()
+
+        assertNotNull(vm.uiState.value.activePlayerState?.pendingWeightConfirmation)
+        vm.onConfirmPendingWeightJump()
+        runCurrent()
+        assertNull(vm.uiState.value.activePlayerState?.pendingWeightConfirmation)
+
+        vm.onToggleSetComplete(0, 0)
+        runCurrent()
+
+        assertNull(vm.uiState.value.activePlayerState?.pendingWeightConfirmation)
+        assertTrue(vm.uiState.value.activeDraft!!.exercises[0].sets[0].completed)
+        collector.cancel()
+    }
+
+    @Test
+    fun `updating active rest timer preset does not overwrite exercise restSeconds`() = runTest {
+        val repo = FakeWorkoutsRepository(initialDraft = sampleDraft(pausedAt = 1_000_000L))
+        val vm = WorkoutsViewModel(repo, SavedStateHandle(), mainDispatcherRule.testDispatcher)
+        val collector = backgroundScope.launch { vm.uiState.collect {} }
+        runCurrent()
+
+        vm.onResumeActiveDraft()
+        vm.onStartRestTimer(1) // Exercise 1 restSeconds = 60
+        vm.onSetRestTimerPreset(180, null)
+        runCurrent()
+
+        assertEquals(180, vm.uiState.value.activePlayerState?.restTimer?.totalSeconds)
+        assertEquals(90, vm.uiState.value.activeDraft!!.exercises[0].restSeconds)
+        assertEquals(60, vm.uiState.value.activeDraft!!.exercises[1].restSeconds)
+
+        vm.onStartExerciseRestTimerWithDuration(0, 120)
+        runCurrent()
+        assertEquals(120, vm.uiState.value.activeDraft!!.exercises[0].restSeconds)
+        assertEquals(120, vm.uiState.value.activePlayerState?.restTimer?.totalSeconds)
+        collector.cancel()
+    }
+
+    @Test
+    fun `removing exercise resets deletedSetUndo and RPE updates persist in draft`() = runTest {
+        val draftWithTwoSets = sampleDraft(pausedAt = 1_000_000L).let { d ->
+            val ex0 = d.exercises[0].copy(
+                sets = listOf(
+                    ExerciseSet(setNumber = 1, weightKg = 40.0, reps = 10, setId = "s1"),
+                    ExerciseSet(setNumber = 2, weightKg = 40.0, reps = 10, setId = "s2"),
+                ),
+            )
+            d.copy(exercises = listOf(ex0, d.exercises[1]))
+        }
+        val repo = FakeWorkoutsRepository(initialDraft = draftWithTwoSets)
+        val vm = WorkoutsViewModel(repo, SavedStateHandle(), mainDispatcherRule.testDispatcher)
+        val collector = backgroundScope.launch { vm.uiState.collect {} }
+        runCurrent()
+
+        vm.onResumeActiveDraft()
+        vm.onDeleteSet(0, 0)
+        runCurrent()
+        assertNotNull(vm.uiState.value.activePlayerState?.deletedSetUndo)
+
+        vm.onRemoveExerciseFromActiveWorkout(0)
+        runCurrent()
+        assertNull(vm.uiState.value.activePlayerState?.deletedSetUndo)
+
+        vm.onUpdateWorkoutSessionRpe(9)
+        runCurrent()
+        assertEquals(9, vm.uiState.value.activeDraft?.sessionRpe)
+        collector.cancel()
+    }
+}

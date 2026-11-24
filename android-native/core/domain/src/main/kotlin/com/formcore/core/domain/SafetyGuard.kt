@@ -144,6 +144,7 @@ data class ExerciseWeightCheckResult(
     val vetoReasons: List<String>,
     val advisories: List<String>,
     val conservativeMode: Boolean,
+    val comparisonBaseWeightKg: Double = baselineBestWeightKg,
 )
 
 private data class ResolvedPainZoneState(
@@ -1279,6 +1280,7 @@ object SafetyGuard {
             vetoReasons = evaluation.vetoReasons,
             advisories = evaluation.advisories,
             conservativeMode = evaluation.conservativeMode,
+            comparisonBaseWeightKg = comparisonBase,
         )
     }
 

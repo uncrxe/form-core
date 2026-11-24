@@ -4,13 +4,17 @@ import com.formcore.core.domain.ExerciseSafetyDecision
 import com.formcore.core.domain.StartingWeightRecommendation
 import com.formcore.core.domain.WorkoutLaunchSafetyEvaluation
 import com.formcore.core.model.ActiveDirection
+import com.formcore.core.model.AppSettings
 import com.formcore.core.model.DEFAULT_EQUIPMENT_LIST
 import com.formcore.core.model.EMPTY_USER_FITNESS_PARAMETERS
 import com.formcore.core.model.EquipmentItem
 import com.formcore.core.model.ExerciseLibraryItem
+import com.formcore.core.model.ExerciseSet
+import com.formcore.core.model.PersonalRecordInfo
 import com.formcore.core.model.ProgramExerciseTemplate
 import com.formcore.core.model.ProgramStatus
 import com.formcore.core.model.ProgramWorkoutDay
+import com.formcore.core.model.RestTimerState
 import com.formcore.core.model.UserFitnessParameters
 import com.formcore.core.model.UserProfile
 import com.formcore.core.model.WeeklyScheduleDay
@@ -109,6 +113,15 @@ data class WorkoutsUiState(
     val managementSheet: ProgramManagementSheetState? = null,
     val launchPreview: WorkoutLaunchPreviewState? = null,
 
+    // Active Workout Player
+    val appSettings: AppSettings = AppSettings(),
+    val isPlayerOpen: Boolean = false,
+    val activePlayerState: ActiveWorkoutPlayerUiState? = null,
+    val activeDraftElapsedSeconds: Int = 0,
+    val activeDraftRestRemainingSeconds: Int = 0,
+    val pendingReplaceDraftRequest: Pair<WorkoutProgram, ProgramWorkoutDay>? = null,
+    val completedSummarySession: WorkoutSession? = null,
+
     // Generator status
     val isGenerating: Boolean = false,
     val generatorErrorMessage: String? = null,
@@ -116,6 +129,56 @@ data class WorkoutsUiState(
 ) {
     val selectedEquipmentCount: Int
         get() = equipmentList.count { it.selected || it.owned == true }
+}
+
+data class PendingWeightJumpConfirmation(
+    val exerciseIndex: Int,
+    val setIndex: Int,
+    val exerciseName: String,
+    val newWeightKg: Double,
+    val baselineWeightKg: Double,
+    val fallbackWeightKg: Double? = null,
+    val reasons: List<String>,
+    val advisories: List<String>,
+)
+
+data class DeletedSetUndoState(
+    val exerciseIndex: Int,
+    val removedSet: ExerciseSet,
+    val originalIndex: Int,
+)
+
+data class ActiveWorkoutPlayerUiState(
+    val session: WorkoutSession,
+    val selectedExerciseIndex: Int = 0,
+    val elapsedSeconds: Int = 0,
+    val isWorkoutTimerPaused: Boolean = false,
+    val restTimer: RestTimerState? = null,
+    val restRemainingSeconds: Int = 0,
+    val isRestTimerPaused: Boolean = false,
+    val previousSetsByExerciseIndex: Map<Int, List<ExerciseSet>> = emptyMap(),
+    val previewPersonalRecords: List<PersonalRecordInfo> = emptyList(),
+    val conservativeMode: Boolean = false,
+    val safetyAdvisories: List<String> = emptyList(),
+    val safetyVetoBanner: String? = null,
+    val pendingWeightConfirmation: PendingWeightJumpConfirmation? = null,
+    val deletedSetUndo: DeletedSetUndoState? = null,
+    val showExerciseJumpSheet: Boolean = false,
+    val showAddExerciseSheet: Boolean = false,
+    val showFinishSummaryModal: Boolean = false,
+    val showCancelConfirmDialog: Boolean = false,
+    val finishErrorMessage: String? = null,
+    val isSavingFinish: Boolean = false,
+)
+
+sealed interface ActiveWorkoutEffect {
+    data object SetCompletedHaptic : ActiveWorkoutEffect
+    data object RestTimerFinished : ActiveWorkoutEffect
+    data class ValidationError(
+        val exerciseIndex: Int,
+        val setIndex: Int,
+        val message: String,
+    ) : ActiveWorkoutEffect
 }
 
 data class ExerciseSafetyBannerInfo(

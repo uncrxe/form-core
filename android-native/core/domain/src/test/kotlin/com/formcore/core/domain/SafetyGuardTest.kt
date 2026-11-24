@@ -137,4 +137,26 @@ class SafetyGuardTest {
         assertEquals(1, ctx.stalePainAreas.size)
         assertEquals("shoulders", ctx.stalePainAreas.first().zoneKey)
     }
+
+    @Test
+    fun `weight check populates comparisonBaseWeightKg from currentSetWeightKg when history baseline is zero`() {
+        val result = SafetyGuard.evaluateWeightIncreaseSafetyFromData(
+            exercise = ExerciseSafetyCandidate(
+                exerciseId = "bench_press",
+                name = "Жим штанги лёжа",
+                targetMuscle = "chest",
+                targetWeight = 60.0,
+            ),
+            proposedWeightKg = 60.0,
+            currentSetWeightKg = 20.0,
+            data = SafetyStorageSnapshot(
+                profile = UserProfile(name = "Test", age = 26, weightKg = 75.0),
+            ),
+        )
+        assertEquals(0.0, result.baselineBestWeightKg, 0.01)
+        assertEquals(20.0, result.comparisonBaseWeightKg, 0.01)
+        assertFalse(result.allowed)
+        assertTrue(result.requiresUserConfirmation)
+        assertTrue(result.canOverrideWithConfirmation)
+    }
 }

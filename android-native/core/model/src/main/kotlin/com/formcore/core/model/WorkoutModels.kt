@@ -69,6 +69,7 @@ data class ExerciseSet(
     val isAutoFilled: Boolean? = null,
     val rir: Int? = null,
     val setType: SetType? = null,
+    val setId: String? = null,
 )
 
 @Serializable
@@ -236,3 +237,21 @@ data class WorkoutSession(
     val postWorkoutWellbeingStatus: PostWorkoutWellbeingStatus? = null,
     val sessionRpe: Int? = null,
 )
+
+@Serializable
+data class RestTimerState(
+    val totalSeconds: Int = 90,
+    val endTimestampMs: Long? = null,
+    val pausedRemainingSeconds: Int? = null,
+    val exerciseId: String? = null,
+    val exerciseName: String = "",
+)
+
+val POST_WORKOUT_WELLBEING_LABELS: Map<Int, String> = mapOf(
+    1 to "очень плохо",
+    2 to "плохо",
+    3 to "нормально",
+    4 to "хорошо",
+    5 to "отлично",
+)
+

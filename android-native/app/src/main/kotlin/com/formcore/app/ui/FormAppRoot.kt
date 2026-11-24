@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +47,7 @@ fun FormAppRoot(modifier: Modifier = Modifier) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val colors = FormTheme.colors
+    var isWorkoutPlayerOpen by remember { mutableStateOf(false) }
 
     val activeTab: FormDestination = when {
         currentDestination?.hasRoute<WorkoutsRoute>() == true -> WorkoutsRoute
@@ -84,7 +88,9 @@ fun FormAppRoot(modifier: Modifier = Modifier) {
                 OverviewScreen()
             }
             composable<WorkoutsRoute> {
-                WorkoutsScreen()
+                WorkoutsScreen(
+                    onPlayerVisibilityChanged = { open -> isWorkoutPlayerOpen = open },
+                )
             }
             composable<AnatomyRoute> {
                 StageModuleDestinationScreen(
@@ -102,12 +108,14 @@ fun FormAppRoot(modifier: Modifier = Modifier) {
             }
         }
 
-        FormBottomNavigationBar(
-            tabs = FORM_MAIN_TABS,
-            currentRoute = activeTab,
-            onSelectTab = ::navigateToTab,
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
+        if (!(activeTab == WorkoutsRoute && isWorkoutPlayerOpen)) {
+            FormBottomNavigationBar(
+                tabs = FORM_MAIN_TABS,
+                currentRoute = activeTab,
+                onSelectTab = ::navigateToTab,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
     }
 }
 

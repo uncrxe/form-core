@@ -1,47 +1,67 @@
 package com.formcore.feature.workouts
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.formcore.core.data.WorkoutsRepository
 import com.formcore.core.data.WorkoutsSnapshot
+import com.formcore.core.domain.ActiveWorkoutEngine
 import com.formcore.core.domain.DateUtils
 import com.formcore.core.domain.ExerciseSafetyCandidate
 import com.formcore.core.domain.ExerciseSafetyDecision
 import com.formcore.core.domain.GeneratorParams
 import com.formcore.core.domain.LocalProgramGenerator
 import com.formcore.core.domain.ProgramStatsCalculator
+import com.formcore.core.domain.RemoveSetOutcome
+import com.formcore.core.domain.RestTimerEngine
 import com.formcore.core.domain.SafetyGuard
+import com.formcore.core.domain.SetToggleOutcome
 import com.formcore.core.domain.StalePainArea
 import com.formcore.core.domain.StartingWeightRecommendation
 import com.formcore.core.domain.StartingWeightRecommender
 import com.formcore.core.domain.StartingWeightRequest
 import com.formcore.core.domain.UnifiedExerciseCatalog
+import com.formcore.core.domain.WorkoutDurationCalculator
 import com.formcore.core.model.ActiveDirection
 import com.formcore.core.model.EquipmentCategory
 import com.formcore.core.model.EquipmentItem
-import com.formcore.core.model.ExerciseCategoryKey
 import com.formcore.core.model.ExerciseLibraryItem
 import com.formcore.core.model.ExerciseLocation
 import com.formcore.core.model.MuscleGroup
 import com.formcore.core.model.ProgramCompletionStats
-import com.formcore.core.model.ProgramExerciseTemplate
 import com.formcore.core.model.ProgramStatus
 import com.formcore.core.model.ProgramWorkoutDay
+import com.formcore.core.model.RestTimerState
 import com.formcore.core.model.SportType
 import com.formcore.core.model.UserFitnessParameters
+import com.formcore.core.model.WorkoutExercise
 import com.formcore.core.model.WorkoutProgram
+import com.formcore.core.model.WorkoutSession
 import com.formcore.core.model.WorkoutSessionStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import javax.inject.Inject
+import kotlin.math.round
 
 private data class WorkoutsLocalUiControls(
     val activeSubTab: WorkoutsMainSubTab = WorkoutsMainSubTab.PROGRAMS,
@@ -61,41 +81,238 @@ private data class WorkoutsLocalUiControls(
     val showConfirmDeleteProgram: Boolean = false,
     val launchPreviewRequest: Pair<String, String>? = null, // programId to dayId
     val showStalePainDialog: Boolean = false,
+    val pendingReplaceDraftRequest: Pair<WorkoutProgram, ProgramWorkoutDay>? = null,
+    val completedSummarySession: WorkoutSession? = null,
     val isGenerating: Boolean = false,
     val generatorErrorMessage: String? = null,
     val noticeBanner: String? = null,
 )
 
+private data class PlayerLocalControls(
+    val isPlayerOpen: Boolean = false,
+    val selectedExerciseIndex: Int = 0,
+    val safetyVetoBanner: String? = null,
+    val pendingWeightConfirmation: PendingWeightJumpConfirmation? = null,
+    val deletedSetUndo: DeletedSetUndoState? = null,
+    val showExerciseJumpSheet: Boolean = false,
+    val showAddExerciseSheet: Boolean = false,
+    val showFinishSummaryModal: Boolean = false,
+    val showCancelConfirmDialog: Boolean = false,
+    val finishErrorMessage: String? = null,
+    val isSavingFinish: Boolean = false,
+)
+
+private sealed interface RestTimerLocalState {
+    data object Unhydrated : RestTimerLocalState
+    data object Cleared : RestTimerLocalState
+    data class Active(val timer: RestTimerState) : RestTimerLocalState
+}
+
+private data class BaseWorkoutsComputedState(
+    val baseUiState: WorkoutsUiState,
+    val effectiveDraft: WorkoutSession?,
+    val effectiveRestTimer: RestTimerState?,
+)
+
 @HiltViewModel
-class WorkoutsViewModel @Inject constructor(
+class WorkoutsViewModel internal constructor(
     private val repository: WorkoutsRepository,
+    private val savedStateHandle: SavedStateHandle,
+    private val computeDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
+    @Inject
+    constructor(
+        repository: WorkoutsRepository,
+        savedStateHandle: SavedStateHandle,
+    ) : this(
+        repository = repository,
+        savedStateHandle = savedStateHandle,
+        computeDispatcher = Dispatchers.Default,
+    )
+
+    private companion object {
+        const val KEY_PLAYER_OPEN = "active_player_open"
+        const val KEY_SELECTED_EXERCISE_INDEX = "selected_exercise_index"
+        const val AUTOSAVE_DEBOUNCE_MS = 350L
+    }
+
     private val controls = MutableStateFlow(WorkoutsLocalUiControls())
+    private val playerControls = MutableStateFlow(
+        PlayerLocalControls(
+            isPlayerOpen = savedStateHandle.get<Boolean>(KEY_PLAYER_OPEN) ?: false,
+            selectedExerciseIndex = savedStateHandle.get<Int>(KEY_SELECTED_EXERCISE_INDEX) ?: 0,
+        ),
+    )
+    private val localDraft = MutableStateFlow<WorkoutSession?>(null)
+    private val localRestTimerState = MutableStateFlow<RestTimerLocalState>(RestTimerLocalState.Unhydrated)
+    private val clockNowMs = MutableStateFlow(System.currentTimeMillis())
     private val latestSnapshot = MutableStateFlow<WorkoutsSnapshot?>(null)
+    private val _effects = MutableSharedFlow<ActiveWorkoutEffect>(
+        replay = 0,
+        extraBufferCapacity = 8,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    val effects: Flow<ActiveWorkoutEffect> = _effects.asSharedFlow()
+
+    private var autosaveJob: Job? = null
+    private var hasHydratedFromStore = false
+    private var suppressedDraftId: String? = null
+    private var pendingLaunchDraftId: String? = null
+    private var isLaunchingWorkout = false
+
+    private val lastValidWeightBySetKey = mutableMapOf<String, Double?>()
+    private val confirmedWeightBySetKey = mutableMapOf<String, Double>()
 
     init {
         viewModelScope.launch {
             repository.ensureInitialDataSeeded()
         }
+
+        viewModelScope.launch {
+            repository.observeWorkoutsSnapshot().collect { snapshot ->
+                latestSnapshot.value = snapshot
+                val storeDraft = snapshot.activeDraft?.let { draft ->
+                    draft.copy(exercises = ActiveWorkoutEngine.ensureStableSetIds(draft.exercises))
+                }
+                if (!hasHydratedFromStore) {
+                    hasHydratedFromStore = true
+                    if (localDraft.value == null && storeDraft != null && storeDraft.id != suppressedDraftId) {
+                        localDraft.value = storeDraft
+                        clearWeightTracking()
+                    }
+                    if (localRestTimerState.value is RestTimerLocalState.Unhydrated) {
+                        val storeTimer = snapshot.activeRestTimer
+                        if (storeTimer != null) {
+                            val now = System.currentTimeMillis()
+                            if (RestTimerEngine.isExpired(storeTimer, now)) {
+                                localRestTimerState.value = RestTimerLocalState.Cleared
+                                repository.enqueueSaveRestTimerState(null)
+                            } else {
+                                localRestTimerState.value = RestTimerLocalState.Active(storeTimer)
+                            }
+                        } else {
+                            localRestTimerState.value = RestTimerLocalState.Cleared
+                        }
+                    }
+                } else {
+                    if (storeDraft == null && localDraft.value != null) {
+                        val localId = localDraft.value?.id
+                        if (localId != pendingLaunchDraftId) {
+                            autosaveJob?.cancel()
+                            localDraft.value = null
+                            localRestTimerState.value = RestTimerLocalState.Cleared
+                            suppressedDraftId = null
+                            clearWeightTracking()
+                            setSelectedExerciseIndex(0)
+                            setPlayerOpenState(false)
+                            playerControls.value = PlayerLocalControls(
+                                isPlayerOpen = false,
+                                selectedExerciseIndex = 0,
+                            )
+                        }
+                    } else if (storeDraft != null) {
+                        if (pendingLaunchDraftId == storeDraft.id) {
+                            pendingLaunchDraftId = null
+                        }
+                        if (localDraft.value == null && storeDraft.id != suppressedDraftId) {
+                            localDraft.value = storeDraft
+                            clearWeightTracking()
+                        }
+                        if (suppressedDraftId != null && suppressedDraftId != storeDraft.id) {
+                            suppressedDraftId = null
+                        }
+                    } else {
+                        suppressedDraftId = null
+                    }
+                }
+                if (localDraft.value == null && playerControls.value.isPlayerOpen) {
+                    setPlayerOpenState(false)
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            combine(localDraft, localRestTimerState) { draft, restState ->
+                val needsWorkoutTick = draft != null && draft.pausedAtTimestamp == null
+                val needsRestTick = restState is RestTimerLocalState.Active &&
+                    !RestTimerEngine.isPaused(restState.timer)
+                needsWorkoutTick || needsRestTick
+            }
+                .distinctUntilChanged()
+                .collectLatest { shouldTick ->
+                    if (!shouldTick) return@collectLatest
+                    clockNowMs.value = System.currentTimeMillis()
+                    while (isActive) {
+                        delay(500L)
+                        val now = System.currentTimeMillis()
+                        clockNowMs.value = now
+                        val currentRest = localRestTimerState.value
+                        if (currentRest is RestTimerLocalState.Active &&
+                            RestTimerEngine.isExpired(currentRest.timer, now)
+                        ) {
+                            localRestTimerState.value = RestTimerLocalState.Cleared
+                            repository.enqueueSaveRestTimerState(null)
+                            _effects.tryEmit(ActiveWorkoutEffect.RestTimerFinished)
+                        }
+                    }
+                }
+        }
     }
 
-    val uiState: StateFlow<WorkoutsUiState> = combine(
+    private val baseComputedState: Flow<BaseWorkoutsComputedState> = combine(
         repository.observeWorkoutsSnapshot(),
         controls,
-    ) { snapshot, ui ->
-        latestSnapshot.value = snapshot
-        mapToUiState(snapshot, ui)
+        playerControls,
+        localDraft,
+        localRestTimerState,
+    ) { snapshot, ui, playerUi, draftOverride, restState ->
+        mapToBaseState(
+            snapshot = snapshot,
+            ui = ui,
+            playerUi = playerUi,
+            draftOverride = draftOverride,
+            restState = restState,
+        )
+    }.flowOn(computeDispatcher)
+
+    val uiState: StateFlow<WorkoutsUiState> = combine(
+        baseComputedState,
+        clockNowMs,
+    ) { base, nowMs ->
+        val draftElapsed = base.effectiveDraft?.let { draft ->
+            WorkoutDurationCalculator.calculateElapsedSeconds(
+                startTimestampMs = draft.startTimestamp,
+                accumulatedPausedMs = draft.accumulatedPausedMs ?: 0L,
+                pausedAtTimestampMs = draft.pausedAtTimestamp,
+                durationSecondsFallback = draft.durationSeconds,
+                durationMinutesFallback = draft.durationMinutes,
+                nowMs = nowMs,
+            )
+        } ?: 0
+        val restRemaining = RestTimerEngine.remainingSeconds(base.effectiveRestTimer, nowMs)
+        val updatedPlayer = base.baseUiState.activePlayerState?.copy(
+            elapsedSeconds = draftElapsed,
+            restRemainingSeconds = restRemaining,
+        )
+        base.baseUiState.copy(
+            activePlayerState = updatedPlayer,
+            activeDraftElapsedSeconds = draftElapsed,
+            activeDraftRestRemainingSeconds = restRemaining,
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = WorkoutsUiState(),
     )
 
-    private fun mapToUiState(
+    private fun mapToBaseState(
         snapshot: WorkoutsSnapshot,
         ui: WorkoutsLocalUiControls,
-    ): WorkoutsUiState {
+        playerUi: PlayerLocalControls,
+        draftOverride: WorkoutSession?,
+        restState: RestTimerLocalState,
+    ): BaseWorkoutsComputedState {
         val programs = snapshot.programs
         val statusCounts = mapOf(
             ProgramFilterStatus.ALL to programs.size,
@@ -177,42 +394,121 @@ class WorkoutsViewModel @Inject constructor(
             }
         }
 
-        return WorkoutsUiState(
-            isLoading = false,
-            activeSubTab = ui.activeSubTab,
-            programFilter = ui.programFilter,
-            programs = programs,
-            filteredPrograms = filteredPrograms,
-            selectedProgram = selectedProgram,
-            activeProgram = activeProgram,
-            statusCounts = statusCounts,
-            todayPlan = todayPlan,
-            completedSessions = completedSessions,
-            allSessions = snapshot.workoutSessions,
-            weeklySchedule = snapshot.weeklySchedule,
-            equipmentList = snapshot.equipmentList,
-            userParameters = snapshot.userParameters,
-            profile = snapshot.profile,
-            activeDraft = snapshot.activeDraft,
-            activeDirection = snapshot.activeDirection,
-            allCatalogExercises = allExercises,
-            filteredCatalogExercises = filteredExercises,
-            availableSubCategories = availableSubCategories,
-            catalogFilter = ui.catalogFilter,
-            favoriteExerciseIds = snapshot.favoriteExerciseIds,
-            expandedExerciseId = ui.expandedExerciseId,
-            showCustomExerciseSheet = ui.showCustomExerciseSheet,
-            editingCustomExercise = ui.editingCustomExercise,
-            showDirectionsSheet = ui.showDirectionsSheet,
-            showGeneratorSheet = ui.showGeneratorSheet,
-            editingProgram = ui.editingProgram,
-            showEquipmentSheet = ui.showEquipmentSheet,
-            showParametersSheet = ui.showParametersSheet,
-            managementSheet = managementSheet,
-            launchPreview = launchPreview,
-            isGenerating = ui.isGenerating,
-            generatorErrorMessage = ui.generatorErrorMessage,
-            noticeBanner = ui.noticeBanner,
+        val rawEffectiveDraft = draftOverride ?: snapshot.activeDraft?.takeIf { it.id != suppressedDraftId }
+        val effectiveDraft = rawEffectiveDraft?.let {
+            it.copy(exercises = ActiveWorkoutEngine.ensureStableSetIds(it.exercises))
+        }
+        val effectiveRestTimer = when (restState) {
+            is RestTimerLocalState.Active -> restState.timer
+            RestTimerLocalState.Cleared -> null
+            RestTimerLocalState.Unhydrated -> snapshot.activeRestTimer?.takeUnless {
+                RestTimerEngine.isExpired(it, System.currentTimeMillis())
+            }
+        }
+
+        val playerState = if (effectiveDraft != null && playerUi.isPlayerOpen) {
+            val safeIndex = if (effectiveDraft.exercises.isEmpty()) {
+                0
+            } else {
+                playerUi.selectedExerciseIndex.coerceIn(0, effectiveDraft.exercises.lastIndex)
+            }
+            val safetyContext = SafetyGuard.buildSafetyContextFromData(snapshot.toSafetySnapshot())
+            val previousSetsMap = effectiveDraft.exercises.mapIndexedNotNull { idx, ex ->
+                ActiveWorkoutEngine.findPreviousExerciseSets(
+                    exercise = ex,
+                    historicalSessions = completedSessions,
+                    customExercises = snapshot.customExercises,
+                )?.let { idx to it }
+            }.toMap()
+            val previewPrs = if (playerUi.showFinishSummaryModal) {
+                ActiveWorkoutEngine.detectPersonalRecords(
+                    exercises = effectiveDraft.exercises,
+                    historicalSessions = completedSessions,
+                    workoutDate = effectiveDraft.date,
+                    currentSessionId = effectiveDraft.id,
+                    customExercises = snapshot.customExercises,
+                )
+            } else {
+                emptyList()
+            }
+
+            ActiveWorkoutPlayerUiState(
+                session = effectiveDraft,
+                selectedExerciseIndex = safeIndex,
+                elapsedSeconds = 0,
+                isWorkoutTimerPaused = effectiveDraft.pausedAtTimestamp != null,
+                restTimer = effectiveRestTimer,
+                restRemainingSeconds = 0,
+                isRestTimerPaused = RestTimerEngine.isPaused(effectiveRestTimer),
+                previousSetsByExerciseIndex = previousSetsMap,
+                previewPersonalRecords = previewPrs,
+                conservativeMode = com.formcore.core.domain.CoreMath.isConservativeAgeMode(safetyContext.age),
+                safetyAdvisories = buildList {
+                    if (safetyContext.generalPainLevel != null && safetyContext.generalPainLevel > 0) {
+                        add("Учтён дискомфорт в суставах (${safetyContext.generalPainLevel}/10) — повышайте веса аккуратно.")
+                    }
+                },
+                safetyVetoBanner = playerUi.safetyVetoBanner,
+                pendingWeightConfirmation = playerUi.pendingWeightConfirmation,
+                deletedSetUndo = playerUi.deletedSetUndo,
+                showExerciseJumpSheet = playerUi.showExerciseJumpSheet,
+                showAddExerciseSheet = playerUi.showAddExerciseSheet,
+                showFinishSummaryModal = playerUi.showFinishSummaryModal,
+                showCancelConfirmDialog = playerUi.showCancelConfirmDialog,
+                finishErrorMessage = playerUi.finishErrorMessage,
+                isSavingFinish = playerUi.isSavingFinish,
+            )
+        } else {
+            null
+        }
+
+        return BaseWorkoutsComputedState(
+            baseUiState = WorkoutsUiState(
+                isLoading = false,
+                activeSubTab = ui.activeSubTab,
+                programFilter = ui.programFilter,
+                programs = programs,
+                filteredPrograms = filteredPrograms,
+                selectedProgram = selectedProgram,
+                activeProgram = activeProgram,
+                statusCounts = statusCounts,
+                todayPlan = todayPlan,
+                completedSessions = completedSessions,
+                allSessions = snapshot.workoutSessions,
+                weeklySchedule = snapshot.weeklySchedule,
+                equipmentList = snapshot.equipmentList,
+                userParameters = snapshot.userParameters,
+                profile = snapshot.profile,
+                activeDraft = effectiveDraft,
+                activeDirection = snapshot.activeDirection,
+                allCatalogExercises = allExercises,
+                filteredCatalogExercises = filteredExercises,
+                availableSubCategories = availableSubCategories,
+                catalogFilter = ui.catalogFilter,
+                favoriteExerciseIds = snapshot.favoriteExerciseIds,
+                expandedExerciseId = ui.expandedExerciseId,
+                showCustomExerciseSheet = ui.showCustomExerciseSheet,
+                editingCustomExercise = ui.editingCustomExercise,
+                showDirectionsSheet = ui.showDirectionsSheet,
+                showGeneratorSheet = ui.showGeneratorSheet,
+                editingProgram = ui.editingProgram,
+                showEquipmentSheet = ui.showEquipmentSheet,
+                showParametersSheet = ui.showParametersSheet,
+                managementSheet = managementSheet,
+                launchPreview = launchPreview,
+                appSettings = snapshot.appSettings,
+                isPlayerOpen = playerState != null,
+                activePlayerState = playerState,
+                activeDraftElapsedSeconds = 0,
+                activeDraftRestRemainingSeconds = 0,
+                pendingReplaceDraftRequest = ui.pendingReplaceDraftRequest,
+                completedSummarySession = ui.completedSummarySession,
+                isGenerating = ui.isGenerating,
+                generatorErrorMessage = ui.generatorErrorMessage,
+                noticeBanner = ui.noticeBanner,
+            ),
+            effectiveDraft = effectiveDraft,
+            effectiveRestTimer = effectiveRestTimer,
         )
     }
 
@@ -821,20 +1117,1188 @@ class WorkoutsViewModel @Inject constructor(
         controls.update { it.copy(showStalePainDialog = false) }
     }
 
-    private fun launchConfirmedWorkout(program: WorkoutProgram, day: ProgramWorkoutDay) {
-        viewModelScope.launch {
-            val draft = repository.startProgramWorkoutDraft(program, day)
+    private fun launchConfirmedWorkout(
+        program: WorkoutProgram,
+        day: ProgramWorkoutDay,
+        replaceExisting: Boolean = false,
+    ) {
+        if (isLaunchingWorkout || isCancellingWorkout) return
+        val existingDraft = localDraft.value ?: latestSnapshot.value?.activeDraft?.takeIf { it.id != suppressedDraftId }
+        if (existingDraft != null && !replaceExisting) {
             controls.update {
                 it.copy(
                     launchPreviewRequest = null,
                     showStalePainDialog = false,
-                    noticeBanner = "Тренировочная сессия «${draft.name}» создана со стартовыми весами (готова для Плеера Этапа 2)",
+                    pendingReplaceDraftRequest = program to day,
+                )
+            }
+            return
+        }
+
+        isLaunchingWorkout = true
+        autosaveJob?.cancel()
+        autosaveJob = null
+        val oldDraftId = existingDraft?.id
+        val previousLocalDraft = localDraft.value
+        val previousRestState = localRestTimerState.value
+        controls.update {
+            it.copy(
+                launchPreviewRequest = null,
+                showStalePainDialog = false,
+                pendingReplaceDraftRequest = null,
+            )
+        }
+
+        viewModelScope.launch {
+            var cancelSucceeded = false
+            try {
+                if (oldDraftId != null && replaceExisting) {
+                    suppressedDraftId = oldDraftId
+                    repository.cancelActiveWorkoutDraft(oldDraftId)
+                    cancelSucceeded = true
+                    localDraft.value = null
+                    localRestTimerState.value = RestTimerLocalState.Cleared
+                    _pendingRestTimerFinished.value = false
+                    clearWeightTracking()
+                }
+                val draft = repository.startProgramWorkoutDraft(program, day)
+                    .let { it.copy(exercises = ActiveWorkoutEngine.ensureStableSetIds(it.exercises)) }
+                pendingLaunchDraftId = draft.id
+                suppressedDraftId = null
+                _pendingRestTimerFinished.value = false
+                hydrateWeightTrackingFromDraft(draft)
+                localDraft.value = draft
+                localRestTimerState.value = RestTimerLocalState.Cleared
+                clockNowMs.value = nowProvider()
+                setSelectedExerciseIndex(0)
+                playerControls.value = PlayerLocalControls(
+                    isPlayerOpen = true,
+                    selectedExerciseIndex = 0,
+                )
+                savedStateHandle[KEY_PLAYER_OPEN] = true
+                controls.update {
+                    it.copy(
+                        launchPreviewRequest = null,
+                        showStalePainDialog = false,
+                        pendingReplaceDraftRequest = null,
+                        completedSummarySession = null,
+                    )
+                }
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                suppressedDraftId = null
+                if (!cancelSucceeded && previousLocalDraft != null) {
+                    localDraft.value = previousLocalDraft
+                    localRestTimerState.value = previousRestState
+                    hydrateWeightTrackingFromDraft(previousLocalDraft)
+                } else if (cancelSucceeded) {
+                    clearWeightTracking()
+                    localDraft.value = null
+                    localRestTimerState.value = RestTimerLocalState.Cleared
+                    setPlayerOpenState(false)
+                    setSelectedExerciseIndex(0)
+                    playerControls.value = PlayerLocalControls(
+                        isPlayerOpen = false,
+                        selectedExerciseIndex = 0,
+                    )
+                }
+                controls.update {
+                    it.copy(
+                        noticeBanner = t.message?.takeIf { msg -> msg.isNotBlank() }
+                            ?: "Не удалось запустить тренировку",
+                    )
+                }
+            } finally {
+                isLaunchingWorkout = false
+            }
+        }
+    }
+
+    fun onContinueExistingDraftInsteadOfReplace() {
+        controls.update { it.copy(pendingReplaceDraftRequest = null) }
+        onResumeActiveDraft()
+    }
+
+    fun onConfirmReplaceDraftAndStartNew() {
+        if (isLaunchingWorkout || isCancellingWorkout) return
+        val (prog, day) = controls.value.pendingReplaceDraftRequest ?: return
+        controls.update { it.copy(pendingReplaceDraftRequest = null) }
+        launchConfirmedWorkout(prog, day, replaceExisting = true)
+    }
+
+    fun onDismissReplaceDraftDialog() {
+        controls.update { it.copy(pendingReplaceDraftRequest = null) }
+    }
+
+    // Active Workout Player Actions
+    fun onResumeActiveDraft() {
+        val draft = localDraft.value
+            ?: latestSnapshot.value?.activeDraft?.takeIf { it.id != suppressedDraftId }
+            ?: return
+        if (draft.id == suppressedDraftId) return
+        if (localDraft.value == null) {
+            localDraft.value = draft
+            hydrateWeightTrackingFromDraft(draft)
+        }
+        val safeIdx = playerControls.value.selectedExerciseIndex.coerceIn(
+            0,
+            (draft.exercises.size - 1).coerceAtLeast(0),
+        )
+        setSelectedExerciseIndex(safeIdx)
+        setPlayerOpenState(true)
+        controls.update { it.copy(completedSummarySession = null) }
+    }
+
+    fun onCollapseWorkoutPlayer() {
+        if (playerControls.value.pendingWeightConfirmation != null) {
+            onDismissPendingWeightJump()
+        }
+        flushDraftImmediately()
+        setPlayerOpenState(false)
+        playerControls.update {
+            it.copy(
+                showExerciseJumpSheet = false,
+                showAddExerciseSheet = false,
+                showFinishSummaryModal = false,
+                showCancelConfirmDialog = false,
+                pendingWeightConfirmation = null,
+            )
+        }
+    }
+
+    fun onSelectExerciseIndex(index: Int) {
+        val exercises = localDraft.value?.exercises.orEmpty()
+        if (exercises.isEmpty()) return
+        lastVetoedSetKey = null
+        val clamped = index.coerceIn(0, exercises.lastIndex)
+        setSelectedExerciseIndex(clamped)
+        playerControls.update {
+            it.copy(
+                selectedExerciseIndex = clamped,
+                showExerciseJumpSheet = false,
+                safetyVetoBanner = null,
+            )
+        }
+    }
+
+    fun onPreviousExercise() {
+        onSelectExerciseIndex(playerControls.value.selectedExerciseIndex - 1)
+    }
+
+    fun onNextExercise() {
+        onSelectExerciseIndex(playerControls.value.selectedExerciseIndex + 1)
+    }
+
+    fun onToggleWorkoutTimerPause() {
+        val draft = localDraft.value ?: return
+        val now = nowProvider()
+        clockNowMs.value = now
+        val timing = if (draft.pausedAtTimestamp != null) {
+            WorkoutDurationCalculator.resumeWorkoutTiming(
+                startTimestampMs = draft.startTimestamp,
+                accumulatedPausedMs = draft.accumulatedPausedMs,
+                pausedAtTimestampMs = draft.pausedAtTimestamp,
+                nowMs = now,
+            )
+        } else {
+            WorkoutDurationCalculator.pauseWorkoutTiming(
+                startTimestampMs = draft.startTimestamp,
+                accumulatedPausedMs = draft.accumulatedPausedMs,
+                pausedAtTimestampMs = draft.pausedAtTimestamp,
+                durationMinutesFallback = draft.durationMinutes,
+                nowMs = now,
+            )
+        }
+        updateDraft(flushImmediately = true) {
+            it.copy(
+                startTimestamp = timing.startTimestampMs,
+                accumulatedPausedMs = timing.accumulatedPausedMs,
+                pausedAtTimestamp = timing.pausedAtTimestampMs,
+            )
+        }
+    }
+
+    fun onWeightInputChanged(exerciseIndex: Int, setIndex: Int, newWeightKg: Double?) {
+        val draft = localDraft.value ?: return
+        val ex = draft.exercises.getOrNull(exerciseIndex) ?: return
+        val currentSet = ex.sets.getOrNull(setIndex) ?: return
+        val key = setKey(ex, setIndex)
+        if (!lastValidWeightBySetKey.containsKey(key)) {
+            lastValidWeightBySetKey[key] = currentSet.weightKg
+        }
+        if (!knownBaseWeightBySetKey.containsKey(key)) {
+            val base = currentSet.weightKg?.takeIf { it > 0.0 }
+                ?: currentSet.previousWeightKg?.takeIf { it > 0.0 }
+            if (base != null) {
+                knownBaseWeightBySetKey[key] = base
+            }
+        }
+        confirmedWeightBySetKey.remove(key)
+        if (lastVetoedSetKey == key) {
+            lastVetoedSetKey = null
+        }
+
+        val customExercises = latestSnapshot.value?.customExercises.orEmpty()
+        updateDraft(flushImmediately = false) { session ->
+            session.copy(
+                exercises = ActiveWorkoutEngine.updateSetWeight(
+                    exercises = session.exercises,
+                    exerciseIndex = exerciseIndex,
+                    setIndex = setIndex,
+                    newWeightKg = newWeightKg,
+                    customExercises = customExercises,
+                ),
+            )
+        }
+        playerControls.update { it.copy(safetyVetoBanner = null) }
+    }
+
+    fun onCommitSetWeight(exerciseIndex: Int, setIndex: Int): WeightCommitResult {
+        val draft = localDraft.value ?: return WeightCommitResult.PASSED
+        val ex = draft.exercises.getOrNull(exerciseIndex) ?: return WeightCommitResult.PASSED
+        val set = ex.sets.getOrNull(setIndex) ?: return WeightCommitResult.PASSED
+        val key = setKey(ex, setIndex)
+        val proposed = set.weightKg
+        if (proposed == null) {
+            // Keep knownBaseWeightBySetKey intact so clearing to null cannot bypass SafetyGuard
+            lastValidWeightBySetKey[key] = null
+            confirmedWeightBySetKey.remove(key)
+            if (lastVetoedSetKey == key) {
+                lastVetoedSetKey = null
+            }
+            return WeightCommitResult.PASSED
+        }
+        val snapshot = latestSnapshot.value ?: return WeightCommitResult.PASSED
+        if (ActiveWorkoutEngine.isExerciseBodyweightOnly(ex, snapshot.customExercises)) {
+            return WeightCommitResult.PASSED
+        }
+
+        val currentBase = lastValidWeightBySetKey[key]?.takeIf { it != proposed }
+            ?: knownBaseWeightBySetKey[key]?.takeIf { it != proposed }
+            ?: set.previousWeightKg
+        val baselineCheck = SafetyGuard.evaluateWeightIncreaseSafetyFromData(
+            exercise = ExerciseSafetyCandidate(
+                exerciseId = ex.exerciseId,
+                name = ex.name,
+                targetMuscle = ex.targetMuscle.rawKey,
+                secondaryMuscles = ex.secondaryMuscles,
+                requiredEquipment = ex.requiredEquipment?.rawKey,
+                isBodyweight = ex.isBodyweight,
+                targetWeight = proposed,
+            ),
+            proposedWeightKg = proposed,
+            currentSetWeightKg = currentBase,
+            data = snapshot.toSafetySnapshot(),
+        )
+
+        if (baselineCheck.allowed) {
+            lastValidWeightBySetKey[key] = proposed
+            if (proposed > 0.0) {
+                knownBaseWeightBySetKey[key] = proposed
+            }
+            if (lastVetoedSetKey == key) {
+                lastVetoedSetKey = null
+            }
+            return WeightCommitResult.PASSED
+        }
+
+        val safeFallback = if (lastValidWeightBySetKey.containsKey(key)) {
+            lastValidWeightBySetKey[key]?.takeIf { it != proposed }
+        } else {
+            knownBaseWeightBySetKey[key]?.takeIf { it != proposed }
+                ?: set.previousWeightKg
+                ?: baselineCheck.comparisonBaseWeightKg.takeIf { it > 0.0 }
+        }
+
+        return if (baselineCheck.requiresUserConfirmation && baselineCheck.canOverrideWithConfirmation) {
+            if (confirmedWeightBySetKey[key] == proposed) {
+                lastValidWeightBySetKey[key] = proposed
+                if (proposed > 0.0) {
+                    knownBaseWeightBySetKey[key] = proposed
+                }
+                if (lastVetoedSetKey == key) {
+                    lastVetoedSetKey = null
+                }
+                WeightCommitResult.PASSED
+            } else {
+                playerControls.update {
+                    it.copy(
+                        pendingWeightConfirmation = PendingWeightJumpConfirmation(
+                            exerciseIndex = exerciseIndex,
+                            setIndex = setIndex,
+                            exerciseName = ex.name,
+                            newWeightKg = proposed,
+                            baselineWeightKg = baselineCheck.baselineBestWeightKg,
+                            fallbackWeightKg = safeFallback,
+                            reasons = baselineCheck.vetoReasons,
+                            advisories = baselineCheck.advisories,
+                        ),
+                    )
+                }
+                WeightCommitResult.REQUIRES_CONFIRMATION
+            }
+        } else {
+            confirmedWeightBySetKey.remove(key)
+            lastVetoedSetKey = key
+            if (proposed != safeFallback) {
+                updateDraft(flushImmediately = true) { session ->
+                    session.copy(
+                        exercises = ActiveWorkoutEngine.updateSetWeight(
+                            exercises = session.exercises,
+                            exerciseIndex = exerciseIndex,
+                            setIndex = setIndex,
+                            newWeightKg = safeFallback,
+                            customExercises = snapshot.customExercises,
+                        ),
+                    )
+                }
+            }
+            playerControls.update {
+                it.copy(
+                    safetyVetoBanner = baselineCheck.vetoReasons.firstOrNull()
+                        ?: "Повышение веса заблокировано правилами Safety Guard.",
+                )
+            }
+            WeightCommitResult.VETOED
+        }
+    }
+
+    fun onAdjustSetWeight(exerciseIndex: Int, setIndex: Int, deltaKg: Double) {
+        val draft = localDraft.value ?: return
+        val snapshot = latestSnapshot.value ?: return
+        val ex = draft.exercises.getOrNull(exerciseIndex) ?: return
+        if (ActiveWorkoutEngine.isExerciseBodyweightOnly(ex, snapshot.customExercises)) return
+        val set = ex.sets.getOrNull(setIndex) ?: return
+        val key = setKey(ex, setIndex)
+        if (!lastValidWeightBySetKey.containsKey(key)) {
+            lastValidWeightBySetKey[key] = set.weightKg
+        }
+        if (!knownBaseWeightBySetKey.containsKey(key)) {
+            val base = set.weightKg?.takeIf { it > 0.0 } ?: set.previousWeightKg?.takeIf { it > 0.0 }
+            if (base != null) {
+                knownBaseWeightBySetKey[key] = base
+            }
+        }
+        val current = set.weightKg ?: 0.0
+        val next = (round(((current + deltaKg).coerceIn(0.0, 999.0)) * 10.0) / 10.0)
+        val nextWeight: Double? = if (next == 0.0 && deltaKg < 0.0 && set.weightKg == null) null else next
+
+        if (deltaKg > 0.0 && next > current) {
+            val safety = SafetyGuard.evaluateWeightIncreaseSafetyFromData(
+                exercise = ExerciseSafetyCandidate(
+                    exerciseId = ex.exerciseId,
+                    name = ex.name,
+                    targetMuscle = ex.targetMuscle.rawKey,
+                    secondaryMuscles = ex.secondaryMuscles,
+                    requiredEquipment = ex.requiredEquipment?.rawKey,
+                    isBodyweight = ex.isBodyweight,
+                    targetWeight = next,
+                ),
+                proposedWeightKg = next,
+                currentSetWeightKg = set.weightKg
+                    ?: lastValidWeightBySetKey[key]
+                    ?: knownBaseWeightBySetKey[key]
+                    ?: set.previousWeightKg,
+                data = snapshot.toSafetySnapshot(),
+            )
+            if (!safety.allowed) {
+                val safeFallback = if (lastValidWeightBySetKey.containsKey(key)) {
+                    lastValidWeightBySetKey[key]
+                } else {
+                    set.weightKg
+                        ?: knownBaseWeightBySetKey[key]
+                        ?: set.previousWeightKg
+                        ?: safety.comparisonBaseWeightKg.takeIf { it > 0.0 }
+                }
+                if (safety.requiresUserConfirmation && safety.canOverrideWithConfirmation) {
+                    if (confirmedWeightBySetKey[key] != next) {
+                        playerControls.update {
+                            it.copy(
+                                pendingWeightConfirmation = PendingWeightJumpConfirmation(
+                                    exerciseIndex = exerciseIndex,
+                                    setIndex = setIndex,
+                                    exerciseName = ex.name,
+                                    newWeightKg = next,
+                                    baselineWeightKg = safety.baselineBestWeightKg,
+                                    fallbackWeightKg = safeFallback,
+                                    reasons = safety.vetoReasons,
+                                    advisories = safety.advisories,
+                                ),
+                            )
+                        }
+                        return
+                    }
+                } else {
+                    lastVetoedSetKey = key
+                    playerControls.update {
+                        it.copy(
+                            safetyVetoBanner = safety.vetoReasons.firstOrNull()
+                                ?: "Повышение веса ограничено Safety Guard.",
+                        )
+                    }
+                    return
+                }
+            }
+        }
+
+        lastValidWeightBySetKey[key] = nextWeight
+        if (nextWeight != null && nextWeight > 0.0) {
+            knownBaseWeightBySetKey[key] = nextWeight
+        }
+        if (confirmedWeightBySetKey[key] != nextWeight) {
+            confirmedWeightBySetKey.remove(key)
+        }
+        if (lastVetoedSetKey == key) {
+            lastVetoedSetKey = null
+        }
+        updateDraft(flushImmediately = false) { session ->
+            session.copy(
+                exercises = ActiveWorkoutEngine.updateSetWeight(
+                    exercises = session.exercises,
+                    exerciseIndex = exerciseIndex,
+                    setIndex = setIndex,
+                    newWeightKg = nextWeight,
+                    customExercises = snapshot.customExercises,
+                ),
+            )
+        }
+        playerControls.update { it.copy(safetyVetoBanner = null) }
+    }
+
+    fun onConfirmPendingWeightJump() {
+        val pending = playerControls.value.pendingWeightConfirmation ?: return
+        val customExercises = latestSnapshot.value?.customExercises.orEmpty()
+        val key = localDraft.value?.exercises?.getOrNull(pending.exerciseIndex)?.let {
+            setKey(it, pending.setIndex)
+        }
+        if (key != null) {
+            confirmedWeightBySetKey[key] = pending.newWeightKg
+            lastValidWeightBySetKey[key] = pending.newWeightKg
+            if (pending.newWeightKg > 0.0) {
+                knownBaseWeightBySetKey[key] = pending.newWeightKg
+            }
+            if (lastVetoedSetKey == key) {
+                lastVetoedSetKey = null
+            }
+        }
+        updateDraft(flushImmediately = true) { session ->
+            session.copy(
+                exercises = ActiveWorkoutEngine.updateSetWeight(
+                    exercises = session.exercises,
+                    exerciseIndex = pending.exerciseIndex,
+                    setIndex = pending.setIndex,
+                    newWeightKg = pending.newWeightKg,
+                    customExercises = customExercises,
+                ),
+            )
+        }
+        playerControls.update { it.copy(pendingWeightConfirmation = null, safetyVetoBanner = null) }
+    }
+
+    fun onDismissPendingWeightJump() {
+        val pending = playerControls.value.pendingWeightConfirmation ?: return
+        val customExercises = latestSnapshot.value?.customExercises.orEmpty()
+        val draft = localDraft.value
+        val targetEx = draft?.exercises?.getOrNull(pending.exerciseIndex)
+        val currentSet = targetEx?.sets?.getOrNull(pending.setIndex)
+        if (targetEx != null && currentSet != null) {
+            val key = setKey(targetEx, pending.setIndex)
+            val safeFallback = pending.fallbackWeightKg
+                ?: if (lastValidWeightBySetKey.containsKey(key)) {
+                    lastValidWeightBySetKey[key]
+                } else {
+                    currentSet.previousWeightKg
+                        ?: knownBaseWeightBySetKey[key]
+                        ?: pending.baselineWeightKg.takeIf { it > 0.0 }
+                }
+            if (currentSet.weightKg == pending.newWeightKg) {
+                updateDraft(flushImmediately = true) { session ->
+                    session.copy(
+                        exercises = ActiveWorkoutEngine.updateSetWeight(
+                            exercises = session.exercises,
+                            exerciseIndex = pending.exerciseIndex,
+                            setIndex = pending.setIndex,
+                            newWeightKg = safeFallback,
+                            customExercises = customExercises,
+                        ),
+                    )
+                }
+            }
+            lastValidWeightBySetKey[key] = safeFallback
+            confirmedWeightBySetKey.remove(key)
+        }
+        playerControls.update { it.copy(pendingWeightConfirmation = null) }
+    }
+
+    fun onRepsInputChanged(exerciseIndex: Int, setIndex: Int, newReps: Int) {
+        updateDraft(flushImmediately = false) { session ->
+            session.copy(
+                exercises = ActiveWorkoutEngine.updateSetReps(
+                    exercises = session.exercises,
+                    exerciseIndex = exerciseIndex,
+                    setIndex = setIndex,
+                    newReps = newReps,
+                ),
+            )
+        }
+    }
+
+    fun onAdjustSetReps(exerciseIndex: Int, setIndex: Int, deltaReps: Int) {
+        val currentReps = localDraft.value?.exercises
+            ?.getOrNull(exerciseIndex)
+            ?.sets?.getOrNull(setIndex)
+            ?.reps ?: 0
+        onRepsInputChanged(exerciseIndex, setIndex, (currentReps + deltaReps).coerceIn(0, 999))
+    }
+
+    fun onToggleSetComplete(exerciseIndex: Int, setIndex: Int) {
+        val draft = localDraft.value ?: return
+        val targetEx = draft.exercises.getOrNull(exerciseIndex) ?: return
+        val targetSet = targetEx.sets.getOrNull(setIndex) ?: return
+        val key = setKey(targetEx, setIndex)
+
+        if (playerControls.value.pendingWeightConfirmation != null) {
+            return
+        }
+        if (lastVetoedSetKey == key) {
+            lastVetoedSetKey = null
+            return
+        }
+
+        if (!targetSet.completed && targetSet.weightKg != null) {
+            val commitResult = onCommitSetWeight(exerciseIndex, setIndex)
+            if (commitResult != WeightCommitResult.PASSED) {
+                if (commitResult == WeightCommitResult.VETOED && lastVetoedSetKey == key) {
+                    lastVetoedSetKey = null
+                }
+                return
+            }
+        }
+
+        val latestDraft = localDraft.value ?: return
+        when (val outcome = ActiveWorkoutEngine.toggleSetCompleted(latestDraft.exercises, exerciseIndex, setIndex)) {
+            is SetToggleOutcome.ValidationError -> {
+                _effects.tryEmit(
+                    ActiveWorkoutEffect.ValidationError(
+                        exerciseIndex = outcome.exerciseIndex,
+                        setIndex = outcome.setIndex,
+                        message = outcome.message,
+                    ),
+                )
+                playerControls.update { it.copy(safetyVetoBanner = outcome.message) }
+            }
+            is SetToggleOutcome.Updated -> {
+                updateDraft(flushImmediately = true) { it.copy(exercises = outcome.exercises) }
+                playerControls.update { it.copy(safetyVetoBanner = null) }
+                if (outcome.markedCompleted) {
+                    _effects.tryEmit(ActiveWorkoutEffect.SetCompletedHaptic)
+                    val settings = latestSnapshot.value?.appSettings
+                    if (settings?.autoRestTimer != false) {
+                        val restSec = targetEx.restSeconds.takeIf { it > 0 }
+                            ?: settings?.defaultRestSeconds
+                            ?: 90
+                        startRestTimerInternal(
+                            durationSeconds = restSec,
+                            exerciseId = targetEx.exerciseId,
+                            exerciseName = targetEx.name,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun onAddSet(exerciseIndex: Int) {
+        val draft = localDraft.value ?: return
+        val targetEx = draft.exercises.getOrNull(exerciseIndex) ?: return
+        if (playerControls.value.pendingWeightConfirmation != null) return
+
+        // Validate/commit existing sets first so unconfirmed or vetoed weights cannot be copied or persisted
+        for (setIdx in targetEx.sets.indices) {
+            val st = targetEx.sets[setIdx]
+            if (st.weightKg != null) {
+                val commitRes = onCommitSetWeight(exerciseIndex, setIdx)
+                if (commitRes != WeightCommitResult.PASSED) {
+                    return
+                }
+            }
+        }
+
+        val customExercises = latestSnapshot.value?.customExercises.orEmpty()
+        updateDraft(flushImmediately = true) { session ->
+            session.copy(
+                exercises = ActiveWorkoutEngine.addSet(
+                    exercises = session.exercises,
+                    exerciseIndex = exerciseIndex,
+                    customExercises = customExercises,
+                ),
+            )
+        }
+        // Track baseline for the newly added set without propagating user confirmation
+        localDraft.value?.exercises?.getOrNull(exerciseIndex)?.let { updatedEx ->
+            val newIdx = updatedEx.sets.lastIndex
+            val newSet = updatedEx.sets.getOrNull(newIdx)
+            if (newIdx >= 0 && newSet != null) {
+                val newKey = setKey(updatedEx, newIdx)
+                lastValidWeightBySetKey[newKey] = newSet.weightKg
+                val base = newSet.weightKg?.takeIf { it > 0.0 }
+                    ?: newSet.previousWeightKg?.takeIf { it > 0.0 }
+                if (base != null) {
+                    knownBaseWeightBySetKey[newKey] = base
+                }
+            }
+        }
+    }
+
+    fun onDeleteSet(exerciseIndex: Int, setIndex: Int) {
+        val draft = localDraft.value ?: return
+        val outcome: RemoveSetOutcome = ActiveWorkoutEngine.removeSet(draft.exercises, exerciseIndex, setIndex)
+        val removed = outcome.removedSet ?: return
+        draft.exercises.getOrNull(exerciseIndex)?.let { ex ->
+            val key = setKey(ex, setIndex)
+            lastValidWeightBySetKey.remove(key)
+            knownBaseWeightBySetKey.remove(key)
+            confirmedWeightBySetKey.remove(key)
+            if (lastVetoedSetKey == key) {
+                lastVetoedSetKey = null
+            }
+        }
+        updateDraft(flushImmediately = true) { it.copy(exercises = outcome.exercises) }
+        playerControls.update {
+            it.copy(
+                deletedSetUndo = DeletedSetUndoState(
+                    exerciseIndex = exerciseIndex,
+                    removedSet = removed,
+                    originalIndex = outcome.removedIndex,
+                ),
+            )
+        }
+    }
+
+    fun onUndoDeleteSet() {
+        val undo = playerControls.value.deletedSetUndo ?: return
+        updateDraft(flushImmediately = true) { session ->
+            session.copy(
+                exercises = ActiveWorkoutEngine.restoreSet(
+                    exercises = session.exercises,
+                    exerciseIndex = undo.exerciseIndex,
+                    deletedSet = undo.removedSet,
+                    originalIndex = undo.originalIndex,
+                ),
+            )
+        }
+        localDraft.value?.exercises?.getOrNull(undo.exerciseIndex)?.let { ex ->
+            val restoredIdx = undo.originalIndex.coerceIn(0, (ex.sets.size - 1).coerceAtLeast(0))
+            val restoredSet = ex.sets.getOrNull(restoredIdx)
+            if (restoredSet != null) {
+                val key = setKey(ex, restoredIdx)
+                lastValidWeightBySetKey[key] = restoredSet.weightKg
+                val base = restoredSet.weightKg?.takeIf { it > 0.0 }
+                    ?: restoredSet.previousWeightKg?.takeIf { it > 0.0 }
+                if (base != null) {
+                    knownBaseWeightBySetKey[key] = base
+                }
+            }
+        }
+        playerControls.update { it.copy(deletedSetUndo = null) }
+    }
+
+    fun onDismissUndoDeleteSet() {
+        playerControls.update { it.copy(deletedSetUndo = null) }
+    }
+
+    fun onDismissSafetyVeto() {
+        lastVetoedSetKey = null
+        playerControls.update { it.copy(safetyVetoBanner = null) }
+    }
+
+    fun onToggleSkipExercise(exerciseIndex: Int) {
+        updateDraft(flushImmediately = true) { session ->
+            session.copy(
+                exercises = ActiveWorkoutEngine.toggleSkipExercise(
+                    exercises = session.exercises,
+                    exerciseIndex = exerciseIndex,
+                ),
+            )
+        }
+    }
+
+    fun onUpdateExerciseRestSeconds(exerciseIndex: Int, restSeconds: Int) {
+        updateDraft(flushImmediately = true) { session ->
+            session.copy(
+                exercises = ActiveWorkoutEngine.updateExerciseRestSeconds(
+                    exercises = session.exercises,
+                    exerciseIndex = exerciseIndex,
+                    restSeconds = restSeconds,
+                ),
+            )
+        }
+    }
+
+    fun onStartExerciseRestTimerWithDuration(exerciseIndex: Int, restSeconds: Int) {
+        val targetEx = localDraft.value?.exercises?.getOrNull(exerciseIndex) ?: return
+        val clamped = restSeconds.coerceIn(RestTimerEngine.MIN_REST_SECONDS, RestTimerEngine.MAX_REST_SECONDS)
+        onUpdateExerciseRestSeconds(exerciseIndex, clamped)
+        startRestTimerInternal(
+            durationSeconds = clamped,
+            exerciseId = targetEx.exerciseId,
+            exerciseName = targetEx.name,
+        )
+    }
+
+    fun onOpenExerciseJumpSheet() {
+        playerControls.update { it.copy(showExerciseJumpSheet = true) }
+    }
+
+    fun onDismissExerciseJumpSheet() {
+        playerControls.update { it.copy(showExerciseJumpSheet = false) }
+    }
+
+    fun onOpenAddExerciseSheet() {
+        playerControls.update { it.copy(showAddExerciseSheet = true, showExerciseJumpSheet = false) }
+    }
+
+    fun onDismissAddExerciseSheet() {
+        playerControls.update { it.copy(showAddExerciseSheet = false) }
+    }
+
+    fun onAddExerciseToActiveWorkout(item: ExerciseLibraryItem) {
+        val snapshot = latestSnapshot.value ?: return
+        val draft = localDraft.value ?: return
+        val activeProgramGoal = snapshot.programs.firstOrNull { it.id == draft.programId }?.goal
+            ?: snapshot.userParameters.goal
+        val newEx = ActiveWorkoutEngine.buildWorkoutExerciseFromCatalogItem(
+            item = item,
+            snapshot = snapshot.toStartingWeightSnapshot(),
+            goal = activeProgramGoal,
+            experience = snapshot.userParameters.level,
+            nowMs = nowProvider(),
+        )
+        val newIndex = draft.exercises.size
+        updateDraft(flushImmediately = true) { session ->
+            session.copy(exercises = session.exercises + newEx)
+        }
+        newEx.sets.forEachIndexed { setIdx, st ->
+            val key = setKey(newEx, setIdx)
+            lastValidWeightBySetKey[key] = st.weightKg
+            val base = st.weightKg?.takeIf { it > 0.0 } ?: st.previousWeightKg?.takeIf { it > 0.0 }
+            if (base != null) {
+                knownBaseWeightBySetKey[key] = base
+            }
+        }
+        setSelectedExerciseIndex(newIndex)
+        playerControls.update {
+            it.copy(
+                selectedExerciseIndex = newIndex,
+                showAddExerciseSheet = false,
+                showExerciseJumpSheet = false,
+            )
+        }
+    }
+
+    fun onRemoveExerciseFromActiveWorkout(exerciseIndex: Int) {
+        val draft = localDraft.value ?: return
+        if (draft.exercises.size <= 1) return
+        val removedEx = draft.exercises.getOrNull(exerciseIndex)
+        val nextList = ActiveWorkoutEngine.removeExercise(draft.exercises, exerciseIndex)
+        if (removedEx != null) {
+            val prefix = "${removedEx.id}_"
+            lastValidWeightBySetKey.keys.removeAll { it.startsWith(prefix) }
+            knownBaseWeightBySetKey.keys.removeAll { it.startsWith(prefix) }
+            confirmedWeightBySetKey.keys.removeAll { it.startsWith(prefix) }
+            if (lastVetoedSetKey?.startsWith(prefix) == true) {
+                lastVetoedSetKey = null
+            }
+        }
+        updateDraft(flushImmediately = true) { it.copy(exercises = nextList) }
+        val safeIdx = playerControls.value.selectedExerciseIndex.coerceIn(0, (nextList.size - 1).coerceAtLeast(0))
+        setSelectedExerciseIndex(safeIdx)
+        playerControls.update {
+            it.copy(
+                selectedExerciseIndex = safeIdx,
+                deletedSetUndo = null,
+                pendingWeightConfirmation = null,
+                safetyVetoBanner = null,
+            )
+        }
+    }
+
+    // Rest Timer Controls (strictly single active timer)
+    fun onStartRestTimer(exerciseIndex: Int) {
+        val draft = localDraft.value ?: return
+        val targetEx = draft.exercises.getOrNull(exerciseIndex) ?: return
+        val defaultSec = latestSnapshot.value?.appSettings?.defaultRestSeconds ?: 90
+        startRestTimerInternal(
+            durationSeconds = targetEx.restSeconds.takeIf { it > 0 } ?: defaultSec,
+            exerciseId = targetEx.exerciseId,
+            exerciseName = targetEx.name,
+        )
+    }
+
+    fun onToggleRestTimerPause() {
+        val current = currentActiveRestTimer() ?: return
+        val now = nowProvider()
+        clockNowMs.value = now
+        val next = if (RestTimerEngine.isPaused(current)) {
+            RestTimerEngine.resume(current, now)
+        } else {
+            RestTimerEngine.pause(current, now)
+        }
+        setRestTimerState(next)
+    }
+
+    fun onAdjustRestTimer(deltaSeconds: Int) {
+        val current = currentActiveRestTimer() ?: return
+        val now = nowProvider()
+        clockNowMs.value = now
+        val next = RestTimerEngine.adjustRemaining(current, deltaSeconds, now)
+        setRestTimerState(next)
+    }
+
+    fun onSetRestTimerPreset(seconds: Int, exerciseIndex: Int? = null) {
+        val now = nowProvider()
+        clockNowMs.value = now
+        val current = currentActiveRestTimer()
+        val targetEx = exerciseIndex?.let { localDraft.value?.exercises?.getOrNull(it) }
+        val next = if (current != null) {
+            RestTimerEngine.setDurationPreset(current, seconds, now)
+        } else {
+            RestTimerEngine.start(
+                durationSeconds = seconds,
+                exerciseId = targetEx?.exerciseId,
+                exerciseName = targetEx?.name.orEmpty(),
+                nowMs = now,
+            )
+        }
+        _pendingRestTimerFinished.value = false
+        setRestTimerState(next)
+    }
+
+    fun onSkipRestTimer() {
+        _pendingRestTimerFinished.value = false
+        setRestTimerState(null)
+    }
+
+    // Notes, RPE, Finish & Cancel Workout
+    fun onUpdateWorkoutNotes(notes: String) {
+        updateDraft(flushImmediately = false) { it.copy(notes = notes) }
+    }
+
+    fun onUpdateWorkoutSessionRpe(sessionRpe: Int?) {
+        updateDraft(flushImmediately = false) { it.copy(sessionRpe = sessionRpe) }
+    }
+
+    fun onRequestFinishWorkout() {
+        flushDraftImmediately()
+        clockNowMs.value = nowProvider()
+        playerControls.update {
+            it.copy(
+                showFinishSummaryModal = true,
+                finishErrorMessage = null,
+            )
+        }
+    }
+
+    fun onDismissFinishWorkout() {
+        playerControls.update { it.copy(showFinishSummaryModal = false, finishErrorMessage = null) }
+    }
+
+    fun onConfirmFinishWorkout(notes: String?, sessionRpe: Int? = null) {
+        if (playerControls.value.isSavingFinish || isCancellingWorkout) return
+        val rawDraft = localDraft.value ?: return
+        autosaveJob?.cancel()
+        autosaveJob = null
+        val draftToComplete = sanitizeDraftWeightsForPersistence(rawDraft)
+        suppressedDraftId = draftToComplete.id
+        playerControls.update { it.copy(isSavingFinish = true, finishErrorMessage = null) }
+
+        viewModelScope.launch {
+            val result = repository.completeWorkoutSession(
+                draft = draftToComplete,
+                notes = notes,
+                sessionRpe = sessionRpe,
+                nowMs = nowProvider(),
+            )
+            result.onSuccess { completed ->
+                autosaveJob?.cancel()
+                autosaveJob = null
+                suppressedDraftId = completed.id
+                pendingLaunchDraftId = null
+                _pendingRestTimerFinished.value = false
+                clearWeightTracking()
+                localDraft.value = null
+                localRestTimerState.value = RestTimerLocalState.Cleared
+                setPlayerOpenState(false)
+                setSelectedExerciseIndex(0)
+                playerControls.value = PlayerLocalControls(isPlayerOpen = false, selectedExerciseIndex = 0)
+                controls.update {
+                    it.copy(
+                        completedSummarySession = completed,
+                        noticeBanner = "Тренировка «${completed.name}» сохранена в историю",
+                    )
+                }
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                suppressedDraftId = null
+                playerControls.update {
+                    it.copy(
+                        isSavingFinish = false,
+                        finishErrorMessage = err.message ?: "Не удалось завершить тренировку",
+                    )
+                }
+            }
+        }
+    }
+
+    fun onRequestCancelWorkout() {
+        if (playerControls.value.isSavingFinish || isCancellingWorkout) return
+        playerControls.update { it.copy(showCancelConfirmDialog = true) }
+    }
+
+    fun onDismissCancelWorkout() {
+        playerControls.update { it.copy(showCancelConfirmDialog = false) }
+    }
+
+    fun onConfirmCancelWorkout() {
+        if (playerControls.value.isSavingFinish || isCancellingWorkout) return
+        val draftId = localDraft.value?.id ?: latestSnapshot.value?.activeDraft?.id
+        autosaveJob?.cancel()
+        autosaveJob = null
+        isCancellingWorkout = true
+        playerControls.update { it.copy(showCancelConfirmDialog = false) }
+
+        viewModelScope.launch {
+            try {
+                repository.cancelActiveWorkoutDraft(draftId)
+                suppressedDraftId = draftId
+                pendingLaunchDraftId = null
+                _pendingRestTimerFinished.value = false
+                clearWeightTracking()
+                localDraft.value = null
+                localRestTimerState.value = RestTimerLocalState.Cleared
+                setPlayerOpenState(false)
+                setSelectedExerciseIndex(0)
+                playerControls.value = PlayerLocalControls(isPlayerOpen = false, selectedExerciseIndex = 0)
+                controls.update { it.copy(noticeBanner = "Активная тренировка отменена") }
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                suppressedDraftId = null
+                val errorMsg = t.message?.takeIf { it.isNotBlank() } ?: "Не удалось отменить тренировку"
+                controls.update { it.copy(noticeBanner = errorMsg) }
+                playerControls.update {
+                    it.copy(
+                        showCancelConfirmDialog = false,
+                        safetyVetoBanner = if (it.isPlayerOpen) errorMsg else it.safetyVetoBanner,
+                        finishErrorMessage = if (it.showFinishSummaryModal) errorMsg else it.finishErrorMessage,
+                    )
+                }
+            } finally {
+                isCancellingWorkout = false
+            }
+        }
+    }
+
+    fun onRecordPostWorkoutWellbeing(rating: Int?, skipped: Boolean) {
+        val session = controls.value.completedSummarySession ?: return
+        controls.update { it.copy(completedSummarySession = null) }
+        viewModelScope.launch {
+            repository.recordPostWorkoutWellbeing(
+                sessionId = session.id,
+                rating = rating,
+                skipped = skipped,
+            )
+        }
+    }
+
+    fun onDismissCompletionScreen() {
+        val session = controls.value.completedSummarySession
+        controls.update { it.copy(completedSummarySession = null) }
+        if (session != null && session.postWorkoutWellbeingStatus == null) {
+            viewModelScope.launch {
+                repository.recordPostWorkoutWellbeing(
+                    sessionId = session.id,
+                    rating = null,
+                    skipped = true,
                 )
             }
         }
     }
 
+    fun onFlushPlayerState() {
+        flushDraftImmediately()
+    }
+
     fun onDismissNotice() {
         controls.update { it.copy(noticeBanner = null) }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        autosaveJob?.cancel()
+        autosaveJob = null
+        val draft = localDraft.value
+        if (draft != null && !playerControls.value.isSavingFinish && !isCancellingWorkout && draft.id != suppressedDraftId) {
+            repository.enqueueSaveActiveDraft(sanitizeDraftWeightsForPersistence(draft))
+        }
+    }
+
+    private fun startRestTimerInternal(
+        durationSeconds: Int,
+        exerciseId: String?,
+        exerciseName: String,
+    ) {
+        val now = nowProvider()
+        clockNowMs.value = now
+        val next = RestTimerEngine.start(
+            durationSeconds = durationSeconds,
+            exerciseId = exerciseId,
+            exerciseName = exerciseName,
+            nowMs = now,
+        )
+        _pendingRestTimerFinished.value = false
+        setRestTimerState(next)
+    }
+
+    private fun currentActiveRestTimer(): RestTimerState? =
+        (localRestTimerState.value as? RestTimerLocalState.Active)?.timer
+
+    private fun setRestTimerState(timer: RestTimerState?) {
+        localRestTimerState.value = if (timer == null) {
+            RestTimerLocalState.Cleared
+        } else {
+            RestTimerLocalState.Active(timer)
+        }
+        repository.enqueueSaveRestTimerState(timer)
+    }
+
+    private fun setPlayerOpenState(open: Boolean) {
+        savedStateHandle[KEY_PLAYER_OPEN] = open
+        playerControls.update { it.copy(isPlayerOpen = open) }
+    }
+
+    private fun setSelectedExerciseIndex(index: Int) {
+        savedStateHandle[KEY_SELECTED_EXERCISE_INDEX] = index
+        playerControls.update { it.copy(selectedExerciseIndex = index) }
+    }
+
+    private fun setKey(exercise: WorkoutExercise, setIndex: Int): String {
+        val setToken = exercise.sets.getOrNull(setIndex)?.setId ?: "idx_$setIndex"
+        return "${exercise.id}_$setToken"
+    }
+
+    private fun clearWeightTracking() {
+        lastValidWeightBySetKey.clear()
+        knownBaseWeightBySetKey.clear()
+        confirmedWeightBySetKey.clear()
+        lastVetoedSetKey = null
+    }
+
+    private fun hydrateWeightTrackingFromDraft(draft: WorkoutSession?) {
+        clearWeightTracking()
+        draft?.exercises?.forEach { ex ->
+            ex.sets.forEachIndexed { idx, set ->
+                val key = setKey(ex, idx)
+                lastValidWeightBySetKey[key] = set.weightKg
+                val known = set.weightKg?.takeIf { it > 0.0 } ?: set.previousWeightKg?.takeIf { it > 0.0 }
+                if (known != null) {
+                    knownBaseWeightBySetKey[key] = known
+                }
+            }
+        }
+    }
+
+    private fun sanitizeDraftWeightsForPersistence(draft: WorkoutSession): WorkoutSession {
+        val snapshot = latestSnapshot.value ?: return draft
+        val safetySnapshot = snapshot.toSafetySnapshot()
+        var modified = false
+        val updatedExercises = draft.exercises.map { ex ->
+            if (ActiveWorkoutEngine.isExerciseBodyweightOnly(ex, snapshot.customExercises)) {
+                ex
+            } else {
+                var exModified = false
+                val updatedSets = ex.sets.mapIndexed { setIndex, set ->
+                    val setToken = set.setId ?: "idx_$setIndex"
+                    val key = "${ex.id}_$setToken"
+                    val proposed = set.weightKg
+                    val hasValidTracking = lastValidWeightBySetKey.containsKey(key)
+                    val trackedValid = lastValidWeightBySetKey[key]
+                    val matchesAcceptedWeight = hasValidTracking && trackedValid == proposed
+                    val isExplicitlyConfirmed = confirmedWeightBySetKey[key] == proposed
+
+                    if (proposed != null && !matchesAcceptedWeight && !isExplicitlyConfirmed) {
+                        val currentBase = trackedValid?.takeIf { it != proposed }
+                            ?: knownBaseWeightBySetKey[key]?.takeIf { it != proposed }
+                            ?: set.previousWeightKg
+                        val check = SafetyGuard.evaluateWeightIncreaseSafetyFromData(
+                            exercise = ExerciseSafetyCandidate(
+                                exerciseId = ex.exerciseId,
+                                name = ex.name,
+                                targetMuscle = ex.targetMuscle.rawKey,
+                                secondaryMuscles = ex.secondaryMuscles,
+                                requiredEquipment = ex.requiredEquipment?.rawKey,
+                                isBodyweight = ex.isBodyweight,
+                                targetWeight = proposed,
+                            ),
+                            proposedWeightKg = proposed,
+                            currentSetWeightKg = currentBase,
+                            data = safetySnapshot,
+                        )
+                        if (!check.allowed) {
+                            exModified = true
+                            modified = true
+                            val fallback = if (hasValidTracking) {
+                                trackedValid?.takeIf { it != proposed }
+                            } else {
+                                knownBaseWeightBySetKey[key]?.takeIf { it != proposed }
+                                    ?: set.previousWeightKg
+                                    ?: check.comparisonBaseWeightKg.takeIf { it > 0.0 }
+                            }
+                            set.copy(weightKg = fallback)
+                        } else {
+                            set
+                        }
+                    } else {
+                        set
+                    }
+                }
+                if (exModified) ex.copy(sets = updatedSets) else ex
+            }
+        }
+        return if (modified) draft.copy(exercises = updatedExercises) else draft
+    }
+
+    private fun updateDraft(
+        flushImmediately: Boolean,
+        transform: (WorkoutSession) -> WorkoutSession,
+    ) {
+        if (playerControls.value.isSavingFinish || isCancellingWorkout) return
+        val current = localDraft.value ?: return
+        if (current.id == suppressedDraftId) return
+        val updated = transform(current)
+        localDraft.value = updated
+        if (flushImmediately) {
+            autosaveJob?.cancel()
+            autosaveJob = null
+            repository.enqueueSaveActiveDraft(sanitizeDraftWeightsForPersistence(updated))
+        } else {
+            autosaveJob?.cancel()
+            autosaveJob = viewModelScope.launch {
+                delay(AUTOSAVE_DEBOUNCE_MS)
+                val latest = localDraft.value ?: return@launch
+                if (playerControls.value.isSavingFinish || isCancellingWorkout || latest.id == suppressedDraftId) {
+                    return@launch
+                }
+                repository.enqueueSaveActiveDraft(sanitizeDraftWeightsForPersistence(latest))
+            }
+        }
+    }
+
+    private fun flushDraftImmediately() {
+        autosaveJob?.cancel()
+        autosaveJob = null
+        if (playerControls.value.isSavingFinish || isCancellingWorkout) return
+        val draft = localDraft.value ?: return
+        if (draft.id == suppressedDraftId) return
+        repository.enqueueSaveActiveDraft(sanitizeDraftWeightsForPersistence(draft))
     }
 }

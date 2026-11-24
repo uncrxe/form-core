@@ -60,15 +60,20 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -84,6 +89,7 @@ import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.TabularMetricStyle
 import com.formcore.core.domain.MuscleNormalizer
 import com.formcore.core.domain.StartingWeightRecommendation
+import com.formcore.core.domain.WorkoutDurationCalculator
 import com.formcore.core.model.ActiveDirection
 import com.formcore.core.model.ProgramCompletionStats
 import com.formcore.core.model.ProgramStatus
@@ -94,10 +100,90 @@ import kotlin.math.roundToInt
 @Composable
 fun WorkoutsScreen(
     modifier: Modifier = Modifier,
+    onPlayerVisibilityChanged: (Boolean) -> Unit = {},
     viewModel: WorkoutsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = FormTheme.colors
+    val haptic = LocalHapticFeedback.current
+    val vibrateOnTimerEnd by rememberUpdatedState(state.appSettings.vibrateOnTimerEnd)
+
+    LaunchedEffect(viewModel.effects) {
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                ActiveWorkoutEffect.SetCompletedHaptic -> {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
+                ActiveWorkoutEffect.RestTimerFinished -> {
+                    if (vibrateOnTimerEnd) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
+                }
+                is ActiveWorkoutEffect.ValidationError -> Unit
+            }
+        }
+    }
+
+    LaunchedEffect(state.isPlayerOpen, state.completedSummarySession != null) {
+        onPlayerVisibilityChanged(state.isPlayerOpen || state.completedSummarySession != null)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onPlayerVisibilityChanged(false) }
+    }
+
+    val activePlayer = state.activePlayerState
+    if (state.isPlayerOpen && activePlayer != null) {
+        ActiveWorkoutPlayerScreen(
+            playerState = activePlayer,
+            allCatalogExercises = state.allCatalogExercises,
+            profileBodyWeightKg = state.profile?.weightKg,
+            appSettings = state.appSettings,
+            effects = viewModel.effects,
+            onCollapse = viewModel::onCollapseWorkoutPlayer,
+            onSelectExerciseIndex = viewModel::onSelectExerciseIndex,
+            onPreviousExercise = viewModel::onPreviousExercise,
+            onNextExercise = viewModel::onNextExercise,
+            onToggleWorkoutPause = viewModel::onToggleWorkoutTimerPause,
+            onWeightChanged = viewModel::onWeightInputChanged,
+            onCommitWeight = viewModel::onCommitSetWeight,
+            onAdjustWeight = viewModel::onAdjustSetWeight,
+            onConfirmPendingWeightJump = viewModel::onConfirmPendingWeightJump,
+            onDismissPendingWeightJump = viewModel::onDismissPendingWeightJump,
+            onRepsChanged = viewModel::onRepsInputChanged,
+            onAdjustReps = viewModel::onAdjustSetReps,
+            onToggleSetComplete = viewModel::onToggleSetComplete,
+            onAddSet = viewModel::onAddSet,
+            onDeleteSet = viewModel::onDeleteSet,
+            onUndoDeleteSet = viewModel::onUndoDeleteSet,
+            onDismissUndoDeleteSet = viewModel::onDismissUndoDeleteSet,
+            onDismissSafetyVeto = viewModel::onDismissSafetyVeto,
+            onToggleSkipExercise = viewModel::onToggleSkipExercise,
+            onUpdateExerciseRestSeconds = viewModel::onUpdateExerciseRestSeconds,
+            onStartExerciseRestTimerWithDuration = viewModel::onStartExerciseRestTimerWithDuration,
+            onOpenJumpSheet = viewModel::onOpenExerciseJumpSheet,
+            onDismissJumpSheet = viewModel::onDismissExerciseJumpSheet,
+            onOpenAddExerciseSheet = viewModel::onOpenAddExerciseSheet,
+            onDismissAddExerciseSheet = viewModel::onDismissAddExerciseSheet,
+            onAddExerciseToWorkout = viewModel::onAddExerciseToActiveWorkout,
+            onRemoveExercise = viewModel::onRemoveExerciseFromActiveWorkout,
+            onStartRestTimer = viewModel::onStartRestTimer,
+            onToggleRestTimerPause = viewModel::onToggleRestTimerPause,
+            onAdjustRestTimer = viewModel::onAdjustRestTimer,
+            onSetRestTimerPreset = { sec -> viewModel.onSetRestTimerPreset(sec, null) },
+            onSkipRestTimer = viewModel::onSkipRestTimer,
+            onUpdateNotes = viewModel::onUpdateWorkoutNotes,
+            onUpdateSessionRpe = viewModel::onUpdateWorkoutSessionRpe,
+            onRequestFinish = viewModel::onRequestFinishWorkout,
+            onConfirmFinish = viewModel::onConfirmFinishWorkout,
+            onDismissFinish = viewModel::onDismissFinishWorkout,
+            onRequestCancel = viewModel::onRequestCancelWorkout,
+            onConfirmCancel = viewModel::onConfirmCancelWorkout,
+            onDismissCancel = viewModel::onDismissCancelWorkout,
+            onFlushState = viewModel::onFlushPlayerState,
+            modifier = modifier,
+        )
+        return
+    }
 
     Column(
         modifier = modifier
@@ -203,6 +289,8 @@ fun WorkoutsScreen(
                 onEditProgram = viewModel::onOpenEditProgram,
                 onManageProgram = viewModel::onOpenManageProgram,
                 onOpenWorkoutPreview = viewModel::onOpenWorkoutPreview,
+                onResumeActiveDraft = viewModel::onResumeActiveDraft,
+                onDiscardActiveDraft = viewModel::onConfirmCancelWorkout,
             )
 
             WorkoutsMainSubTab.CATALOG -> ExerciseCatalogContent(
@@ -328,6 +416,61 @@ fun WorkoutsScreen(
             )
         }
     }
+
+    state.pendingReplaceDraftRequest?.let { (_, newDay) ->
+        AlertDialog(
+            onDismissRequest = viewModel::onDismissReplaceDraftDialog,
+            containerColor = colors.emeraldCanvas,
+            titleContentColor = colors.emeraldTextPrimary,
+            textContentColor = colors.emeraldTextSecondary,
+            title = {
+                Text(
+                    text = "Есть незавершённая тренировка",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Text(
+                    text = "Сейчас активен черновик «${state.activeDraft?.name.orEmpty()}». Продолжить его или начать «${newDay.dayName}» заново?",
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                )
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(
+                        onClick = viewModel::onConfirmReplaceDraftAndStartNew,
+                        colors = ButtonDefaults.textButtonColors(contentColor = colors.warning),
+                    ) {
+                        Text("Начать новую", fontWeight = FontWeight.Bold)
+                    }
+                    TextButton(
+                        onClick = viewModel::onContinueExistingDraftInsteadOfReplace,
+                        colors = ButtonDefaults.textButtonColors(contentColor = colors.emeraldAccent),
+                    ) {
+                        Text("Продолжить", fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = viewModel::onDismissReplaceDraftDialog,
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.emeraldTextSecondary),
+                ) {
+                    Text("Отмена")
+                }
+            },
+        )
+    }
+
+    state.completedSummarySession?.let { completed ->
+        WorkoutCompletionDialog(
+            session = completed,
+            onSelectWellbeing = { rating -> viewModel.onRecordPostWorkoutWellbeing(rating, skipped = false) },
+            onSkip = viewModel::onDismissCompletionScreen,
+        )
+    }
 }
 
 @Composable
@@ -426,10 +569,55 @@ private fun ProgramsSubTabContent(
     onEditProgram: (WorkoutProgram) -> Unit,
     onManageProgram: (String) -> Unit,
     onOpenWorkoutPreview: (WorkoutProgram, ProgramWorkoutDay) -> Unit,
+    onResumeActiveDraft: () -> Unit,
+    onDiscardActiveDraft: () -> Unit,
 ) {
     val colors = FormTheme.colors
     var expandedDayId by remember(state.selectedProgram?.id) {
         mutableStateOf(state.selectedProgram?.workouts?.firstOrNull()?.id)
+    }
+    var showDiscardDraftDialog by remember { mutableStateOf(false) }
+
+    if (showDiscardDraftDialog && state.activeDraft != null) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDraftDialog = false },
+            containerColor = colors.emeraldCanvas,
+            titleContentColor = colors.emeraldTextPrimary,
+            textContentColor = colors.emeraldTextSecondary,
+            title = {
+                Text(
+                    text = "Удалить незавершённую тренировку?",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Text(
+                    text = "Черновик «${state.activeDraft.name}» будет удалён без сохранения в историю.",
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDiscardDraftDialog = false
+                        onDiscardActiveDraft()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.danger),
+                ) {
+                    Text("Удалить", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDiscardDraftDialog = false },
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.emeraldTextPrimary),
+                ) {
+                    Text("Оставить")
+                }
+            },
+        )
     }
 
     LazyColumn(
@@ -470,26 +658,55 @@ private fun ProgramsSubTabContent(
             }
         }
 
-        // Active Draft notice if any session is saved
+        // Active Draft banner with direct resume into Active Workout Player
         state.activeDraft?.let { draft ->
             item(key = "active_draft") {
-                FormSurfaceCard(contentPadding = 14.dp, shape = RoundedCornerShape(18.dp)) {
+                val totalSets = draft.exercises.filter { it.skipped != true }.sumOf { it.sets.size }
+                val doneSets = draft.exercises.filter { it.skipped != true }.sumOf { ex -> ex.sets.count { it.completed } }
+                FormSurfaceCard(
+                    contentPadding = 14.dp,
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.clickable(onClick = onResumeActiveDraft),
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
-                            Text(
-                                text = "НЕЗАВЕРШЁННАЯ ТРЕНИРОВКА",
-                                color = colors.mintPrimary,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.8.sp,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = "АКТИВНАЯ ТРЕНИРОВКА",
+                                    color = colors.mintPrimary,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp,
+                                )
+                                Text(
+                                    text = WorkoutDurationCalculator.formatStopwatch(state.activeDraftElapsedSeconds),
+                                    color = colors.mintSoft,
+                                    style = TabularMetricStyle.copy(
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                )
+                                if (state.activeDraftRestRemainingSeconds > 0) {
+                                    Text(
+                                        text = "· Отдых ${WorkoutDurationCalculator.formatStopwatch(state.activeDraftRestRemainingSeconds)}",
+                                        color = colors.warning,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
                             Text(
                                 text = draft.name,
                                 color = colors.textPrimary,
@@ -497,16 +714,36 @@ private fun ProgramsSubTabContent(
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                text = "Подготовлено упражнений: ${draft.exercises.size} (Плеер подключится на Этапе 2)",
+                                text = "Выполнено подходов: $doneSets из $totalSets · Упражнений: ${draft.exercises.size}",
                                 color = colors.textSecondary,
                                 fontSize = 11.sp,
                             )
                         }
+                        IconButton(
+                            onClick = { showDiscardDraftDialog = true },
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Delete,
+                                contentDescription = "Отменить черновик",
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    FormPrimaryMintButton(onClick = onResumeActiveDraft) {
                         Icon(
                             imageVector = Icons.Rounded.PlayArrow,
                             contentDescription = null,
-                            tint = colors.mintPrimary,
-                            modifier = Modifier.size(22.dp),
+                            tint = colors.canvasBg,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Продолжить тренировку",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
                         )
                     }
                 }
@@ -1477,7 +1714,7 @@ private fun WorkoutLaunchPreviewSheet(
                 Text(
                     text = when {
                         eval.requiresWellbeingUpdate -> "Проверить самочувствие и начать"
-                        eval.allowed -> "Создать черновик и начать"
+                        eval.allowed -> "Начать тренировку"
                         else -> "Запуск заблокирован Safety Guard"
                     },
                     fontSize = 14.sp,

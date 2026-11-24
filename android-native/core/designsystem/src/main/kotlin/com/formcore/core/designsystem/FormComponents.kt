@@ -141,6 +141,7 @@ fun FormElevatedActionButton(
 fun FormPrimaryMintButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
     val colors = FormTheme.colors
@@ -148,13 +149,14 @@ fun FormPrimaryMintButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && !reducedMotion) 0.98f else 1f,
+        targetValue = if (enabled && isPressed && !reducedMotion) 0.98f else 1f,
         animationSpec = FormMotion.enterTween(FormMotion.DURATION_INSTANT_MS),
         label = "mintBtnScale",
     )
 
     Button(
         onClick = onClick,
+        enabled = enabled,
         interactionSource = interactionSource,
         modifier = modifier
             .fillMaxWidth()

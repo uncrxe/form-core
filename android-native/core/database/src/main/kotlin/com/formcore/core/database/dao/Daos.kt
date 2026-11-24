@@ -18,6 +18,7 @@ import com.formcore.core.database.entity.WeeklyScheduleEntity
 import com.formcore.core.database.entity.WellbeingCheckinEntity
 import com.formcore.core.database.entity.WorkoutProgramEntity
 import com.formcore.core.database.entity.WorkoutSessionEntity
+import com.formcore.core.model.WorkoutSessionStatus
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -69,11 +70,29 @@ interface WorkoutSessionDao {
     @Query("SELECT * FROM workout_sessions ORDER BY date DESC, completedAt DESC")
     fun observeAllSessions(): Flow<List<WorkoutSessionEntity>>
 
+    @Query("SELECT * FROM workout_sessions ORDER BY date DESC, completedAt DESC")
+    suspend fun getSessionsSnapshot(): List<WorkoutSessionEntity>
+
+    @Query("SELECT * FROM workout_sessions WHERE id = :sessionId LIMIT 1")
+    suspend fun getSessionById(sessionId: String): WorkoutSessionEntity?
+
+    @Query("SELECT * FROM workout_sessions WHERE status = :status ORDER BY startTimestamp DESC, date DESC")
+    suspend fun getSessionsByStatus(status: WorkoutSessionStatus): List<WorkoutSessionEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSession(session: WorkoutSessionEntity)
 
     @Query("DELETE FROM workout_sessions WHERE id = :sessionId")
     suspend fun deleteSession(sessionId: String)
+
+    @Query("DELETE FROM workout_sessions WHERE status = :status")
+    suspend fun deleteSessionsByStatus(status: WorkoutSessionStatus)
+
+    @Transaction
+    suspend fun replaceInProgressSession(session: WorkoutSessionEntity) {
+        deleteSessionsByStatus(WorkoutSessionStatus.IN_PROGRESS)
+        upsertSession(session)
+    }
 }
 
 @Dao
