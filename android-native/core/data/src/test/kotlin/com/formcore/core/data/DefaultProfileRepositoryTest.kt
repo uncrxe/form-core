@@ -1,0 +1,325 @@
+package com.formcore.core.data
+
+import com.formcore.core.database.DatabaseResetGateway
+import com.formcore.core.database.dao.ActivityDayDao
+import com.formcore.core.database.dao.ExerciseCatalogDao
+import com.formcore.core.database.dao.ProfileDetailsDao
+import com.formcore.core.database.dao.SportSessionDao
+import com.formcore.core.database.dao.UserProfileDao
+import com.formcore.core.database.dao.WeeklyScheduleDao
+import com.formcore.core.database.dao.WorkoutProgramDao
+import com.formcore.core.database.dao.WorkoutSessionDao
+import com.formcore.core.database.entity.AdaptiveRecommendationHistoryEntity
+import com.formcore.core.database.entity.BodyMeasurementEntity
+import com.formcore.core.database.entity.CustomActivityDayEntity
+import com.formcore.core.database.entity.CustomExerciseEntity
+import com.formcore.core.database.entity.EquipmentEntity
+import com.formcore.core.database.entity.FavoriteExerciseEntity
+import com.formcore.core.database.entity.ProgramDayEntity
+import com.formcore.core.database.entity.ProgramWithDays
+import com.formcore.core.database.entity.SportSessionEntity
+import com.formcore.core.database.entity.UserFitnessParametersEntity
+import com.formcore.core.database.entity.UserProfileEntity
+import com.formcore.core.database.entity.WeeklyScheduleEntity
+import com.formcore.core.database.entity.WellbeingCheckinEntity
+import com.formcore.core.database.entity.WorkoutProgramEntity
+import com.formcore.core.database.entity.WorkoutSessionEntity
+import com.formcore.core.datastore.ProfilePreferencesGateway
+import com.formcore.core.domain.EquipmentPreset
+import com.formcore.core.model.AccentColorMode
+import com.formcore.core.model.AppSettings
+import com.formcore.core.model.BodyMeasurement
+import com.formcore.core.model.EquipmentCategory
+import com.formcore.core.model.MuscleGroup
+import com.formcore.core.model.ThemeMode
+import com.formcore.core.model.UserFitnessParameters
+import com.formcore.core.model.UserProfile
+import com.formcore.core.model.WellbeingCheckin
+import com.formcore.core.model.WorkoutSessionStatus
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DefaultProfileRepositoryTest {
+
+    private class FakeUserProfileDao : UserProfileDao {
+        val profile = MutableStateFlow<UserProfileEntity?>(null)
+        override fun observeProfile(): Flow<UserProfileEntity?> = profile
+        override suspend fun upsertProfile(profile: UserProfileEntity) {
+            this.profile.value = profile
+        }
+    }
+
+    private class FakeProfileDetailsDao : ProfileDetailsDao {
+        val equipment = MutableStateFlow<List<EquipmentEntity>>(emptyList())
+        val params = MutableStateFlow<UserFitnessParametersEntity?>(null)
+        val checkins = MutableStateFlow<List<WellbeingCheckinEntity>>(emptyList())
+        val measurements = MutableStateFlow<List<BodyMeasurementEntity>>(emptyList())
+        val adaptive = MutableStateFlow<List<AdaptiveRecommendationHistoryEntity>>(emptyList())
+
+        override fun observeEquipment(): Flow<List<EquipmentEntity>> = equipment
+        override suspend fun countEquipment(): Int = equipment.value.size
+        override suspend fun upsertEquipment(items: List<EquipmentEntity>) {
+            equipment.value = items
+        }
+        override suspend fun clearEquipment() {
+            equipment.value = emptyList()
+        }
+        override fun observeFitnessParameters(): Flow<UserFitnessParametersEntity?> = params
+        override suspend fun upsertFitnessParameters(params: UserFitnessParametersEntity) {
+            this.params.value = params
+        }
+        override fun observeWellbeingCheckins(): Flow<List<WellbeingCheckinEntity>> = checkins
+        override suspend fun upsertWellbeingCheckin(checkin: WellbeingCheckinEntity) {
+            checkins.value = checkins.value.filterNot { it.id == checkin.id } + checkin
+        }
+        override fun observeBodyMeasurements(): Flow<List<BodyMeasurementEntity>> = measurements
+        override suspend fun upsertBodyMeasurement(measurement: BodyMeasurementEntity) {
+            measurements.value = measurements.value.filterNot { it.id == measurement.id } + measurement
+        }
+        override fun observeAdaptiveHistory(): Flow<List<AdaptiveRecommendationHistoryEntity>> = adaptive
+        override suspend fun upsertAdaptiveHistory(entry: AdaptiveRecommendationHistoryEntity) {
+            adaptive.value = adaptive.value + entry
+        }
+    }
+
+    private class FakeWorkoutSessionDao : WorkoutSessionDao {
+        val sessions = MutableStateFlow<List<WorkoutSessionEntity>>(emptyList())
+        override fun observeAllSessions(): Flow<List<WorkoutSessionEntity>> = sessions
+        override suspend fun getSessionsSnapshot(): List<WorkoutSessionEntity> = sessions.value
+        override suspend fun getSessionById(sessionId: String): WorkoutSessionEntity? =
+            sessions.value.firstOrNull { it.id == sessionId }
+        override suspend fun getSessionsByStatus(status: WorkoutSessionStatus): List<WorkoutSessionEntity> =
+            sessions.value.filter { it.status == status }
+        override suspend fun upsertSession(session: WorkoutSessionEntity) {
+            sessions.value = sessions.value.filterNot { it.id == session.id } + session
+        }
+        override suspend fun deleteSession(sessionId: String) {
+            sessions.value = sessions.value.filterNot { it.id == sessionId }
+        }
+        override suspend fun deleteSessionsByStatus(status: WorkoutSessionStatus) {
+            sessions.value = sessions.value.filterNot { it.status == status }
+        }
+    }
+
+    private class FakeSportSessionDao : SportSessionDao {
+        val sports = MutableStateFlow<List<SportSessionEntity>>(emptyList())
+        override fun observeAllSportSessions(): Flow<List<SportSessionEntity>> = sports
+        override suspend fun upsertSportSession(session: SportSessionEntity) {
+            sports.value = sports.value + session
+        }
+        override suspend fun deleteSportSession(sessionId: String) {
+            sports.value = sports.value.filterNot { it.id == sessionId }
+        }
+    }
+
+    private class FakeWorkoutProgramDao : WorkoutProgramDao {
+        val programs = MutableStateFlow<List<ProgramWithDays>>(emptyList())
+        override fun observeProgramsWithDays(): Flow<List<ProgramWithDays>> = programs
+        override suspend fun getProgramsWithDaysSnapshot(): List<ProgramWithDays> = programs.value
+        override suspend fun upsertProgram(program: WorkoutProgramEntity) = Unit
+        override suspend fun upsertPrograms(programs: List<WorkoutProgramEntity>) = Unit
+        override suspend fun upsertDays(days: List<ProgramDayEntity>) = Unit
+        override suspend fun deleteDaysForProgram(programId: String) = Unit
+        override suspend fun deleteProgram(programId: String) = Unit
+    }
+
+    private class FakeWeeklyScheduleDao : WeeklyScheduleDao {
+        val schedule = MutableStateFlow<List<WeeklyScheduleEntity>>(emptyList())
+        override fun observeWeeklySchedule(): Flow<List<WeeklyScheduleEntity>> = schedule
+        override suspend fun countDays(): Int = schedule.value.size
+        override suspend fun upsertSchedule(days: List<WeeklyScheduleEntity>) {
+            schedule.value = days
+        }
+    }
+
+    private class FakeActivityDayDao : ActivityDayDao {
+        val days = MutableStateFlow<List<CustomActivityDayEntity>>(emptyList())
+        override fun observeCustomActivityDays(): Flow<List<CustomActivityDayEntity>> = days
+        override suspend fun upsertDay(day: CustomActivityDayEntity) = Unit
+        override suspend fun deleteDay(dateStr: String) = Unit
+    }
+
+    private class FakeExerciseCatalogDao : ExerciseCatalogDao {
+        val custom = MutableStateFlow<List<CustomExerciseEntity>>(emptyList())
+        val favs = MutableStateFlow<List<String>>(emptyList())
+        override fun observeCustomExercises(): Flow<List<CustomExerciseEntity>> = custom
+        override suspend fun upsertCustomExercise(exercise: CustomExerciseEntity) = Unit
+        override suspend fun deleteCustomExercise(exerciseId: String) = Unit
+        override fun observeFavoriteExerciseIds(): Flow<List<String>> = favs
+        override suspend fun upsertFavorite(favorite: FavoriteExerciseEntity) = Unit
+        override suspend fun deleteFavorite(exerciseId: String) = Unit
+    }
+
+    private class FakeProfilePreferencesGateway : ProfilePreferencesGateway {
+        val settings = MutableStateFlow(AppSettings())
+        var resetCalls = 0
+        override val settingsFlow: Flow<AppSettings> = settings
+        override suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {
+            settings.value = transform(settings.value)
+        }
+        override suspend fun resetAllPreferences() {
+            resetCalls++
+            settings.value = AppSettings()
+        }
+    }
+
+    private class FakeDatabaseResetGateway(
+        private val onClear: () -> Unit,
+    ) : DatabaseResetGateway {
+        var clearCalls = 0
+        override suspend fun clearAllTables() {
+            clearCalls++
+            onClear()
+        }
+    }
+
+    private fun createSut(): Triple<DefaultProfileRepository, FakeProfileDetailsDao, Pair<FakeProfilePreferencesGateway, FakeDatabaseResetGateway>> {
+        val profileDao = FakeUserProfileDao()
+        val detailsDao = FakeProfileDetailsDao()
+        val prefs = FakeProfilePreferencesGateway()
+        val resetGateway = FakeDatabaseResetGateway {
+            profileDao.profile.value = null
+            detailsDao.equipment.value = emptyList()
+            detailsDao.params.value = null
+            detailsDao.checkins.value = emptyList()
+            detailsDao.measurements.value = emptyList()
+        }
+        val repo = DefaultProfileRepository(
+            userProfileDao = profileDao,
+            profileDetailsDao = detailsDao,
+            workoutSessionDao = FakeWorkoutSessionDao(),
+            sportSessionDao = FakeSportSessionDao(),
+            workoutProgramDao = FakeWorkoutProgramDao(),
+            weeklyScheduleDao = FakeWeeklyScheduleDao(),
+            activityDayDao = FakeActivityDayDao(),
+            exerciseCatalogDao = FakeExerciseCatalogDao(),
+            preferencesGateway = prefs,
+            databaseResetGateway = resetGateway,
+        )
+        return Triple(repo, detailsDao, prefs to resetGateway)
+    }
+
+    @Test
+    fun `updateProfile syncs goal and level with UserFitnessParameters and saveUserParameters syncs back`() = runTest {
+        val (repo, _, _) = createSut()
+
+        val updateRes = repo.updateProfile(
+            UserProfile(
+                name = "Иван",
+                age = 27,
+                heightCm = 180,
+                weightKg = 78.5,
+                fitnessGoal = "Сила",
+                experienceLevel = "Продвинутый",
+            ),
+        )
+        assertTrue(updateRes.isSuccess)
+
+        val snap1 = repo.observeProfileWorkspace().first()
+        assertEquals("Иван", snap1.userProfile.name)
+        assertEquals("Сила", snap1.userParameters.goal)
+        assertEquals("Продвинутый", snap1.userParameters.level)
+
+        val paramsRes = repo.saveUserParameters(
+            UserFitnessParameters(
+                goal = "Выносливость",
+                level = "Средний",
+                location = "В зале",
+                daysPerWeek = 4,
+                durationMinutes = 60,
+                availableDays = listOf("Пн", "Вт", "Чт", "Сб"),
+                preferredMuscles = listOf(MuscleGroup.CHEST, MuscleGroup.LATS),
+                healthRestrictions = listOf("Боль в пояснице", "Боль в пояснице"),
+                excludedExercises = listOf(" Становая тяга ", ""),
+            ),
+        )
+        assertTrue(paramsRes.isSuccess)
+
+        val snap2 = repo.observeProfileWorkspace().first()
+        assertEquals("Выносливость", snap2.userProfile.fitnessGoal)
+        assertEquals("Средний", snap2.userProfile.experienceLevel)
+        assertEquals(listOf("Боль в пояснице"), snap2.userParameters.healthRestrictions)
+        assertEquals(listOf("Становая тяга"), snap2.userParameters.excludedExercises)
+    }
+
+    @Test
+    fun `applyEquipmentPreset persists selected items and saveBodyMeasurement validates input`() = runTest {
+        val (repo, _, _) = createSut()
+
+        val presetRes = repo.applyEquipmentPreset(EquipmentPreset.BODYWEIGHT_ONLY)
+        assertTrue(presetRes.isSuccess)
+
+        val snap = repo.observeProfileWorkspace().first()
+        val selected = snap.equipmentList.filter { it.selected }.map { it.id }
+        assertEquals(listOf(EquipmentCategory.BODYWEIGHT), selected)
+
+        val invalidMeasurement = repo.saveBodyMeasurement(
+            BodyMeasurement(
+                id = "",
+                date = "2026-11-25",
+                weightKg = null,
+                waistCm = null,
+                createdAt = 0L,
+            ),
+        )
+        assertTrue(invalidMeasurement.isFailure)
+
+        val validMeasurement = repo.saveBodyMeasurement(
+            BodyMeasurement(
+                id = "",
+                date = "2026-11-25",
+                weightKg = 79.2,
+                waistCm = 80.5,
+                notes = "Утром",
+                createdAt = 1_000L,
+            ),
+        )
+        assertTrue(validMeasurement.isSuccess)
+        assertEquals(1, repo.observeProfileWorkspace().first().bodyMeasurements.size)
+    }
+
+    @Test
+    fun `saveWellbeingCheckin clamps values and resetAllData clears Room and DataStore`() = runTest {
+        val (repo, _, gateways) = createSut()
+        val (prefs, resetGateway) = gateways
+
+        repo.updateSettings {
+            it.copy(
+                theme = ThemeMode.LIGHT,
+                accentColor = AccentColorMode.AMBER,
+                defaultRestSeconds = 120,
+            )
+        }
+        val checkinRes = repo.saveWellbeingCheckin(
+            WellbeingCheckin(
+                id = "",
+                date = "2026-11-25",
+                sleepHours = 28.0,
+                fatigue = 9,
+                soreness = 0,
+                jointPain = 3,
+                createdAt = 1_000L,
+            ),
+        )
+        assertTrue(checkinRes.isSuccess)
+        val savedCheckin = checkinRes.getOrThrow()
+        assertEquals(24.0, savedCheckin.sleepHours!!, 0.01)
+        assertEquals(5, savedCheckin.fatigue)
+        assertEquals(1, savedCheckin.soreness)
+
+        val resetRes = repo.resetAllData()
+        assertTrue(resetRes.isSuccess)
+        assertEquals(1, resetGateway.clearCalls)
+        assertEquals(1, prefs.resetCalls)
+
+        val wiped = repo.observeProfileWorkspace().first()
+        assertEquals("", wiped.userProfile.name)
+        assertTrue(wiped.wellbeingCheckins.isEmpty())
+        assertEquals(ThemeMode.DARK, wiped.settings.theme)
+    }
+}

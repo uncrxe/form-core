@@ -13,11 +13,13 @@ import com.formcore.core.model.AccentColorMode
 import com.formcore.core.model.ActiveDirection
 import com.formcore.core.model.AnimationMode
 import com.formcore.core.model.AppSettings
+import com.formcore.core.model.ProgramEnginePlan
 import com.formcore.core.model.TextSizeMode
 import com.formcore.core.model.ThemeMode
 import com.formcore.core.model.WeightUnit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
@@ -50,16 +52,33 @@ interface AnatomyPreferencesGateway {
     suspend fun setAnatomyResetTimeMs(timestampMs: Long?)
 }
 
+interface ProgramPlansPreferencesGateway {
+    val programPlansFlow: Flow<Map<String, ProgramEnginePlan>>
+    suspend fun getProgramPlanSnapshot(programId: String): ProgramEnginePlan?
+    suspend fun upsertProgramPlan(plan: ProgramEnginePlan)
+    suspend fun deleteProgramPlan(programId: String)
+}
+
+interface ProfilePreferencesGateway {
+    val settingsFlow: Flow<AppSettings>
+    suspend fun updateSettings(transform: (AppSettings) -> AppSettings)
+    suspend fun resetAllPreferences()
+}
+
 @Singleton
 class FormPreferencesDataStore @Inject constructor(
     @ApplicationContext private val context: Context,
-) : WorkoutsPreferencesGateway, AnatomyPreferencesGateway {
+) : WorkoutsPreferencesGateway,
+    AnatomyPreferencesGateway,
+    ProgramPlansPreferencesGateway,
+    ProfilePreferencesGateway {
     private companion object {
         const val MAX_CANCELLED_DRAFT_IDS = 50
     }
 
     private val json = Json {
         ignoreUnknownKeys = true
+        encodeDefaults = true
     }
 
     private object Keys {
@@ -83,6 +102,7 @@ class FormPreferencesDataStore @Inject constructor(
         val ACTIVE_WORKOUT_DRAFT_JSON = stringPreferencesKey("active_workout_draft_json")
         val ACTIVE_REST_TIMER_JSON = stringPreferencesKey("active_rest_timer_json")
         val CANCELLED_DRAFT_IDS = stringPreferencesKey("cancelled_draft_ids")
+        val PROGRAM_ENGINE_PLANS_JSON = stringPreferencesKey("program_engine_plans_json")
         val LEGACY_MIGRATION_DONE = booleanPreferencesKey("legacy_migration_done")
     }
 
@@ -131,11 +151,15 @@ class FormPreferencesDataStore @Inject constructor(
         decodeCancelledIds(prefs[Keys.CANCELLED_DRAFT_IDS]).toSet()
     }
 
+    override val programPlansFlow: Flow<Map<String, ProgramEnginePlan>> = context.formPreferencesDataStore.data.map { prefs ->
+        decodeProgramPlans(prefs[Keys.PROGRAM_ENGINE_PLANS_JSON])
+    }
+
     val legacyMigrationDoneFlow: Flow<Boolean> = context.formPreferencesDataStore.data.map { prefs ->
         prefs[Keys.LEGACY_MIGRATION_DONE] ?: false
     }
 
-    suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {
+    override suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {
         context.formPreferencesDataStore.edit { prefs ->
             val current = AppSettings(
                 theme = enumValueOrDefault(prefs[Keys.THEME], ThemeMode.DARK),
@@ -168,6 +192,12 @@ class FormPreferencesDataStore @Inject constructor(
             prefs[Keys.DEFAULT_REST_SECONDS] = updated.defaultRestSeconds
             prefs[Keys.VIBRATE_ON_TIMER_END] = updated.vibrateOnTimerEnd
             prefs[Keys.AUTO_ADVANCE_SET] = updated.autoAdvanceSet
+        }
+    }
+
+    override suspend fun resetAllPreferences() {
+        context.formPreferencesDataStore.edit { prefs ->
+            prefs.clear()
         }
     }
 
@@ -260,6 +290,42 @@ class FormPreferencesDataStore @Inject constructor(
     suspend fun markLegacyMigrationDone(done: Boolean) {
         context.formPreferencesDataStore.edit { prefs ->
             prefs[Keys.LEGACY_MIGRATION_DONE] = done
+        }
+    }
+
+    override suspend fun getProgramPlanSnapshot(programId: String): ProgramEnginePlan? {
+        return programPlansFlow.first()[programId]
+    }
+
+    override suspend fun upsertProgramPlan(plan: ProgramEnginePlan) {
+        context.formPreferencesDataStore.edit { prefs ->
+            val current = decodeProgramPlans(prefs[Keys.PROGRAM_ENGINE_PLANS_JSON]).toMutableMap()
+            current[plan.programId] = plan
+            prefs[Keys.PROGRAM_ENGINE_PLANS_JSON] = json.encodeToString(current)
+        }
+    }
+
+    override suspend fun deleteProgramPlan(programId: String) {
+        context.formPreferencesDataStore.edit { prefs ->
+            val current = decodeProgramPlans(prefs[Keys.PROGRAM_ENGINE_PLANS_JSON]).toMutableMap()
+            if (current.remove(programId) != null) {
+                if (current.isEmpty()) {
+                    prefs.remove(Keys.PROGRAM_ENGINE_PLANS_JSON)
+                } else {
+                    prefs[Keys.PROGRAM_ENGINE_PLANS_JSON] = json.encodeToString(current)
+                }
+            }
+        }
+    }
+
+    private fun decodeProgramPlans(raw: String?): Map<String, ProgramEnginePlan> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return try {
+            json.decodeFromString<Map<String, ProgramEnginePlan>>(raw)
+        } catch (_: SerializationException) {
+            emptyMap()
+        } catch (_: IllegalArgumentException) {
+            emptyMap()
         }
     }
 

@@ -1,6 +1,7 @@
 package com.formcore.app.navigation
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Person
@@ -21,7 +22,13 @@ data object WorkoutsRoute : FormDestination
 data object AnatomyRoute : FormDestination
 
 @Serializable
+data object StatisticsRoute : FormDestination
+
+@Serializable
 data object ProfileRoute : FormDestination
+
+@Serializable
+data class ProgramsRoute(val programId: String? = null) : FormDestination
 
 val FORM_MAIN_TABS: List<FormNavTabItem<FormDestination>> = listOf(
     FormNavTabItem(
@@ -37,6 +44,11 @@ val FORM_MAIN_TABS: List<FormNavTabItem<FormDestination>> = listOf(
     FormNavTabItem(
         route = AnatomyRoute,
         label = "Анатомия",
+        icon = Icons.Rounded.AccessibilityNew,
+    ),
+    FormNavTabItem(
+        route = StatisticsRoute,
+        label = "Статистика",
         icon = Icons.Rounded.ShowChart,
     ),
     FormNavTabItem(

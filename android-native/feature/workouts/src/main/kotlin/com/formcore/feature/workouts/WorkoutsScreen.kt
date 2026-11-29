@@ -103,6 +103,7 @@ fun WorkoutsScreen(
     onPlayerVisibilityChanged: (Boolean) -> Unit = {},
     externalRequest: WorkoutsExternalRequest? = null,
     onConsumeExternalRequest: () -> Unit = {},
+    onOpenProgramEngine: (String?) -> Unit = {},
     viewModel: WorkoutsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -322,6 +323,7 @@ fun WorkoutsScreen(
             WorkoutsMainSubTab.PROGRAMS -> ProgramsSubTabContent(
                 state = state,
                 computeLiveStats = viewModel::computeLiveStatsFor,
+                onOpenProgramEngine = { onOpenProgramEngine(state.selectedProgram?.id) },
                 onOpenDirections = viewModel::onOpenDirectionsSheet,
                 onOpenGenerator = viewModel::onOpenGeneratorSheet,
                 onOpenCreateProgram = viewModel::onOpenCreateNewProgram,
@@ -649,6 +651,7 @@ private fun WorkoutsSegmentedTabBar(
 private fun ProgramsSubTabContent(
     state: WorkoutsUiState,
     computeLiveStats: (WorkoutProgram) -> ProgramCompletionStats,
+    onOpenProgramEngine: () -> Unit,
     onOpenDirections: () -> Unit,
     onOpenGenerator: () -> Unit,
     onOpenCreateProgram: () -> Unit,
@@ -743,6 +746,49 @@ private fun ProgramsSubTabContent(
                     onClick = onOpenCreateProgram,
                     modifier = Modifier.weight(1f),
                 )
+            }
+        }
+
+        item(key = "program_engine_entry") {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(onClick = onOpenProgramEngine),
+                shape = RoundedCornerShape(16.dp),
+                color = colors.navActivePill,
+                border = BorderStroke(1.dp, colors.mintGlowBorder),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = "Движок программ и периодизация",
+                            color = colors.mintPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "Мезоциклы, прогрессия весов, конструктор недель и учёт пропусков",
+                            color = colors.textSecondary,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.Tune,
+                        contentDescription = null,
+                        tint = colors.mintPrimary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
 

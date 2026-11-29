@@ -392,3 +392,31 @@ fun com.formcore.core.model.AdaptiveRecommendationHistoryEntry.toEntity():
         appliedDetails = appliedDetails,
     )
 
+fun com.formcore.core.database.entity.BodyMeasurementEntity.toDomain():
+    com.formcore.core.model.BodyMeasurement =
+    com.formcore.core.model.BodyMeasurement(
+        id = id,
+        date = date,
+        weightKg = weightKg,
+        waistCm = waistCm,
+        chestCm = chestCm,
+        armCm = armCm,
+        thighCm = thighCm,
+        notes = notes,
+        createdAt = createdAt,
+    )
+
+fun com.formcore.core.model.BodyMeasurement.toEntity():
+    com.formcore.core.database.entity.BodyMeasurementEntity =
+    com.formcore.core.database.entity.BodyMeasurementEntity(
+        id = id,
+        date = date,
+        weightKg = weightKg,
+        waistCm = waistCm,
+        chestCm = chestCm,
+        armCm = armCm,
+        thighCm = thighCm,
+        notes = notes,
+        createdAt = createdAt,
+    )
+

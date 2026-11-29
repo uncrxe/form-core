@@ -3,13 +3,21 @@ package com.formcore.core.data.di
 import com.formcore.core.data.AnatomyRepository
 import com.formcore.core.data.DefaultAnatomyRepository
 import com.formcore.core.data.DefaultOverviewRepository
+import com.formcore.core.data.DefaultProfileRepository
+import com.formcore.core.data.DefaultProgramsRepository
 import com.formcore.core.data.DefaultSettingsRepository
+import com.formcore.core.data.DefaultStatisticsRepository
 import com.formcore.core.data.DefaultWorkoutsRepository
 import com.formcore.core.data.OverviewRepository
+import com.formcore.core.data.ProfileRepository
+import com.formcore.core.data.ProgramsRepository
 import com.formcore.core.data.SettingsRepository
+import com.formcore.core.data.StatisticsRepository
 import com.formcore.core.data.WorkoutsRepository
 import com.formcore.core.datastore.AnatomyPreferencesGateway
 import com.formcore.core.datastore.FormPreferencesDataStore
+import com.formcore.core.datastore.ProfilePreferencesGateway
+import com.formcore.core.datastore.ProgramPlansPreferencesGateway
 import com.formcore.core.datastore.WorkoutsPreferencesGateway
 import dagger.Binds
 import dagger.Module
@@ -33,8 +41,23 @@ abstract class DataModule {
     abstract fun bindAnatomyRepository(impl: DefaultAnatomyRepository): AnatomyRepository
 
     @Binds
+    abstract fun bindStatisticsRepository(impl: DefaultStatisticsRepository): StatisticsRepository
+
+    @Binds
+    abstract fun bindProgramsRepository(impl: DefaultProgramsRepository): ProgramsRepository
+
+    @Binds
+    abstract fun bindProfileRepository(impl: DefaultProfileRepository): ProfileRepository
+
+    @Binds
     abstract fun bindWorkoutsPreferencesGateway(impl: FormPreferencesDataStore): WorkoutsPreferencesGateway
 
     @Binds
     abstract fun bindAnatomyPreferencesGateway(impl: FormPreferencesDataStore): AnatomyPreferencesGateway
+
+    @Binds
+    abstract fun bindProgramPlansPreferencesGateway(impl: FormPreferencesDataStore): ProgramPlansPreferencesGateway
+
+    @Binds
+    abstract fun bindProfilePreferencesGateway(impl: FormPreferencesDataStore): ProfilePreferencesGateway
 }

@@ -59,4 +59,73 @@ data class FormColorPalette(
     val warning: Color = Color(0xFFE5A842),
 )
 
+enum class FormThemeAccent {
+    EMERALD,
+    MINT,
+    AMBER,
+}
+
+fun formColorPalette(
+    darkTheme: Boolean = true,
+    accent: FormThemeAccent = FormThemeAccent.EMERALD,
+): FormColorPalette {
+    val (accentPrimary, accentSoft) = when (accent) {
+        FormThemeAccent.EMERALD -> Color(0xFF58C995) to Color(0xFF68D7A4)
+        FormThemeAccent.MINT -> Color(0xFF34D399) to Color(0xFF6EE7B7)
+        FormThemeAccent.AMBER -> Color(0xFFE5A842) to Color(0xFFF3C36B)
+    }
+    val glowBorder = accentPrimary.copy(alpha = 0.30f)
+
+    return if (darkTheme) {
+        FormColorPalette(
+            mintPrimary = accentPrimary,
+            mintSoft = accentSoft,
+            mintGlowBorder = glowBorder,
+            heatmapCompleted = accentPrimary,
+            emeraldAccent = accentPrimary,
+        )
+    } else {
+        FormColorPalette(
+            canvasBg = Color(0xFFF2F6F4),
+            surfaceCard = Color(0xFFFFFFFF),
+            surfaceElevated = Color(0xFFE9F0ED),
+            surfaceElevatedHover = Color(0xFFDEE8E4),
+            navActivePill = Color(0xFFE0F2EA),
+            borderSubtle = Color(0xFFD3DFDB),
+            borderElevated = Color(0xFFC1D0CB),
+            mintPrimary = accentPrimary,
+            mintSoft = accentSoft,
+            mintGlowBorder = glowBorder,
+            textPrimary = Color(0xFF10181A),
+            textSecondary = Color(0xFF506064),
+            textMuted = Color(0xFF68767A),
+            textBodyAlt = Color(0xFF344246),
+            heatmapCellEmptyBg = Color(0xFFE5ECEA),
+            heatmapCellEmptyBorder = Color(0xFFC8D5D1),
+            heatmapCompleted = accentPrimary,
+            heatmapSkipped = Color(0xFFEF4444),
+            inspectorCompletedBg = Color(0xFFE4F4EC),
+            inspectorCompletedBorder = Color(0xFF9AD4B7),
+            inspectorSkippedBg = Color(0xFFFCE8E8),
+            inspectorSkippedText = Color(0xFFD03B3B),
+            inspectorSkippedBorder = Color(0xFFF2B8B8),
+            inspectorNeutralBg = Color(0xFFEBF1EF),
+            inspectorNeutralBorder = Color(0xFFCBD8D4),
+            sportActionBg = Color(0xFFE6F3EC),
+            sportActionBorder = Color(0xFFA7D8BE),
+            emeraldCanvas = Color(0xFFEAF3EF),
+            emeraldCardTop = Color(0xFFF7FBF9),
+            emeraldCardBottom = Color(0xFFEBF4F0),
+            emeraldInset = Color(0xFFE2EEE9),
+            emeraldAccent = accentPrimary,
+            emeraldBorder = Color(0xFFBED8CC),
+            emeraldTextPrimary = Color(0xFF10181A),
+            emeraldTextSecondary = Color(0xFF3C4C46),
+            emeraldSubCaption = Color(0xFF5C7268),
+            danger = Color(0xFFD93838),
+            warning = Color(0xFFD99429),
+        )
+    }
+}
+
 val LocalFormColors = staticCompositionLocalOf { FormColorPalette() }

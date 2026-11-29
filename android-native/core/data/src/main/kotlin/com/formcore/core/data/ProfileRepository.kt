@@ -1,0 +1,303 @@
+package com.formcore.core.data
+
+import com.formcore.core.database.DatabaseResetGateway
+import com.formcore.core.database.dao.ActivityDayDao
+import com.formcore.core.database.dao.ExerciseCatalogDao
+import com.formcore.core.database.dao.ProfileDetailsDao
+import com.formcore.core.database.dao.SportSessionDao
+import com.formcore.core.database.dao.UserProfileDao
+import com.formcore.core.database.dao.WeeklyScheduleDao
+import com.formcore.core.database.dao.WorkoutProgramDao
+import com.formcore.core.database.dao.WorkoutSessionDao
+import com.formcore.core.database.mapper.toDomain
+import com.formcore.core.database.mapper.toEntity
+import com.formcore.core.datastore.ProfilePreferencesGateway
+import com.formcore.core.domain.DateUtils
+import com.formcore.core.domain.EquipmentPreset
+import com.formcore.core.domain.ProfileEngine
+import com.formcore.core.model.AppSettings
+import com.formcore.core.model.BodyMeasurement
+import com.formcore.core.model.CalendarDayStatus
+import com.formcore.core.model.DEFAULT_WEEKLY_SCHEDULE
+import com.formcore.core.model.EMPTY_USER_FITNESS_PARAMETERS
+import com.formcore.core.model.EquipmentItem
+import com.formcore.core.model.ExerciseLibraryItem
+import com.formcore.core.model.SportSession
+import com.formcore.core.model.UserFitnessParameters
+import com.formcore.core.model.UserProfile
+import com.formcore.core.model.WeeklyScheduleDay
+import com.formcore.core.model.WellbeingCheckin
+import com.formcore.core.model.WorkoutProgram
+import com.formcore.core.model.WorkoutSession
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.firstOrNull
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+
+data class StorageHealthSummary(
+    val schemaVersion: Int = 2,
+    val workoutSessionsCount: Int = 0,
+    val programsCount: Int = 0,
+    val sportSessionsCount: Int = 0,
+    val wellbeingCheckinsCount: Int = 0,
+    val bodyMeasurementsCount: Int = 0,
+    val customExercisesCount: Int = 0,
+)
+
+data class ProfileWorkspaceSnapshot(
+    val userProfile: UserProfile = UserProfile(),
+    val userParameters: UserFitnessParameters = EMPTY_USER_FITNESS_PARAMETERS,
+    val equipmentList: List<EquipmentItem> = ProfileEngine.mergeEquipmentWithDefaults(emptyList()),
+    val settings: AppSettings = AppSettings(),
+    val workoutSessions: List<WorkoutSession> = emptyList(),
+    val sportSessions: List<SportSession> = emptyList(),
+    val programs: List<WorkoutProgram> = emptyList(),
+    val weeklySchedule: List<WeeklyScheduleDay> = DEFAULT_WEEKLY_SCHEDULE,
+    val rawActivityMap: Map<String, CalendarDayStatus> = emptyMap(),
+    val wellbeingCheckins: List<WellbeingCheckin> = emptyList(),
+    val bodyMeasurements: List<BodyMeasurement> = emptyList(),
+    val customExercises: List<ExerciseLibraryItem> = emptyList(),
+    val storageHealth: StorageHealthSummary = StorageHealthSummary(),
+)
+
+interface ProfileRepository {
+    fun observeProfileWorkspace(): Flow<ProfileWorkspaceSnapshot>
+    suspend fun updateProfile(profile: UserProfile, syncToParameters: Boolean = true): Result<Unit>
+    suspend fun saveUserParameters(params: UserFitnessParameters): Result<Unit>
+    suspend fun saveEquipmentList(items: List<EquipmentItem>): Result<Unit>
+    suspend fun applyEquipmentPreset(preset: EquipmentPreset): Result<List<EquipmentItem>>
+    suspend fun updateSettings(transform: (AppSettings) -> AppSettings): Result<Unit>
+    suspend fun saveBodyMeasurement(measurement: BodyMeasurement): Result<BodyMeasurement>
+    suspend fun saveWellbeingCheckin(checkin: WellbeingCheckin): Result<WellbeingCheckin>
+    suspend fun resetAllData(): Result<Unit>
+}
+
+private data class ProfileMetaBundle(
+    val profile: UserProfile,
+    val params: UserFitnessParameters,
+    val equipment: List<EquipmentItem>,
+    val settings: AppSettings,
+)
+
+private data class ProfileActivityBundle(
+    val workouts: List<WorkoutSession>,
+    val sports: List<SportSession>,
+    val programs: List<WorkoutProgram>,
+    val schedule: List<WeeklyScheduleDay>,
+    val rawActivityMap: Map<String, CalendarDayStatus>,
+)
+
+private data class ProfileLogsBundle(
+    val checkins: List<WellbeingCheckin>,
+    val measurements: List<BodyMeasurement>,
+    val customExercises: List<ExerciseLibraryItem>,
+)
+
+@Singleton
+class DefaultProfileRepository @Inject constructor(
+    private val userProfileDao: UserProfileDao,
+    private val profileDetailsDao: ProfileDetailsDao,
+    private val workoutSessionDao: WorkoutSessionDao,
+    private val sportSessionDao: SportSessionDao,
+    private val workoutProgramDao: WorkoutProgramDao,
+    private val weeklyScheduleDao: WeeklyScheduleDao,
+    private val activityDayDao: ActivityDayDao,
+    private val exerciseCatalogDao: ExerciseCatalogDao,
+    private val preferencesGateway: ProfilePreferencesGateway,
+    private val databaseResetGateway: DatabaseResetGateway,
+) : ProfileRepository {
+
+    override fun observeProfileWorkspace(): Flow<ProfileWorkspaceSnapshot> {
+        val metaFlow = combine(
+            userProfileDao.observeProfile(),
+            profileDetailsDao.observeFitnessParameters(),
+            profileDetailsDao.observeEquipment(),
+            preferencesGateway.settingsFlow,
+        ) { profileEntity, paramsEntity, equipmentEntities, settings ->
+            ProfileMetaBundle(
+                profile = profileEntity?.toDomain() ?: UserProfile(),
+                params = paramsEntity?.toDomain() ?: EMPTY_USER_FITNESS_PARAMETERS,
+                equipment = ProfileEngine.mergeEquipmentWithDefaults(equipmentEntities.map { it.toDomain() }),
+                settings = settings,
+            )
+        }
+
+        val activityFlow = combine(
+            workoutSessionDao.observeAllSessions(),
+            sportSessionDao.observeAllSportSessions(),
+            workoutProgramDao.observeProgramsWithDays(),
+            weeklyScheduleDao.observeWeeklySchedule(),
+            activityDayDao.observeCustomActivityDays(),
+        ) { sessions, sports, programsWithDays, scheduleEntities, customDays ->
+            ProfileActivityBundle(
+                workouts = sessions.map { it.toDomain() },
+                sports = sports.map { it.toDomain() },
+                programs = programsWithDays.map { it.toDomain() },
+                schedule = if (scheduleEntities.isEmpty()) {
+                    DEFAULT_WEEKLY_SCHEDULE
+                } else {
+                    scheduleEntities.map { it.toDomain() }
+                },
+                rawActivityMap = customDays.associate { it.dateStr to it.status },
+            )
+        }
+
+        val logsFlow = combine(
+            profileDetailsDao.observeWellbeingCheckins(),
+            profileDetailsDao.observeBodyMeasurements(),
+            exerciseCatalogDao.observeCustomExercises(),
+        ) { checkinEntities, measurementEntities, customExerciseEntities ->
+            ProfileLogsBundle(
+                checkins = checkinEntities.map { it.toDomain() },
+                measurements = measurementEntities.map { it.toDomain() },
+                customExercises = customExerciseEntities.map { it.toDomain() },
+            )
+        }
+
+        return combine(metaFlow, activityFlow, logsFlow) { meta, activity, logs ->
+            ProfileWorkspaceSnapshot(
+                userProfile = meta.profile,
+                userParameters = meta.params,
+                equipmentList = meta.equipment,
+                settings = meta.settings,
+                workoutSessions = activity.workouts,
+                sportSessions = activity.sports,
+                programs = activity.programs,
+                weeklySchedule = activity.schedule,
+                rawActivityMap = activity.rawActivityMap,
+                wellbeingCheckins = logs.checkins,
+                bodyMeasurements = logs.measurements,
+                customExercises = logs.customExercises,
+                storageHealth = StorageHealthSummary(
+                    schemaVersion = 2,
+                    workoutSessionsCount = activity.workouts.size,
+                    programsCount = activity.programs.size,
+                    sportSessionsCount = activity.sports.size,
+                    wellbeingCheckinsCount = logs.checkins.size,
+                    bodyMeasurementsCount = logs.measurements.size,
+                    customExercisesCount = logs.customExercises.size,
+                ),
+            )
+        }
+    }
+
+    override suspend fun updateProfile(
+        profile: UserProfile,
+        syncToParameters: Boolean,
+    ): Result<Unit> = runCatching {
+        val existing = userProfileDao.observeProfile().firstOrNull()?.toDomain()
+        val normalized = profile.copy(
+            name = profile.name.trim(),
+            age = profile.age.coerceAtLeast(0),
+            heightCm = profile.heightCm.coerceAtLeast(0),
+            weightKg = profile.weightKg.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0,
+            fitnessGoal = profile.fitnessGoal.trim().ifBlank { "Развитие мышц" },
+            experienceLevel = profile.experienceLevel.trim().ifBlank { "Средний" },
+            streakDays = existing?.streakDays ?: profile.streakDays,
+            trainingExperienceMonths = profile.trainingExperienceMonths ?: existing?.trainingExperienceMonths,
+            priorSports = if (profile.priorSports.isNotEmpty()) profile.priorSports else (existing?.priorSports ?: emptyList()),
+        )
+        userProfileDao.upsertProfile(normalized.toEntity())
+
+        if (syncToParameters) {
+            val currentParams = profileDetailsDao.observeFitnessParameters().firstOrNull()?.toDomain()
+                ?: EMPTY_USER_FITNESS_PARAMETERS
+            val syncedParams = currentParams.copy(
+                goal = normalized.fitnessGoal.ifBlank { currentParams.goal },
+                level = normalized.experienceLevel.ifBlank { currentParams.level },
+                trainingExperienceMonths = normalized.trainingExperienceMonths ?: currentParams.trainingExperienceMonths,
+            )
+            profileDetailsDao.upsertFitnessParameters(syncedParams.toEntity())
+        }
+    }
+
+    override suspend fun saveUserParameters(params: UserFitnessParameters): Result<Unit> = runCatching {
+        val clean = params.copy(
+            goal = params.goal.trim(),
+            level = params.level.trim(),
+            location = params.location.trim(),
+            daysPerWeek = params.daysPerWeek.coerceIn(0, 7),
+            durationMinutes = params.durationMinutes.coerceIn(0, 180),
+            excludedExercises = params.excludedExercises.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
+            healthRestrictions = params.healthRestrictions.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
+            notes = params.notes?.trim()?.takeIf { it.isNotEmpty() },
+        )
+        profileDetailsDao.upsertFitnessParameters(clean.toEntity())
+
+        val existingProfile = userProfileDao.observeProfile().firstOrNull()?.toDomain() ?: UserProfile()
+        val updatedProfile = existingProfile.copy(
+            fitnessGoal = clean.goal.ifBlank { existingProfile.fitnessGoal },
+            experienceLevel = clean.level.ifBlank { existingProfile.experienceLevel },
+            trainingExperienceMonths = clean.trainingExperienceMonths ?: existingProfile.trainingExperienceMonths,
+            priorSports = if (clean.priorSports.isNotEmpty()) clean.priorSports else existingProfile.priorSports,
+        )
+        userProfileDao.upsertProfile(updatedProfile.toEntity())
+    }
+
+    override suspend fun saveEquipmentList(items: List<EquipmentItem>): Result<Unit> = runCatching {
+        val normalized = ProfileEngine.mergeEquipmentWithDefaults(items)
+        profileDetailsDao.clearEquipment()
+        profileDetailsDao.upsertEquipment(normalized.map { it.toEntity() })
+    }
+
+    override suspend fun applyEquipmentPreset(preset: EquipmentPreset): Result<List<EquipmentItem>> = runCatching {
+        val current = profileDetailsDao.observeEquipment().firstOrNull()?.map { it.toDomain() }.orEmpty()
+        val updated = ProfileEngine.applyEquipmentPreset(current, preset)
+        profileDetailsDao.clearEquipment()
+        profileDetailsDao.upsertEquipment(updated.map { it.toEntity() })
+        updated
+    }
+
+    override suspend fun updateSettings(transform: (AppSettings) -> AppSettings): Result<Unit> = runCatching {
+        preferencesGateway.updateSettings(transform)
+    }
+
+    override suspend fun saveBodyMeasurement(measurement: BodyMeasurement): Result<BodyMeasurement> = runCatching {
+        require(DateUtils.isValidIsoDateString(measurement.date)) {
+            "Укажите корректную дату замера."
+        }
+        val hasAnyValue = listOf(
+            measurement.weightKg,
+            measurement.waistCm,
+            measurement.chestCm,
+            measurement.armCm,
+            measurement.thighCm,
+        ).any { it != null && it > 0.0 }
+        require(hasAnyValue) {
+            "Укажите хотя бы один параметр тела (вес или обхват)."
+        }
+        val nowMs = System.currentTimeMillis()
+        val normalized = measurement.copy(
+            id = measurement.id.ifBlank { "bm_${nowMs}_${UUID.randomUUID().toString().take(4)}" },
+            notes = measurement.notes?.trim()?.takeIf { it.isNotEmpty() },
+            createdAt = if (measurement.createdAt > 0L) measurement.createdAt else nowMs,
+        )
+        profileDetailsDao.upsertBodyMeasurement(normalized.toEntity())
+        normalized
+    }
+
+    override suspend fun saveWellbeingCheckin(checkin: WellbeingCheckin): Result<WellbeingCheckin> = runCatching {
+        require(DateUtils.isValidIsoDateString(checkin.date)) {
+            "Укажите корректную дату чек-ина."
+        }
+        val nowMs = System.currentTimeMillis()
+        val normalized = checkin.copy(
+            id = checkin.id.ifBlank { "wb_${nowMs}_${UUID.randomUUID().toString().take(4)}" },
+            sleepHours = checkin.sleepHours?.coerceIn(0.0, 24.0),
+            fatigue = checkin.fatigue?.coerceIn(1, 5),
+            soreness = checkin.soreness?.coerceIn(1, 5),
+            jointPain = checkin.jointPain?.coerceIn(1, 5),
+            notes = checkin.notes?.trim()?.takeIf { it.isNotEmpty() },
+            createdAt = if (checkin.createdAt > 0L) checkin.createdAt else nowMs,
+        )
+        profileDetailsDao.upsertWellbeingCheckin(normalized.toEntity())
+        normalized
+    }
+
+    override suspend fun resetAllData(): Result<Unit> = runCatching {
+        databaseResetGateway.clearAllTables()
+        preferencesGateway.resetAllPreferences()
+    }
+}

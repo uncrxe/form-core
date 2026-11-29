@@ -219,11 +219,13 @@ fun <T> FormBottomNavigationBar(
     val colors = FormTheme.colors
     val reducedMotion = LocalReducedMotion.current
 
+    val isDenseBar = tabs.size >= 5
+
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = if (isDenseBar) 8.dp else 12.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
@@ -243,7 +245,7 @@ fun <T> FormBottomNavigationBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (isDenseBar) 2.dp else 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 tabs.forEach { tab ->
@@ -280,7 +282,7 @@ fun <T> FormBottomNavigationBar(
                                 role = Role.Tab,
                                 onClick = { onSelectTab(tab.route) },
                             )
-                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                            .padding(horizontal = if (isDenseBar) 2.dp else 4.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(
@@ -301,7 +303,7 @@ fun <T> FormBottomNavigationBar(
                             Text(
                                 text = tab.label,
                                 color = contentColor,
-                                fontSize = 10.sp,
+                                fontSize = if (isDenseBar) 9.sp else 10.sp,
                                 lineHeight = 12.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1,

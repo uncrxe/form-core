@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.room.Room
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.formcore.core.database.DatabaseResetGateway
 import com.formcore.core.database.FormDatabase
+import com.formcore.core.database.RoomDatabaseResetGateway
 import com.formcore.core.database.dao.ActivityDayDao
 import com.formcore.core.database.dao.ExerciseCatalogDao
 import com.formcore.core.database.dao.ProfileDetailsDao
@@ -101,4 +103,9 @@ object DatabaseModule {
 
     @Provides
     fun provideExerciseCatalogDao(db: FormDatabase): ExerciseCatalogDao = db.exerciseCatalogDao()
+
+    @Provides
+    @Singleton
+    fun provideDatabaseResetGateway(db: FormDatabase): DatabaseResetGateway =
+        RoomDatabaseResetGateway(db)
 }
