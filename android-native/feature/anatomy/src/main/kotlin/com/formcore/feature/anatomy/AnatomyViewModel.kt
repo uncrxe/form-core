@@ -1,0 +1,304 @@
+package com.formcore.feature.anatomy
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.formcore.core.data.AnatomyRepository
+import com.formcore.core.data.SettingsRepository
+import com.formcore.core.domain.MuscleLoadEngine
+import com.formcore.core.model.AnimationMode
+import com.formcore.core.model.MuscleDefinitions
+import com.formcore.core.model.MuscleGroup
+import com.formcore.core.model.MuscleLoadStats
+import com.formcore.core.model.MusclePeriod
+import com.formcore.core.model.MuscleRecoveryStatus
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import javax.inject.Inject
+
+private data class AnatomyControls(
+    val period: MusclePeriod = MusclePeriod.DAYS_7,
+    val viewMode: AnatomyAtlasViewMode = AnatomyAtlasViewMode.DUAL,
+    val selectedMuscle: MuscleGroup? = null,
+    val activeAnchor: AtlasAnchor? = null,
+    val isDetailsExpanded: Boolean = false,
+    val isDirectoryOpen: Boolean = false,
+    val directorySearchQuery: String = "",
+    val showResetDialog: Boolean = false,
+)
+
+@HiltViewModel
+class AnatomyViewModel @Inject constructor(
+    private val anatomyRepository: AnatomyRepository,
+    settingsRepository: SettingsRepository,
+) : ViewModel() {
+
+    internal var nowProvider: () -> LocalDate = { LocalDate.now() }
+    internal var nowMsProvider: () -> Long = { System.currentTimeMillis() }
+
+    private val controls = MutableStateFlow(AnatomyControls())
+
+    val uiState: StateFlow<AnatomyUiState> = combine(
+        anatomyRepository.observeAnatomyData(),
+        settingsRepository.observeSettings(),
+        controls,
+    ) { snapshot, settings, ctrl ->
+        val today = nowProvider()
+        val nowMs = nowMsProvider()
+
+        val muscleStats = MuscleLoadEngine.calculateMuscleStats(
+            workoutSessions = snapshot.workoutSessions,
+            sportSessions = snapshot.sportSessions,
+            userProfile = snapshot.userProfile,
+            customExercises = snapshot.customExercises,
+            period = ctrl.period,
+            resetTimeMs = snapshot.anatomyResetTimeMs,
+            today = today,
+            nowMs = nowMs,
+        )
+
+        val effectivePercentByRawKey = buildMap {
+            MuscleGroup.entries.forEach { mg ->
+                put(mg.rawKey, MuscleLoadEngine.getEffectiveMusclePercent(mg, muscleStats))
+            }
+        }
+
+        val musclesList = MuscleDefinitions.CANONICAL_ANATOMY_MUSCLES.map { key ->
+            val info = MuscleDefinitions.of(key)
+            val stat: MuscleLoadStats = muscleStats[key] ?: MuscleLoadStats(
+                muscle = key,
+                nameRu = info.nameRu,
+                percent = 0,
+                weeklyTonnageKg = 0,
+                recentWorkoutsCount = 0,
+                exerciseCount = 0,
+                setsCount = 0,
+                recoveryTime = "Готов",
+                status = MuscleRecoveryStatus.RECOVERED,
+                history = emptyList(),
+                hasData = false,
+            )
+
+            val lastTrainedRaw = MuscleLoadEngine.getMuscleLastTrainedDate(
+                muscleKey = key,
+                stats = muscleStats,
+                allSessions = snapshot.workoutSessions,
+                allSports = snapshot.sportSessions,
+                customExercises = snapshot.customExercises,
+            )
+
+            val extended = MuscleLoadEngine.getExtendedMuscleStateAndRecommendation(
+                percent = stat.percent,
+                status = stat.status,
+                history = stat.history,
+                muscleKey = key,
+            )
+
+            AnatomyMuscleItemUi(
+                key = key,
+                nameRu = info.nameRu,
+                category = info.category,
+                categoryGroup = MuscleDefinitions.categoryGroupOf(key),
+                categoryName = info.category.labelRu,
+                locationRu = info.locationRu,
+                functionRu = info.functionRu,
+                percent = stat.percent,
+                status = stat.status,
+                recoveryTime = stat.recoveryTime ?: "Готов",
+                setsCount = stat.setsCount,
+                exerciseCount = stat.exerciseCount,
+                weeklyTonnageKg = stat.weeklyTonnageKg,
+                history = stat.history,
+                lastTrainedFormatted = MuscleLoadEngine.formatRussianRelativeDate(lastTrainedRaw, today),
+                stateLabel = extended.stateLabel,
+                stateTone = extended.tone,
+                recommendation = extended.recommendation,
+                humorousStatus = extended.humorousStatus,
+                displayStatus = extended.displayStatus,
+                loadLevel = MuscleLoadEngine.getLoadLevel(stat.percent),
+            )
+        }.sortedWith(
+            compareByDescending<AnatomyMuscleItemUi> { it.percent }
+                .thenBy { it.nameRu },
+        )
+
+        val topTwo = musclesList.take(2)
+
+        val symmetry = MuscleLoadEngine.calculateSymmetry(
+            workoutSessions = snapshot.workoutSessions,
+            stats = muscleStats,
+            userProfile = snapshot.userProfile,
+            period = ctrl.period,
+            resetTimeMs = snapshot.anatomyResetTimeMs,
+            today = today,
+        )
+
+        val trimmedQuery = ctrl.directorySearchQuery.trim().lowercase()
+        val filtered = if (trimmedQuery.isEmpty()) {
+            musclesList
+        } else {
+            musclesList.filter { m ->
+                m.nameRu.lowercase().contains(trimmedQuery) ||
+                    m.categoryGroup.lowercase().contains(trimmedQuery) ||
+                    m.displayStatus.lowercase().contains(trimmedQuery)
+            }
+        }
+
+        val byCategory = filtered.groupBy { it.categoryGroup }
+        val grouped = MuscleDefinitions.CATEGORY_ORDER.mapNotNull { cat ->
+            val items = byCategory[cat]?.sortedWith(
+                compareByDescending<AnatomyMuscleItemUi> { it.percent }.thenBy { it.nameRu },
+            )
+            if (items.isNullOrEmpty()) null else cat to items
+        }
+
+        val isMotionReduced = settings.reducedMotion || settings.animationMode == AnimationMode.OFF
+
+        AnatomyUiState(
+            period = ctrl.period,
+            viewMode = ctrl.viewMode,
+            effectivePercentByRawKey = effectivePercentByRawKey,
+            musclesList = musclesList,
+            topTwoMuscles = topTwo,
+            symmetry = symmetry,
+            selectedMuscle = ctrl.selectedMuscle,
+            activeAnchor = ctrl.activeAnchor,
+            isDetailsExpanded = ctrl.isDetailsExpanded,
+            isDirectoryOpen = ctrl.isDirectoryOpen,
+            directorySearchQuery = ctrl.directorySearchQuery,
+            filteredDirectoryMuscles = filtered,
+            groupedDirectoryMuscles = grouped,
+            showResetDialog = ctrl.showResetDialog,
+            hasActiveReset = (snapshot.anatomyResetTimeMs ?: 0L) > 0L,
+            isMotionReduced = isMotionReduced,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = AnatomyUiState(),
+    )
+
+    fun onSelectPeriod(period: MusclePeriod) {
+        controls.update { it.copy(period = period) }
+    }
+
+    fun onSelectViewMode(viewMode: AnatomyAtlasViewMode) {
+        controls.update { it.copy(viewMode = viewMode) }
+    }
+
+    fun onSelectMuscle(
+        muscle: MuscleGroup,
+        mappingData: AtlasMappingData? = null,
+    ) {
+        controls.update { cur ->
+            if (cur.selectedMuscle == muscle) {
+                cur.copy(selectedMuscle = null, activeAnchor = null, isDetailsExpanded = false)
+            } else {
+                cur.copy(
+                    selectedMuscle = muscle,
+                    activeAnchor = AnatomyAtlasGeometry.resolveAnchorForMuscle(muscle, mappingData),
+                    isDetailsExpanded = false,
+                )
+            }
+        }
+    }
+
+    fun onSelectMuscleFromDirectory(
+        muscle: MuscleGroup,
+        mappingData: AtlasMappingData? = null,
+    ) {
+        controls.update { cur ->
+            cur.copy(
+                selectedMuscle = muscle,
+                activeAnchor = AnatomyAtlasGeometry.resolveAnchorForMuscle(muscle, mappingData),
+                isDetailsExpanded = false,
+                isDirectoryOpen = false,
+            )
+        }
+    }
+
+    fun onAtlasRegionTapped(
+        region: AtlasRegion?,
+        mappingData: AtlasMappingData?,
+        clickX: Int,
+        clickY: Int,
+    ) {
+        val target = AnatomyAtlasGeometry.resolveMuscleFromRegion(region)
+        if (target == null) {
+            onClearSelection()
+            return
+        }
+        val normalizedTarget = if (target == MuscleGroup.REAR_DELTS_CAMEL) {
+            MuscleGroup.REAR_DELTS
+        } else {
+            target
+        }
+        controls.update { cur ->
+            if (cur.selectedMuscle == normalizedTarget) {
+                cur.copy(selectedMuscle = null, activeAnchor = null, isDetailsExpanded = false)
+            } else {
+                cur.copy(
+                    selectedMuscle = normalizedTarget,
+                    activeAnchor = AnatomyAtlasGeometry.resolveAnchorForMuscle(
+                        muscle = normalizedTarget,
+                        mappingData = mappingData,
+                        tappedCenterX = region?.center?.x ?: clickX,
+                        tappedCenterY = region?.center?.y ?: clickY,
+                    ),
+                    isDetailsExpanded = false,
+                )
+            }
+        }
+    }
+
+    fun onClearSelection() {
+        controls.update {
+            it.copy(selectedMuscle = null, activeAnchor = null, isDetailsExpanded = false)
+        }
+    }
+
+    fun onToggleDetailsExpanded() {
+        controls.update { it.copy(isDetailsExpanded = !it.isDetailsExpanded) }
+    }
+
+    fun onOpenDirectory() {
+        controls.update { it.copy(isDirectoryOpen = true) }
+    }
+
+    fun onCloseDirectory() {
+        controls.update { it.copy(isDirectoryOpen = false) }
+    }
+
+    fun onUpdateDirectorySearch(query: String) {
+        controls.update { it.copy(directorySearchQuery = query) }
+    }
+
+    fun onOpenResetDialog() {
+        controls.update { it.copy(showResetDialog = true) }
+    }
+
+    fun onDismissResetDialog() {
+        controls.update { it.copy(showResetDialog = false) }
+    }
+
+    fun onConfirmResetHeatmap() {
+        val nowMs = nowMsProvider()
+        viewModelScope.launch {
+            anatomyRepository.resetMuscleStats(nowMs = nowMs)
+            controls.update {
+                it.copy(
+                    showResetDialog = false,
+                    selectedMuscle = null,
+                    activeAnchor = null,
+                    isDetailsExpanded = false,
+                )
+            }
+        }
+    }
+}

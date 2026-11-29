@@ -141,6 +141,12 @@ class WorkoutsViewModelTest {
         override suspend fun startProgramWorkoutDraft(
             program: WorkoutProgram,
             day: ProgramWorkoutDay,
+        ): WorkoutSession = startProgramWorkoutDraftForDate(program, day, overrideDate = null)
+
+        override suspend fun startProgramWorkoutDraftForDate(
+            program: WorkoutProgram,
+            day: ProgramWorkoutDay,
+            overrideDate: String?,
         ): WorkoutSession {
             startDraftCallCount += 1
             val created = WorkoutSession(
@@ -150,7 +156,7 @@ class WorkoutsViewModelTest {
                 programDayId = day.id,
                 programDayName = day.dayName,
                 name = day.dayName,
-                date = "2026-11-24",
+                date = overrideDate ?: "2026-11-24",
                 startTime = "10:00",
                 startTimestamp = 1_000_000L,
                 durationMinutes = 0,
@@ -165,6 +171,25 @@ class WorkoutsViewModelTest {
                         ),
                     ),
                 ),
+                status = WorkoutSessionStatus.IN_PROGRESS,
+            )
+            snapshotFlow.value = snapshotFlow.value.copy(activeDraft = created, activeRestTimer = null)
+            return created
+        }
+
+        override suspend fun startQuickWorkoutDraft(
+            overrideDate: String?,
+            customName: String,
+        ): WorkoutSession {
+            startDraftCallCount += 1
+            val created = WorkoutSession(
+                id = "draft_quick_$startDraftCallCount",
+                name = customName,
+                date = overrideDate ?: "2026-11-24",
+                startTime = "10:00",
+                startTimestamp = 1_000_000L,
+                durationMinutes = 0,
+                exercises = emptyList(),
                 status = WorkoutSessionStatus.IN_PROGRESS,
             )
             snapshotFlow.value = snapshotFlow.value.copy(activeDraft = created, activeRestTimer = null)
@@ -216,8 +241,11 @@ class WorkoutsViewModelTest {
             return completed
         }
 
+        var cancelGate: CompletableDeferred<Unit>? = null
+
         override suspend fun cancelActiveWorkoutDraft(draftId: String?) {
             cancelCallCount += 1
+            cancelGate?.await()
             snapshotFlow.value = snapshotFlow.value.copy(activeDraft = null, activeRestTimer = null)
         }
 
@@ -560,6 +588,148 @@ class WorkoutsViewModelTest {
         vm.onUpdateWorkoutSessionRpe(9)
         runCurrent()
         assertEquals(9, vm.uiState.value.activeDraft?.sessionRpe)
+        collector.cancel()
+    }
+
+    @Test
+    fun `clearing weight to null preserves knownBaseWeightBySetKey so SafetyGuard cannot be bypassed`() = runTest {
+        val repo = FakeWorkoutsRepository(
+            initialDraft = sampleDraft(completed = false, weightKg = 20.0, reps = 10, pausedAt = 1_000_000L),
+        )
+        val vm = WorkoutsViewModel(repo, SavedStateHandle(), mainDispatcherRule.testDispatcher)
+        val collector = backgroundScope.launch { vm.uiState.collect {} }
+        runCurrent()
+
+        vm.onResumeActiveDraft()
+        vm.onWeightInputChanged(0, 0, null)
+        assertEquals(WeightCommitResult.PASSED, vm.onCommitSetWeight(0, 0))
+
+        vm.onWeightInputChanged(0, 0, 80.0)
+        val commitResult = vm.onCommitSetWeight(0, 0)
+        runCurrent()
+
+        assertEquals(WeightCommitResult.REQUIRES_CONFIRMATION, commitResult)
+        assertNotNull(vm.uiState.value.activePlayerState?.pendingWeightConfirmation)
+        collector.cancel()
+    }
+
+    @Test
+    fun `rest timer ticker uses nowProvider and emits RestTimerFinished upon expiration`() = runTest {
+        var fakeNow = 1_000_000L
+        val repo = FakeWorkoutsRepository(
+            initialDraft = sampleDraft(pausedAt = 1_000_000L),
+            initialRestTimer = RestTimerState(
+                totalSeconds = 10,
+                endTimestampMs = 1_010_000L,
+                exerciseId = "bench_press",
+                exerciseName = "Жим",
+            ),
+        )
+        val vm = WorkoutsViewModel(
+            repository = repo,
+            savedStateHandle = SavedStateHandle(),
+            computeDispatcher = mainDispatcherRule.testDispatcher,
+            nowProvider = { fakeNow },
+        )
+        val effects = mutableListOf<ActiveWorkoutEffect>()
+        val uiCollector = backgroundScope.launch { vm.uiState.collect {} }
+        val fxCollector = backgroundScope.launch { vm.effects.collect { effects.add(it) } }
+        runCurrent()
+
+        vm.onResumeActiveDraft()
+        runCurrent()
+        assertNotNull(vm.uiState.value.activePlayerState?.restTimer)
+
+        fakeNow = 1_010_500L
+        advanceTimeBy(600L)
+        runCurrent()
+
+        assertNull(vm.uiState.value.activePlayerState?.restTimer)
+        assertTrue(effects.contains(ActiveWorkoutEffect.RestTimerFinished))
+        uiCollector.cancel()
+        fxCollector.cancel()
+    }
+
+    @Test
+    fun `in-flight cancel blocks concurrent finish workout`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val repo = FakeWorkoutsRepository(initialDraft = sampleDraft(pausedAt = 1_000_000L))
+        repo.cancelGate = gate
+        val vm = WorkoutsViewModel(repo, SavedStateHandle(), mainDispatcherRule.testDispatcher)
+        val collector = backgroundScope.launch { vm.uiState.collect {} }
+        runCurrent()
+
+        vm.onResumeActiveDraft()
+        vm.onConfirmCancelWorkout()
+        vm.onConfirmFinishWorkout("Не должно сохраниться", sessionRpe = 7)
+        runCurrent()
+
+        assertEquals(0, repo.completeCallCount)
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(1, repo.cancelCallCount)
+        assertEquals(0, repo.completeCallCount)
+        assertNull(vm.uiState.value.activeDraft)
+        collector.cancel()
+    }
+
+    @Test
+    fun `external QuickStart launches active player for specified date`() = runTest {
+        val repo = FakeWorkoutsRepository()
+        val vm = WorkoutsViewModel(repo, SavedStateHandle(), mainDispatcherRule.testDispatcher)
+        val collector = backgroundScope.launch { vm.uiState.collect {} }
+        runCurrent()
+
+        vm.handleExternalRequest(
+            WorkoutsExternalRequest.QuickStart(
+                requestId = 1L,
+                dateIso = "2026-11-20",
+            ),
+        )
+        runCurrent()
+
+        assertTrue(vm.uiState.value.isPlayerOpen)
+        assertEquals("2026-11-20", vm.uiState.value.activeDraft?.date)
+        assertEquals("Свободная тренировка", vm.uiState.value.activeDraft?.name)
+        collector.cancel()
+    }
+
+    @Test
+    fun `external StartPlannedWorkout opens preview with override date for selected program day`() = runTest {
+        val program = WorkoutProgram(
+            id = "prog_1",
+            name = "База",
+            description = "",
+            goal = "Сила",
+            daysPerWeek = 2,
+            workouts = listOf(
+                ProgramWorkoutDay(id = "day_1", dayName = "День 1"),
+                ProgramWorkoutDay(id = "day_2", dayName = "День 2"),
+            ),
+            createdAt = "2026-11-20",
+            status = ProgramStatus.ACTIVE,
+        )
+        val repo = FakeWorkoutsRepository(initialPrograms = listOf(program))
+        val vm = WorkoutsViewModel(repo, SavedStateHandle(), mainDispatcherRule.testDispatcher)
+        val collector = backgroundScope.launch { vm.uiState.collect {} }
+        runCurrent()
+
+        vm.handleExternalRequest(
+            WorkoutsExternalRequest.StartPlannedWorkout(
+                requestId = 2L,
+                programId = "prog_1",
+                dayId = "day_2",
+                dateIso = "2026-11-22",
+            ),
+        )
+        runCurrent()
+
+        val preview = vm.uiState.value.launchPreview
+        assertNotNull(preview)
+        assertEquals("prog_1", preview?.program?.id)
+        assertEquals("day_2", preview?.day?.id)
+        assertEquals("2026-11-22", preview?.overrideDate)
         collector.cancel()
     }
 }

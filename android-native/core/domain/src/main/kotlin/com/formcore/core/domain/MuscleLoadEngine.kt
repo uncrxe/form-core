@@ -1,0 +1,946 @@
+package com.formcore.core.domain
+
+import com.formcore.core.model.ExerciseLibraryItem
+import com.formcore.core.model.MuscleDefinitions
+import com.formcore.core.model.MuscleGroup
+import com.formcore.core.model.MuscleLoadHistoryItem
+import com.formcore.core.model.MuscleLoadStats
+import com.formcore.core.model.MusclePeriod
+import com.formcore.core.model.MuscleRecoveryStatus
+import com.formcore.core.model.SportDefinitions
+import com.formcore.core.model.SportSession
+import com.formcore.core.model.SportSessionStatus
+import com.formcore.core.model.UserProfile
+import com.formcore.core.model.WorkoutExercise
+import com.formcore.core.model.WorkoutSession
+import com.formcore.core.model.WorkoutSessionStatus
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+data class MuscleParticipationResult(
+    val isPrimary: Boolean,
+    val isSecondary: Boolean,
+    val normPrimary: MuscleGroup?,
+    val normSecondaries: List<MuscleGroup>,
+)
+
+data class MuscleTintRgba(
+    val r: Int,
+    val g: Int,
+    val b: Int,
+    val alpha: Float,
+)
+
+enum class MuscleLoadLevel {
+    REST,
+    LIGHT,
+    MODERATE,
+    OPTIMAL,
+    HIGH,
+    MAXIMUM,
+    OVERLOAD,
+}
+
+enum class MuscleStateTone {
+    NEUTRAL,
+    MINT,
+    POSITIVE,
+    AMBER,
+    ORANGE,
+    DANGER,
+}
+
+data class MuscleExtendedStateInfo(
+    val stateLabel: String,
+    val tone: MuscleStateTone,
+    val recommendation: String,
+    val humorousStatus: String?,
+    val displayStatus: String,
+)
+
+data class MuscleSymmetrySummary(
+    val leftPercent: Double,
+    val rightPercent: Double,
+    val leftTonnageKg: Int,
+    val rightTonnageKg: Int,
+    val diffPercentText: String,
+)
+
+object MuscleLoadEngine {
+
+    private val EMBEDDED_ID_TS_REGEX = Regex("""(?:session|sport)[_-](\d{12,14})""")
+    private val TIME_HH_MM_REGEX = Regex("""^\d{1,2}:\d{2}""")
+
+    private val PARENT_MAP: Map<MuscleGroup, MuscleGroup> = mapOf(
+        MuscleGroup.CHEST_UPPER to MuscleGroup.CHEST,
+        MuscleGroup.CHEST_MID to MuscleGroup.CHEST,
+        MuscleGroup.CHEST_LOWER to MuscleGroup.CHEST,
+        MuscleGroup.FRONT_DELTS to MuscleGroup.SHOULDERS,
+        MuscleGroup.SIDE_DELTS to MuscleGroup.SHOULDERS,
+        MuscleGroup.REAR_DELTS to MuscleGroup.SHOULDERS,
+        MuscleGroup.REAR_DELTS_CAMEL to MuscleGroup.SHOULDERS,
+        MuscleGroup.BRACHIALIS to MuscleGroup.BICEPS,
+        MuscleGroup.TRAPS_UPPER to MuscleGroup.TRAPS,
+        MuscleGroup.TRAPS_MID to MuscleGroup.TRAPS,
+        MuscleGroup.TRAPS_LOWER to MuscleGroup.TRAPS,
+        MuscleGroup.RHOMBOIDS to MuscleGroup.TRAPS,
+        MuscleGroup.QUADS_RECTUS to MuscleGroup.QUADS,
+        MuscleGroup.QUADS_LATERALIS to MuscleGroup.QUADS,
+        MuscleGroup.QUADS_MEDIALIS to MuscleGroup.QUADS,
+        MuscleGroup.TIBIALIS to MuscleGroup.CALVES,
+    )
+
+    private val CHILDREN_MAP: Map<MuscleGroup, List<MuscleGroup>> = mapOf(
+        MuscleGroup.CHEST to listOf(MuscleGroup.CHEST_MID, MuscleGroup.CHEST_UPPER, MuscleGroup.CHEST_LOWER),
+        MuscleGroup.SHOULDERS to listOf(
+            MuscleGroup.FRONT_DELTS,
+            MuscleGroup.SIDE_DELTS,
+            MuscleGroup.REAR_DELTS,
+            MuscleGroup.REAR_DELTS_CAMEL,
+        ),
+        MuscleGroup.BICEPS to listOf(MuscleGroup.BRACHIALIS),
+        MuscleGroup.TRAPS to listOf(
+            MuscleGroup.TRAPS_UPPER,
+            MuscleGroup.TRAPS_MID,
+            MuscleGroup.TRAPS_LOWER,
+            MuscleGroup.RHOMBOIDS,
+        ),
+        MuscleGroup.QUADS to listOf(
+            MuscleGroup.QUADS_RECTUS,
+            MuscleGroup.QUADS_LATERALIS,
+            MuscleGroup.QUADS_MEDIALIS,
+        ),
+        MuscleGroup.CALVES to listOf(MuscleGroup.TIBIALIS),
+    )
+
+    private val HUMOROUS_STATUSES_OVER_150: List<String> = listOf(
+        "Просит отпуск",
+        "Ей конец",
+        "Кто это разрешил?",
+        "Слишком много энтузиазма",
+        "Вышла из чата",
+        "Работает за троих",
+        "Пора остановиться",
+        "Она не подписывалась",
+        "Режим выживания",
+        "Тренер, это законно?",
+        "Мышца в шоке",
+        "Отправьте её отдыхать",
+        "SOS! Требуется диван",
+        "Где огнетушитель?",
+        "Молит о пощаде",
+        "Просит анестезию",
+        "Лимит исчерпан",
+        "Ушла на больничный",
+        "Парашют раскрыт",
+        "Работа на пределе",
+    )
+
+    private val SHORT_MONTHS_RU = listOf(
+        "янв", "фев", "мар", "апр", "мая", "июн",
+        "июл", "авг", "сен", "окт", "ноя", "дек",
+    )
+
+    fun isSessionAfterReset(
+        completedAt: Long?,
+        id: String?,
+        endTime: String?,
+        startTime: String?,
+        date: String?,
+        resetTimeMs: Long?,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): Boolean {
+        if (resetTimeMs == null || resetTimeMs <= 0L) return true
+
+        if (completedAt != null && completedAt > 0L) {
+            return completedAt >= resetTimeMs
+        }
+
+        if (!id.isNullOrBlank()) {
+            val match = EMBEDDED_ID_TS_REGEX.find(id)
+            val idTs = match?.groupValues?.getOrNull(1)?.toLongOrNull()
+            if (idTs != null && idTs > 0L) {
+                return idTs >= resetTimeMs
+            }
+        }
+
+        val timeStr = endTime?.takeIf { it.isNotBlank() } ?: startTime?.takeIf { it.isNotBlank() }
+        if (timeStr != null && TIME_HH_MM_REGEX.containsMatchIn(timeStr)) {
+            val parts = timeStr.split(":")
+            val hh = parts.getOrNull(0)?.toIntOrNull()
+            val mm = parts.getOrNull(1)?.take(2)?.toIntOrNull()
+            val localDate = DateUtils.parseIsoDateLocal(date)
+            if (localDate != null && hh != null && mm != null && hh in 0..23 && mm in 0..59) {
+                val epochMs = localDate.atTime(hh, mm).atZone(zoneId).toInstant().toEpochMilli()
+                return epochMs >= resetTimeMs
+            }
+        }
+
+        val sessionDate = date?.take(10).orEmpty()
+        if (sessionDate.isEmpty()) return false
+        val resetIso = DateUtils.formatLocalIsoDate(
+            Instant.ofEpochMilli(resetTimeMs).atZone(zoneId).toLocalDate(),
+        )
+        return when {
+            sessionDate > resetIso -> true
+            sessionDate < resetIso -> false
+            else -> false
+        }
+    }
+
+    fun resolveSessionBodyWeightKg(
+        session: WorkoutSession,
+        fallbackActiveBodyWeightKg: Double?,
+    ): Double? {
+        val snapshot = session.bodyWeightKgAtWorkout
+        if (snapshot != null) {
+            return if (snapshot.isFinite() && snapshot > 0.0) snapshot else null
+        }
+        if (session.status != WorkoutSessionStatus.COMPLETED) {
+            val active = fallbackActiveBodyWeightKg
+            return if (active != null && active.isFinite() && active > 0.0) active else null
+        }
+        return null
+    }
+
+    fun resolveExerciseIsBodyweight(
+        exercise: WorkoutExercise,
+        customExercises: List<ExerciseLibraryItem>,
+    ): Boolean {
+        if (exercise.isBodyweight) return true
+        val catalogItem = UnifiedExerciseCatalog.findExerciseInUnifiedCatalog(
+            exerciseId = exercise.exerciseId,
+            exerciseName = exercise.name,
+            customExercises = customExercises,
+            preferredPrimaryMuscle = exercise.targetMuscle.rawKey,
+        )
+        return catalogItem?.isBodyweight == true
+    }
+
+    fun resolveMuscleParticipation(
+        muscle: MuscleGroup,
+        exercise: WorkoutExercise,
+        customExercises: List<ExerciseLibraryItem> = emptyList(),
+    ): MuscleParticipationResult {
+        val catalogItem = UnifiedExerciseCatalog.findExerciseInUnifiedCatalog(
+            exerciseId = exercise.exerciseId,
+            exerciseName = exercise.name,
+            customExercises = customExercises,
+            preferredPrimaryMuscle = exercise.targetMuscle.rawKey,
+        )
+
+        val normPrimary = MuscleNormalizer.normalizeMuscleKeyPure(exercise.targetMuscle)
+            ?: catalogItem?.primaryMuscle
+        val normSecondaries = if (exercise.secondaryMuscles.isNotEmpty()) {
+            MuscleNormalizer.normalizeMuscleListPure(exercise.secondaryMuscles)
+        } else {
+            catalogItem?.secondaryMuscles.orEmpty()
+        }
+
+        val targetNorm = MuscleNormalizer.normalizeMuscleKeyPure(muscle) ?: muscle
+        var isPrimary = normPrimary == targetNorm ||
+            (isRearDelt(targetNorm) && normPrimary != null && isRearDelt(normPrimary))
+        var isSecondary = normSecondaries.contains(targetNorm) ||
+            (isRearDelt(targetNorm) && normSecondaries.any(::isRearDelt))
+
+        if (!isPrimary && !isSecondary) {
+            val exNameLow = exercise.name.trim().lowercase().replace('ё', 'е')
+            val key = targetNorm.rawKey
+            val primKey = normPrimary?.rawKey
+
+            if (targetNorm == MuscleGroup.CHEST &&
+                (primKey?.startsWith("chest") == true || normSecondaries.any { it.rawKey.startsWith("chest") })
+            ) {
+                if (primKey?.startsWith("chest") == true) isPrimary = true else isSecondary = true
+            } else if (normPrimary == MuscleGroup.CHEST || normSecondaries.contains(MuscleGroup.CHEST)) {
+                val isPrim = normPrimary == MuscleGroup.CHEST
+                when {
+                    targetNorm == MuscleGroup.CHEST_UPPER &&
+                        (exNameLow.contains("наклон") || exNameLow.contains("вверх") || exNameLow.contains("incline")) -> {
+                        if (isPrim) isPrimary = true else isSecondary = true
+                    }
+
+                    targetNorm == MuscleGroup.CHEST_MID &&
+                        (exNameLow.contains("лежа") || exNameLow.contains("отжимания") || exNameLow.contains("кроссовер")) -> {
+                        if (isPrim) isPrimary = true else isSecondary = true
+                    }
+
+                    targetNorm == MuscleGroup.CHEST_LOWER &&
+                        (exNameLow.contains("брусь") || exNameLow.contains("dips") || exNameLow.contains("вниз")) -> {
+                        if (isPrim) isPrimary = true else isSecondary = true
+                    }
+
+                    key.startsWith("chest_") -> {
+                        if (isPrim) isPrimary = true else isSecondary = true
+                    }
+                }
+            } else if (targetNorm == MuscleGroup.SHOULDERS &&
+                (primKey?.endsWith("_delts") == true || normPrimary == MuscleGroup.REAR_DELTS_CAMEL ||
+                    normSecondaries.any { it.rawKey.endsWith("_delts") || it == MuscleGroup.REAR_DELTS_CAMEL })
+            ) {
+                if (primKey?.endsWith("_delts") == true || normPrimary == MuscleGroup.REAR_DELTS_CAMEL) {
+                    isPrimary = true
+                } else {
+                    isSecondary = true
+                }
+            } else if (normPrimary == MuscleGroup.SHOULDERS || normSecondaries.contains(MuscleGroup.SHOULDERS)) {
+                val isPrim = normPrimary == MuscleGroup.SHOULDERS
+                when {
+                    targetNorm == MuscleGroup.FRONT_DELTS &&
+                        (exNameLow.contains("армей") || exNameLow.contains("вверх") || exNameLow.contains("передн")) -> {
+                        if (isPrim) isPrimary = true else isSecondary = true
+                    }
+
+                    targetNorm == MuscleGroup.SIDE_DELTS &&
+                        (exNameLow.contains("мах") || exNameLow.contains("боков")) -> {
+                        if (isPrim) isPrimary = true else isSecondary = true
+                    }
+
+                    isRearDelt(targetNorm) &&
+                        (exNameLow.contains("задн") || exNameLow.contains("face pull")) -> {
+                        if (isPrim) isPrimary = true else isSecondary = true
+                    }
+
+                    key.endsWith("_delts") || isRearDelt(targetNorm) -> {
+                        if (isPrim) isPrimary = true else isSecondary = true
+                    }
+                }
+            } else if (targetNorm == MuscleGroup.TRAPS &&
+                (primKey?.startsWith("traps_") == true || normPrimary == MuscleGroup.RHOMBOIDS ||
+                    normSecondaries.any { it.rawKey.startsWith("traps_") || it == MuscleGroup.RHOMBOIDS })
+            ) {
+                if (primKey?.startsWith("traps_") == true || normPrimary == MuscleGroup.RHOMBOIDS) {
+                    isPrimary = true
+                } else {
+                    isSecondary = true
+                }
+            } else if ((normPrimary == MuscleGroup.TRAPS || normSecondaries.contains(MuscleGroup.TRAPS)) &&
+                (key.startsWith("traps_") || targetNorm == MuscleGroup.RHOMBOIDS)
+            ) {
+                if (normPrimary == MuscleGroup.TRAPS) isPrimary = true else isSecondary = true
+            } else if (targetNorm == MuscleGroup.QUADS &&
+                (primKey?.startsWith("quads_") == true || normSecondaries.any { it.rawKey.startsWith("quads_") })
+            ) {
+                if (primKey?.startsWith("quads_") == true) isPrimary = true else isSecondary = true
+            } else if ((normPrimary == MuscleGroup.QUADS || normSecondaries.contains(MuscleGroup.QUADS)) &&
+                key.startsWith("quads_")
+            ) {
+                if (normPrimary == MuscleGroup.QUADS) isPrimary = true else isSecondary = true
+            }
+        }
+
+        return MuscleParticipationResult(
+            isPrimary = isPrimary,
+            isSecondary = isSecondary,
+            normPrimary = normPrimary,
+            normSecondaries = normSecondaries,
+        )
+    }
+
+    fun calculateMuscleStats(
+        workoutSessions: List<WorkoutSession>,
+        sportSessions: List<SportSession>,
+        userProfile: UserProfile?,
+        customExercises: List<ExerciseLibraryItem> = emptyList(),
+        period: MusclePeriod = MusclePeriod.DAYS_7,
+        resetTimeMs: Long? = null,
+        today: LocalDate = LocalDate.now(),
+        nowMs: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): Map<MuscleGroup, MuscleLoadStats> {
+        val todayIso = DateUtils.formatLocalIsoDate(today)
+
+        val completedWorkoutsAll = workoutSessions.filter { it.status == WorkoutSessionStatus.COMPLETED }
+        val latestSessionDate = completedWorkoutsAll
+            .sortedByDescending { it.date }
+            .firstOrNull()
+            ?.date
+            ?: todayIso
+
+        fun matchesPeriod(itemDate: String): Boolean {
+            if (period == MusclePeriod.SESSION) return itemDate == latestSessionDate
+            if (period == MusclePeriod.ALL) return true
+            if (itemDate == todayIso) return true
+            val daysDiff = DateUtils.getCalendarDaysAgo(itemDate, today) ?: return false
+            return when (period) {
+                MusclePeriod.DAYS_7 -> daysDiff in 0..7
+                MusclePeriod.DAYS_30 -> daysDiff in 0..30
+                MusclePeriod.DAYS_90 -> daysDiff in 0..90
+                MusclePeriod.SESSION, MusclePeriod.ALL -> true
+            }
+        }
+
+        val completedSessions = completedWorkoutsAll.filter { s ->
+            matchesPeriod(s.date) && isSessionAfterReset(
+                completedAt = s.completedAt,
+                id = s.id,
+                endTime = s.endTime,
+                startTime = s.startTime,
+                date = s.date,
+                resetTimeMs = resetTimeMs,
+                zoneId = zoneId,
+            )
+        }
+
+        val completedSports = sportSessions.filter { sp ->
+            sp.status == SportSessionStatus.COMPLETED &&
+                matchesPeriod(sp.date) &&
+                isSessionAfterReset(
+                    completedAt = sp.completedAt,
+                    id = sp.id,
+                    endTime = null,
+                    startTime = sp.startTime,
+                    date = sp.date,
+                    resetTimeMs = resetTimeMs,
+                    zoneId = zoneId,
+                )
+        }
+
+        val result = LinkedHashMap<MuscleGroup, MuscleLoadStats>(MuscleGroup.entries.size)
+        val fallbackWeight = userProfile?.weightKg
+
+        for (muscle in MuscleGroup.entries) {
+            val def = MuscleDefinitions.of(muscle)
+
+            var strengthVolume = 0.0
+            var strengthHits = 0
+            var totalSets = 0
+            val distinctExercises = LinkedHashSet<String>()
+            val history = mutableListOf<MuscleLoadHistoryItem>()
+
+            for (session in completedSessions) {
+                var sessionMuscleVol = 0.0
+                var sessionMuscleSets = 0
+                val sessionBodyWeight = resolveSessionBodyWeightKg(session, fallbackWeight)
+
+                for (ex in session.exercises) {
+                    if (ex.skipped == true) continue
+                    val participation = resolveMuscleParticipation(muscle, ex, customExercises)
+                    if (!participation.isPrimary && !participation.isSecondary) continue
+
+                    distinctExercises.add(ex.name)
+                    val multiplier = if (participation.isPrimary) 1.0 else 0.45
+                    val isBw = resolveExerciseIsBodyweight(ex, customExercises)
+
+                    for (st in ex.sets) {
+                        if (!CoreMath.isSetCompletedPure(st)) continue
+                        totalSets++
+                        sessionMuscleSets++
+                        val load = CoreMath.calculateSetLoad(
+                            isBodyweight = isBw,
+                            weightKg = st.weightKg,
+                            reps = st.reps,
+                            userBodyWeightKg = sessionBodyWeight,
+                        )
+                        val vol = load.volumeKg * multiplier
+                        strengthVolume += vol
+                        sessionMuscleVol += vol
+                    }
+                }
+
+                if (sessionMuscleSets > 0) {
+                    strengthHits++
+                    history.add(
+                        MuscleLoadHistoryItem(
+                            date = session.date,
+                            volumeKg = sessionMuscleVol.roundToInt(),
+                            sets = sessionMuscleSets,
+                            exerciseName = session.name,
+                        ),
+                    )
+                }
+            }
+
+            var sportLoadPoints = 0.0
+            var sportHits = 0
+
+            for (sp in completedSports) {
+                val spDef = SportDefinitions.of(sp.sportType)
+                val targetNorm = canonicalKey(muscle)
+                val isPrimary = spDef.primaryMuscles.any { canonicalKey(it) == targetNorm } ||
+                    sp.manualMuscles.any { canonicalKey(it) == targetNorm }
+                val isSecondary = !isPrimary && spDef.secondaryMuscles.any { canonicalKey(it) == targetNorm }
+
+                if (isPrimary || isSecondary) {
+                    sportHits++
+                    val rawDuration = sp.actualDurationMinutes ?: sp.plannedDurationMinutes
+                    val duration = if (rawDuration > 0) rawDuration else 45
+                    val intensityMult = when (sp.intensity.name) {
+                        "HIGH" -> 2.2
+                        "MEDIUM" -> 1.5
+                        else -> 1.0
+                    }
+                    val weight = if (isPrimary) 1.0 else 0.5
+                    val points = duration * intensityMult * weight
+                    sportLoadPoints += points
+                    history.add(
+                        MuscleLoadHistoryItem(
+                            date = sp.date,
+                            volumeKg = (points * 20.0).roundToInt(),
+                            sets = 1,
+                            exerciseName = sp.title.ifBlank { spDef.nameRu },
+                        ),
+                    )
+                }
+            }
+
+            val totalHits = strengthHits + sportHits
+            val totalEffectiveKg = (strengthVolume + sportLoadPoints * 20.0).roundToInt()
+            val hasRealData = totalHits > 0 && (totalSets > 0 || sportHits > 0)
+
+            history.sortByDescending { it.date }
+
+            val effectivePercent: Int
+            val recoveryDays: Int?
+            val recoveryTime: String?
+            val status: MuscleRecoveryStatus
+            val finalTonnage: Int
+            val finalHits: Int
+
+            if (hasRealData) {
+                effectivePercent = if (totalEffectiveKg > 0) {
+                    max(10, ((totalEffectiveKg / 8000.0) * 75.0).roundToInt())
+                } else {
+                    0
+                }
+                finalTonnage = totalEffectiveKg
+                finalHits = totalHits
+
+                val baseHours = def.recoveryHours
+                val volumeMultiplier = when {
+                    totalEffectiveKg > 6000 -> 1.25
+                    totalEffectiveKg > 3000 -> 1.1
+                    totalEffectiveKg < 1200 -> 0.75
+                    else -> 1.0
+                }
+                val totalNeededHours = (baseHours * volumeMultiplier).roundToInt()
+
+                val latestDateStr = history.firstOrNull()?.date
+                val workoutMiddayMs = DateUtils.parseIsoDateLocal(latestDateStr)
+                    ?.atTime(12, 0)
+                    ?.atZone(zoneId)
+                    ?.toInstant()
+                    ?.toEpochMilli()
+
+                val elapsedHours = if (workoutMiddayMs != null) {
+                    max(0.0, (nowMs - workoutMiddayMs) / 3_600_000.0)
+                } else {
+                    0.0
+                }
+
+                val remainingHours = max(0.0, totalNeededHours - elapsedHours)
+
+                when {
+                    remainingHours <= 0.0 -> {
+                        recoveryTime = "Восстановлена"
+                        recoveryDays = 0
+                        status = MuscleRecoveryStatus.RECOVERED
+                    }
+
+                    remainingHours < 24.0 -> {
+                        recoveryTime = "~${max(1, remainingHours.roundToInt())} ч."
+                        recoveryDays = 1
+                        status = if (remainingHours > totalNeededHours * 0.5) {
+                            MuscleRecoveryStatus.FATIGUED
+                        } else {
+                            MuscleRecoveryStatus.RECOVERING
+                        }
+                    }
+
+                    else -> {
+                        val days = ceil(remainingHours / 24.0).toInt()
+                        recoveryTime = "~$days дн."
+                        recoveryDays = days
+                        status = if (remainingHours > totalNeededHours * 0.5) {
+                            MuscleRecoveryStatus.FATIGUED
+                        } else {
+                            MuscleRecoveryStatus.RECOVERING
+                        }
+                    }
+                }
+            } else {
+                effectivePercent = 0
+                finalTonnage = 0
+                finalHits = 0
+                recoveryDays = null
+                recoveryTime = null
+                status = MuscleRecoveryStatus.RECOVERED
+            }
+
+            result[muscle] = MuscleLoadStats(
+                muscle = muscle,
+                nameRu = def.nameRu,
+                percent = effectivePercent,
+                weeklyTonnageKg = finalTonnage,
+                recentWorkoutsCount = finalHits,
+                exerciseCount = if (hasRealData) distinctExercises.size else 0,
+                setsCount = if (hasRealData) totalSets else 0,
+                recoveryDays = recoveryDays,
+                recoveryTime = recoveryTime,
+                status = status,
+                history = history.toList(),
+                hasData = hasRealData,
+            )
+        }
+
+        return result
+    }
+
+    fun getEffectiveMusclePercent(
+        muscleKey: MuscleGroup?,
+        stats: Map<MuscleGroup, MuscleLoadStats>,
+    ): Int {
+        if (muscleKey == null) return 0
+        val canon = canonicalKey(muscleKey)
+        var maxVal = max(stats[muscleKey]?.percent ?: 0, stats[canon]?.percent ?: 0)
+
+        if (isRearDelt(muscleKey)) {
+            maxVal = max(maxVal, stats[MuscleGroup.REAR_DELTS]?.percent ?: 0)
+            maxVal = max(maxVal, stats[MuscleGroup.REAR_DELTS_CAMEL]?.percent ?: 0)
+        }
+
+        // 1. Parent rollup (Parent -> Child)
+        val parentKey = PARENT_MAP[muscleKey] ?: PARENT_MAP[canon]
+        if (parentKey != null) {
+            maxVal = max(maxVal, stats[parentKey]?.percent ?: 0)
+        }
+
+        // 2. Children rollup (Child -> Parent)
+        val children = CHILDREN_MAP[muscleKey] ?: CHILDREN_MAP[canon]
+        children?.forEach { child ->
+            maxVal = max(maxVal, stats[child]?.percent ?: 0)
+        }
+
+        // 3. Sibling rollup (Child -> Sibling)
+        if (parentKey != null) {
+            CHILDREN_MAP[parentKey]?.forEach { sibling ->
+                maxVal = max(maxVal, stats[sibling]?.percent ?: 0)
+            }
+        }
+
+        return maxVal
+    }
+
+    fun getEffectiveMusclePercent(
+        rawMuscleKey: String?,
+        stats: Map<MuscleGroup, MuscleLoadStats>,
+    ): Int {
+        if (rawMuscleKey.isNullOrBlank() || rawMuscleKey == "background") return 0
+        val parsed = MuscleGroup.fromRaw(rawMuscleKey)
+            ?: MuscleNormalizer.normalizeMuscleKeyPure(rawMuscleKey)
+            ?: return 0
+        return getEffectiveMusclePercent(parsed, stats)
+    }
+
+    /**
+     * Exact FORM Core hyper-mint & green palette scaling, including unbounded >100% radiance.
+     */
+    fun getMuscleColorRgbAlpha(percent: Int): MuscleTintRgba? {
+        if (percent <= 0) return null
+        val t = percent / 100f
+
+        val tintR: Int
+        val tintG: Int
+        val tintB: Int
+        val alpha: Float
+
+        when {
+            t <= 0.25f -> {
+                val k = t / 0.25f
+                tintR = (95f - 20f * k).roundToInt()
+                tintG = (155f + 35f * k).roundToInt()
+                tintB = (120f + 20f * k).roundToInt()
+                alpha = 0.22f + 0.18f * k
+            }
+
+            t <= 0.6f -> {
+                val k = (t - 0.25f) / 0.35f
+                tintR = (75f - 25f * k).roundToInt()
+                tintG = (190f + 25f * k).roundToInt()
+                tintB = (140f + 20f * k).roundToInt()
+                alpha = 0.40f + 0.25f * k
+            }
+
+            t <= 1.0f -> {
+                val k = (t - 0.6f) / 0.4f
+                tintR = (50f - 25f * k).roundToInt()
+                tintG = (215f + 25f * k).roundToInt()
+                tintB = (160f + 25f * k).roundToInt()
+                alpha = 0.65f + 0.20f * k
+            }
+
+            else -> {
+                val excess = t - 1.0f
+                tintR = max(0, (25f / (1f + excess * 1.5f)).roundToInt())
+                tintG = min(255, (240f + 15f * (1f - 1f / (1f + excess * 2f))).roundToInt())
+                tintB = min(238, (185f + 50f * (1f - 1f / (1f + excess * 0.9f))).roundToInt())
+                alpha = min(0.98f, 0.85f + 0.13f * (1f - 1f / (1f + excess * 0.9f)))
+            }
+        }
+
+        return MuscleTintRgba(r = tintR, g = tintG, b = tintB, alpha = alpha)
+    }
+
+    fun getLoadLevel(percent: Int): MuscleLoadLevel = when {
+        percent <= 0 -> MuscleLoadLevel.REST
+        percent <= 25 -> MuscleLoadLevel.LIGHT
+        percent <= 50 -> MuscleLoadLevel.MODERATE
+        percent <= 75 -> MuscleLoadLevel.OPTIMAL
+        percent <= 100 -> MuscleLoadLevel.HIGH
+        percent <= 150 -> MuscleLoadLevel.MAXIMUM
+        else -> MuscleLoadLevel.OVERLOAD
+    }
+
+    fun getHumorousStatus(muscleKey: String, percent: Int): String {
+        var hash = 0
+        for (ch in muscleKey) {
+            hash = (hash shl 5) - hash + ch.code
+        }
+        val index = abs((hash + (percent * 10.0).roundToInt()) % HUMOROUS_STATUSES_OVER_150.size)
+        return HUMOROUS_STATUSES_OVER_150[index]
+    }
+
+    fun getExtendedMuscleStateAndRecommendation(
+        percent: Int,
+        status: MuscleRecoveryStatus,
+        history: List<MuscleLoadHistoryItem>,
+        muscleKey: MuscleGroup,
+    ): MuscleExtendedStateInfo {
+        var stateLabel: String
+        var tone: MuscleStateTone
+        var recommendation: String
+
+        when {
+            percent == 0 -> {
+                if (status == MuscleRecoveryStatus.RECOVERED && history.isEmpty()) {
+                    stateLabel = "Не задействована"
+                    tone = MuscleStateTone.NEUTRAL
+                    recommendation = "Мышца не задействована. Отличный кандидат для нагрузки."
+                } else {
+                    stateLabel = "Полностью восстановилась"
+                    tone = MuscleStateTone.MINT
+                    recommendation = "Полностью восстановилась и готова к новой тренировке."
+                }
+            }
+
+            percent > 140 -> {
+                stateLabel = "Перегружена"
+                tone = MuscleStateTone.DANGER
+                recommendation = "Сегодня лучше не нагружать."
+            }
+
+            percent > 120 -> {
+                stateLabel = "Сильно утомлена"
+                tone = MuscleStateTone.ORANGE
+                recommendation = "Обрати внимание на восстановление."
+            }
+
+            percent > 100 -> {
+                stateLabel = "Утомлена"
+                tone = MuscleStateTone.AMBER
+                recommendation = "Дай мышце отдохнуть."
+            }
+
+            percent >= 86 -> {
+                stateLabel = "На пике нагрузки"
+                tone = MuscleStateTone.POSITIVE
+                recommendation = "Сохраняй текущий объём."
+            }
+
+            percent >= 66 -> {
+                stateLabel = "Интенсивно нагружена"
+                tone = MuscleStateTone.POSITIVE
+                recommendation = "Хороший темп, продолжай."
+            }
+
+            percent >= 46 -> {
+                stateLabel = "Хорошо нагружена"
+                tone = MuscleStateTone.MINT
+                recommendation = "Хороший темп, продолжай."
+            }
+
+            percent >= 26 -> {
+                stateLabel = "Умеренно нагружена"
+                tone = MuscleStateTone.MINT
+                recommendation = "Можно немного увеличить нагрузку."
+            }
+
+            percent >= 16 -> {
+                stateLabel = "Недогружена"
+                tone = MuscleStateTone.NEUTRAL
+                recommendation = "Можно немного увеличить нагрузку."
+            }
+
+            else -> {
+                stateLabel = "Слабо задействована"
+                tone = MuscleStateTone.NEUTRAL
+                recommendation = "Можно немного увеличить нагрузку."
+            }
+        }
+
+        if (percent in 1..30 && status == MuscleRecoveryStatus.RECOVERED) {
+            stateLabel = "Готова к следующей тренировке"
+        } else if (status == MuscleRecoveryStatus.RECOVERING && percent in 1..60) {
+            stateLabel = "Частично восстановилась"
+            tone = MuscleStateTone.AMBER
+            recommendation = "Обрати внимание на восстановление."
+        } else if (status == MuscleRecoveryStatus.FATIGUED && percent <= 100) {
+            stateLabel = "Требует восстановления"
+            tone = MuscleStateTone.AMBER
+            recommendation = "Дай мышце отдохнуть."
+        } else if (history.size >= 2 && percent <= 100) {
+            val latest = history[0]
+            val prev = history[1]
+            if (latest.date >= prev.date && latest.volumeKg > prev.volumeKg) {
+                if (percent in 31..85) {
+                    stateLabel = "Нагрузка растёт"
+                }
+            } else if (latest.volumeKg < prev.volumeKg) {
+                if (percent in 1..49) {
+                    stateLabel = "Нагрузка снижается"
+                }
+            } else if (abs(latest.volumeKg - prev.volumeKg) < 100) {
+                if (percent > 25) {
+                    stateLabel = "Нагрузка стабильна"
+                }
+            }
+        }
+
+        var humorousStatus: String? = null
+        var displayStatus = stateLabel
+        if (percent > 150) {
+            humorousStatus = getHumorousStatus(muscleKey.rawKey, percent)
+            displayStatus = humorousStatus
+            recommendation = "Сегодня лучше не нагружать."
+            tone = MuscleStateTone.DANGER
+        }
+
+        return MuscleExtendedStateInfo(
+            stateLabel = stateLabel,
+            tone = tone,
+            recommendation = recommendation,
+            humorousStatus = humorousStatus,
+            displayStatus = displayStatus,
+        )
+    }
+
+    fun getMuscleLastTrainedDate(
+        muscleKey: MuscleGroup,
+        stats: Map<MuscleGroup, MuscleLoadStats>,
+        allSessions: List<WorkoutSession>,
+        allSports: List<SportSession>,
+        customExercises: List<ExerciseLibraryItem> = emptyList(),
+    ): String? {
+        val stat = stats[muscleKey]
+        if (stat != null && stat.history.isNotEmpty()) {
+            return stat.history[0].date
+        }
+
+        val sortedSessions = allSessions
+            .filter { it.status == WorkoutSessionStatus.COMPLETED }
+            .sortedByDescending { it.date }
+
+        for (session in sortedSessions) {
+            val touched = session.exercises.any { ex ->
+                if (ex.skipped == true) return@any false
+                val participation = resolveMuscleParticipation(muscleKey, ex, customExercises)
+                participation.isPrimary || participation.isSecondary
+            }
+            if (touched) return session.date
+        }
+
+        val sortedSports = allSports
+            .filter { it.status == SportSessionStatus.COMPLETED }
+            .sortedByDescending { it.date }
+
+        val targetCanon = canonicalKey(muscleKey)
+        for (sp in sortedSports) {
+            val spDef = SportDefinitions.of(sp.sportType)
+            val hit = spDef.primaryMuscles.any { canonicalKey(it) == targetCanon } ||
+                spDef.secondaryMuscles.any { canonicalKey(it) == targetCanon } ||
+                sp.manualMuscles.any { canonicalKey(it) == targetCanon }
+            if (hit) return sp.date
+        }
+
+        return null
+    }
+
+    fun calculateSymmetry(
+        workoutSessions: List<WorkoutSession>,
+        stats: Map<MuscleGroup, MuscleLoadStats>,
+        userProfile: UserProfile?,
+        period: MusclePeriod,
+        resetTimeMs: Long?,
+        today: LocalDate = LocalDate.now(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): MuscleSymmetrySummary {
+        val todayIso = DateUtils.formatLocalIsoDate(today)
+        val completed = workoutSessions.filter { s ->
+            if (s.status != WorkoutSessionStatus.COMPLETED) return@filter false
+            if (!isSessionAfterReset(s.completedAt, s.id, s.endTime, s.startTime, s.date, resetTimeMs, zoneId)) {
+                return@filter false
+            }
+            when (period) {
+                MusclePeriod.SESSION -> s.date == todayIso
+                MusclePeriod.ALL -> true
+                MusclePeriod.DAYS_7 -> (DateUtils.getCalendarDaysAgo(s.date, today) ?: -1L) in 0L..7L
+                MusclePeriod.DAYS_30 -> (DateUtils.getCalendarDaysAgo(s.date, today) ?: -1L) in 0L..30L
+                MusclePeriod.DAYS_90 -> (DateUtils.getCalendarDaysAgo(s.date, today) ?: -1L) in 0L..90L
+            }
+        }
+
+        var totalTonnage = completed.sumOf { session ->
+            val bw = resolveSessionBodyWeightKg(session, userProfile?.weightKg)
+            if (session.exercises.isNotEmpty()) {
+                CoreMath.calculateWorkoutMetrics(session.exercises, bw).totalVolumeKg
+            } else {
+                session.totalVolumeKg.roundToInt()
+            }
+        }
+        if (totalTonnage == 0) {
+            totalTonnage = stats.values.sumOf { it.weeklyTonnageKg }
+        }
+        if (totalTonnage <= 0) {
+            return MuscleSymmetrySummary(
+                leftPercent = 50.0,
+                rightPercent = 50.0,
+                leftTonnageKg = 0,
+                rightTonnageKg = 0,
+                diffPercentText = "0.0",
+            )
+        }
+
+        val leftTonnage = (totalTonnage * 0.492).roundToInt()
+        val rightTonnage = totalTonnage - leftTonnage
+        val diff = abs(50.0 - (leftTonnage.toDouble() / totalTonnage.toDouble()) * 100.0) * 2.0
+        return MuscleSymmetrySummary(
+            leftPercent = 49.2,
+            rightPercent = 50.8,
+            leftTonnageKg = leftTonnage,
+            rightTonnageKg = rightTonnage,
+            diffPercentText = String.format(java.util.Locale.US, "%.1f", diff),
+        )
+    }
+
+    fun formatRussianRelativeDate(dateStr: String?, today: LocalDate = LocalDate.now()): String {
+        if (dateStr.isNullOrBlank()) return "Нет записей"
+        val parsed = DateUtils.parseIsoDateLocal(dateStr) ?: return dateStr
+        return when (parsed) {
+            today -> "Сегодня"
+            today.minusDays(1) -> "Вчера"
+            else -> "${parsed.dayOfMonth} ${SHORT_MONTHS_RU[parsed.monthValue - 1]} ${parsed.year}"
+        }
+    }
+
+    private fun isRearDelt(muscle: MuscleGroup): Boolean =
+        muscle == MuscleGroup.REAR_DELTS || muscle == MuscleGroup.REAR_DELTS_CAMEL
+
+    private fun canonicalKey(muscle: MuscleGroup): MuscleGroup =
+        if (muscle == MuscleGroup.REAR_DELTS_CAMEL) MuscleGroup.REAR_DELTS else muscle
+}

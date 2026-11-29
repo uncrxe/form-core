@@ -1,5 +1,6 @@
 package com.formcore.feature.overview
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,20 +25,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,17 +51,20 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.formcore.core.designsystem.AnimatedCountText
 import com.formcore.core.designsystem.FormElevatedActionButton
-import com.formcore.core.designsystem.FormEmeraldSheetCard
 import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.TabularMetricStyle
 import com.formcore.core.model.SportType
+import com.formcore.core.model.WorkoutSessionStatus
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OverviewScreen(
     modifier: Modifier = Modifier,
+    onCreateProgram: () -> Unit = {},
+    onQuickStartWorkout: (dateIso: String?) -> Unit = {},
+    onStartPlannedWorkout: (programId: String, dayId: String, dateIso: String?) -> Unit = { _, _, _ -> },
     viewModel: OverviewViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -78,6 +85,58 @@ fun OverviewScreen(
             )
         }
 
+        // Status feedback banner
+        if (state.statusMessage != null) {
+            item(key = "status_banner") {
+                AnimatedVisibility(visible = state.statusMessage != null) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.surfaceCard,
+                        border = BorderStroke(1.dp, colors.mintGlowBorder),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = state.statusMessage.orEmpty(),
+                                color = colors.mintPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp),
+                            )
+                            IconButton(
+                                onClick = viewModel::onDismissStatusMessage,
+                                modifier = Modifier.size(24.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Скрыть",
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Adaptive Load recommendation banner (if active recommendation exists)
+        state.adaptiveLoadAnalysis?.activeRecommendation?.let { recommendation ->
+            item(key = "adaptive_load_${recommendation.signature}") {
+                AdaptiveLoadBanner(
+                    recommendation = recommendation,
+                    onAccept = viewModel::onAcceptAdaptiveRecommendation,
+                    onDismiss = viewModel::onDismissAdaptiveRecommendation,
+                )
+            }
+        }
+
         // 2. Quick stats summary card: Тренировки | Время | Серия
         item(key = "stats") {
             OverviewStatsSummaryCard(
@@ -93,12 +152,11 @@ fun OverviewScreen(
                 calendarData = state.annualCalendarData,
                 monthStartColumns = state.monthStartColumns,
                 inspectingDay = state.inspectingDay,
+                sportSessions = state.sportSessions,
                 isMotionReduced = state.isMotionReduced,
                 onDayTapped = viewModel::onDayTapped,
                 onDismissInspector = viewModel::onDismissInspector,
-                onOpenSportModal = { dateIso ->
-                    viewModel.onRequestAction(OverviewPendingAction.OpenSportModal(dateIso))
-                },
+                onOpenDayDetails = viewModel::onOpenDayDetailsSheet,
             )
         }
 
@@ -106,22 +164,11 @@ fun OverviewScreen(
         item(key = "today_plan") {
             TodayPlanCard(
                 state = state,
-                onOpenWeeklySchedule = {
-                    viewModel.onRequestAction(OverviewPendingAction.OpenWeeklySchedule)
-                },
-                onOpenSportModal = {
-                    viewModel.onRequestAction(OverviewPendingAction.OpenSportModal(state.todayIso))
-                },
-                onCreateProgram = {
-                    viewModel.onRequestAction(OverviewPendingAction.CreateProgram)
-                },
-                onStartPlannedWorkout = { programName, dayName ->
-                    viewModel.onRequestAction(
-                        OverviewPendingAction.StartPlannedWorkout(
-                            programName = programName,
-                            dayName = dayName,
-                        )
-                    )
+                onOpenWeeklySchedule = viewModel::onOpenWeeklyScheduleSheet,
+                onOpenSportModal = { viewModel.onOpenSportSheet(state.todayIso) },
+                onCreateProgram = onCreateProgram,
+                onStartPlannedWorkout = { programId, dayId ->
+                    onStartPlannedWorkout(programId, dayId, state.todayIso)
                 },
             )
         }
@@ -129,26 +176,78 @@ fun OverviewScreen(
         // 5. Быстрый старт
         item(key = "quick_start") {
             QuickStartCard(
-                onOpenSportModal = {
-                    viewModel.onRequestAction(OverviewPendingAction.OpenSportModal(state.todayIso))
-                },
-                onQuickStart = {
-                    viewModel.onRequestAction(OverviewPendingAction.QuickStartWorkout)
-                },
+                onOpenSportModal = { viewModel.onOpenSportSheet(state.todayIso) },
+                onQuickStart = { onQuickStartWorkout(state.todayIso) },
             )
         }
     }
 
-    state.pendingAction?.let { action ->
+    state.activeSheet?.let { sheet ->
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
-            onDismissRequest = viewModel::onDismissActionSheet,
+            onDismissRequest = viewModel::onDismissSheet,
+            sheetState = sheetState,
             containerColor = colors.emeraldCanvas,
             contentColor = colors.emeraldTextPrimary,
         ) {
-            PendingStageActionSheetContent(
-                action = action,
-                onDismiss = viewModel::onDismissActionSheet,
-            )
+            when (sheet) {
+                is OverviewSheetState.SportSessionSheet -> {
+                    SportSessionSheetContent(
+                        initialSession = sheet.editingSession,
+                        defaultDateIso = sheet.defaultDateIso,
+                        externalError = state.sportSheetError,
+                        onSave = viewModel::onSaveSportSession,
+                        onDelete = viewModel::onDeleteSportSession,
+                        onDismiss = viewModel::onDismissSheet,
+                    )
+                }
+
+                OverviewSheetState.WeeklyScheduleSheet -> {
+                    WeeklyScheduleSheetContent(
+                        initialSchedule = state.weeklySchedule,
+                        onSave = viewModel::onSaveWeeklySchedule,
+                        onDismiss = viewModel::onDismissSheet,
+                    )
+                }
+
+                is OverviewSheetState.DayDetailsSheet -> {
+                    val dayStrengthSessions = remember(sheet.dateIso, state.workoutSessions) {
+                        state.workoutSessions.filter {
+                            it.date == sheet.dateIso && it.status == WorkoutSessionStatus.COMPLETED
+                        }
+                    }
+                    val daySportSessions = remember(sheet.dateIso, state.sportSessions) {
+                        state.sportSessions.filter { it.date == sheet.dateIso }
+                    }
+                    DayDetailsSheetContent(
+                        dateStr = sheet.dateIso,
+                        currentStatus = state.statusForDate(sheet.dateIso),
+                        strengthSessions = dayStrengthSessions,
+                        sportSessions = daySportSessions,
+                        weeklySchedule = state.weeklySchedule,
+                        onSetStatus = { newStatus -> viewModel.onSetDayStatus(sheet.dateIso, newStatus) },
+                        onStartWorkoutForDay = {
+                            val activeProg = state.activeProgram
+                            val plannedDay = state.nextWorkout ?: activeProg?.workouts?.firstOrNull()
+                            viewModel.onDismissSheet()
+                            if (activeProg != null && plannedDay != null) {
+                                onStartPlannedWorkout(activeProg.id, plannedDay.id, sheet.dateIso)
+                            } else {
+                                onQuickStartWorkout(sheet.dateIso)
+                            }
+                        },
+                        onAddSportSession = { dateIso ->
+                            viewModel.onOpenSportSheet(dateIso = dateIso)
+                        },
+                        onEditSportSession = { session ->
+                            viewModel.onOpenSportSheet(dateIso = session.date, editing = session)
+                        },
+                        onDeleteSportSession = viewModel::onDeleteSportSession,
+                        onDeleteStrengthSession = viewModel::onDeleteStrengthSession,
+                        onDismiss = viewModel::onDismissSheet,
+                    )
+                }
+            }
         }
     }
 }
@@ -307,7 +406,7 @@ private fun TodayPlanCard(
     onOpenWeeklySchedule: () -> Unit,
     onOpenSportModal: () -> Unit,
     onCreateProgram: () -> Unit,
-    onStartPlannedWorkout: (String, String) -> Unit,
+    onStartPlannedWorkout: (programId: String, dayId: String) -> Unit,
 ) {
     val colors = FormTheme.colors
     val primaryToday = state.primaryTodayActivity
@@ -389,7 +488,7 @@ private fun TodayPlanCard(
                 Spacer(modifier = Modifier.height(12.dp))
                 if (primaryToday.sportType == SportType.STRENGTH && nextWorkout != null && activeProgram != null) {
                     FormElevatedActionButton(
-                        onClick = { onStartPlannedWorkout(activeProgram.name, nextWorkout.dayName) },
+                        onClick = { onStartPlannedWorkout(activeProgram.id, nextWorkout.id) },
                     ) {
                         Text(
                             text = "Начать: ${nextWorkout.dayName}",
@@ -441,7 +540,7 @@ private fun TodayPlanCard(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 FormElevatedActionButton(
-                    onClick = { onStartPlannedWorkout(activeProgram.name, nextWorkout.dayName) },
+                    onClick = { onStartPlannedWorkout(activeProgram.id, nextWorkout.id) },
                 ) {
                     Text(
                         text = "НАЧАТЬ ТРЕНИРОВКУ",
@@ -572,79 +671,6 @@ private fun QuickStartCard(
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = (-0.2).sp,
             )
-        }
-    }
-}
-
-@Composable
-private fun PendingStageActionSheetContent(
-    action: OverviewPendingAction,
-    onDismiss: () -> Unit,
-) {
-    val colors = FormTheme.colors
-    val (title, description, stageLabel) = when (action) {
-        is OverviewPendingAction.OpenSportModal -> Triple(
-            "Запись спорта (${action.dateIso})",
-            "Мультиспорт-модал (бокс, бег, баскетбол, плавание, велоспорт) с расчётом нагрузки AU и мышечного профиля будет подключён на этапе календаря и мультиспорта.",
-            "Следующий этап: Этап 4 (Календарь и Мультиспорт)",
-        )
-        OverviewPendingAction.OpenWeeklySchedule -> Triple(
-            "Конструктор расписания",
-            "Настройка активностей по дням недели (Пн–Вс) с сохранением в Room будет реализована вместе с экраном расписания.",
-            "Следующий этап: Этап 4 (Расписание и Мультиспорт)",
-        )
-        OverviewPendingAction.CreateProgram -> Triple(
-            "Создание программы",
-            "Каталог программ, локальный алгоритмический генератор сплитов и конструктор программ подключаются на следующем этапе миграции.",
-            "Следующий этап: Этап 1 (Тренировки и Программы)",
-        )
-        OverviewPendingAction.QuickStartWorkout -> Triple(
-            "Быстрый старт",
-            "Экран активной силовой тренировки с живым таймером, автоподбором весов и записью подходов в Room открывается на этапе модуля тренировок.",
-            "Следующий этап: Этап 2 (Активная тренировка и Таймер)",
-        )
-        is OverviewPendingAction.StartPlannedWorkout -> Triple(
-            "Запуск: ${action.dayName}",
-            "Запуск запланированной тренировки по программе «${action.programName}» подключится на этапе активной силовой сессии.",
-            "Следующий этап: Этап 2 (Активная тренировка)",
-        )
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
-    ) {
-        FormEmeraldSheetCard {
-            Text(
-                text = stageLabel.uppercase(),
-                color = colors.emeraldSubCaption,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp,
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = title,
-                color = colors.emeraldTextPrimary,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Black,
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = description,
-                color = colors.emeraldTextSecondary,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-            )
-            Spacer(modifier = Modifier.height(18.dp))
-            FormPrimaryMintButton(onClick = onDismiss) {
-                Text(
-                    text = "Понятно",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-            }
         }
     }
 }

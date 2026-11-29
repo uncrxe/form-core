@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,7 +39,9 @@ import com.formcore.core.designsystem.FormBottomNavigationBar
 import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
+import com.formcore.feature.anatomy.AnatomyScreen
 import com.formcore.feature.overview.OverviewScreen
+import com.formcore.feature.workouts.WorkoutsExternalRequest
 import com.formcore.feature.workouts.WorkoutsScreen
 
 @Composable
@@ -48,6 +51,8 @@ fun FormAppRoot(modifier: Modifier = Modifier) {
     val currentDestination = backStackEntry?.destination
     val colors = FormTheme.colors
     var isWorkoutPlayerOpen by remember { mutableStateOf(false) }
+    var nextExternalRequestId by remember { mutableLongStateOf(1L) }
+    var pendingWorkoutsRequest by remember { mutableStateOf<WorkoutsExternalRequest?>(null) }
 
     val activeTab: FormDestination = when {
         currentDestination?.hasRoute<WorkoutsRoute>() == true -> WorkoutsRoute
@@ -85,19 +90,41 @@ fun FormAppRoot(modifier: Modifier = Modifier) {
             exitTransition = { fadeOut(FormMotion.exitTween(110)) },
         ) {
             composable<OverviewRoute> {
-                OverviewScreen()
+                OverviewScreen(
+                    onCreateProgram = {
+                        val reqId = nextExternalRequestId++
+                        pendingWorkoutsRequest = WorkoutsExternalRequest.CreateProgram(requestId = reqId)
+                        navigateToTab(WorkoutsRoute)
+                    },
+                    onQuickStartWorkout = { dateIso ->
+                        val reqId = nextExternalRequestId++
+                        pendingWorkoutsRequest = WorkoutsExternalRequest.QuickStart(
+                            requestId = reqId,
+                            dateIso = dateIso,
+                        )
+                        navigateToTab(WorkoutsRoute)
+                    },
+                    onStartPlannedWorkout = { programId, dayId, dateIso ->
+                        val reqId = nextExternalRequestId++
+                        pendingWorkoutsRequest = WorkoutsExternalRequest.StartPlannedWorkout(
+                            requestId = reqId,
+                            programId = programId,
+                            dayId = dayId,
+                            dateIso = dateIso,
+                        )
+                        navigateToTab(WorkoutsRoute)
+                    },
+                )
             }
             composable<WorkoutsRoute> {
                 WorkoutsScreen(
                     onPlayerVisibilityChanged = { open -> isWorkoutPlayerOpen = open },
+                    externalRequest = pendingWorkoutsRequest,
+                    onConsumeExternalRequest = { pendingWorkoutsRequest = null },
                 )
             }
             composable<AnatomyRoute> {
-                StageModuleDestinationScreen(
-                    title = "Анатомия",
-                    stageName = "Этап 5 миграции",
-                    summary = "Интерактивный атлас мышц (вид спереди и сзади) на базе Compose Canvas с расчётом нагрузки и восстановления по 30 мышечным группам.",
-                )
+                AnatomyScreen()
             }
             composable<ProfileRoute> {
                 StageModuleDestinationScreen(

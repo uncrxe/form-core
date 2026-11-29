@@ -1,19 +1,29 @@
 package com.formcore.feature.overview
 
+import com.formcore.core.domain.AdaptiveLoadAnalysis
 import com.formcore.core.model.AnnualCalendarData
 import com.formcore.core.model.AnnualCalendarSquare
+import com.formcore.core.model.CalendarDayStatus
 import com.formcore.core.model.DayActivityItem
 import com.formcore.core.model.HeatmapDayStatus
 import com.formcore.core.model.ProgramWorkoutDay
+import com.formcore.core.model.SportSession
+import com.formcore.core.model.WeeklyScheduleDay
 import com.formcore.core.model.WorkoutProgram
+import com.formcore.core.model.WorkoutSession
 import java.time.LocalDate
 
-sealed interface OverviewPendingAction {
-    data class OpenSportModal(val dateIso: String) : OverviewPendingAction
-    data object OpenWeeklySchedule : OverviewPendingAction
-    data object CreateProgram : OverviewPendingAction
-    data object QuickStartWorkout : OverviewPendingAction
-    data class StartPlannedWorkout(val programName: String, val dayName: String) : OverviewPendingAction
+sealed interface OverviewSheetState {
+    data class SportSessionSheet(
+        val defaultDateIso: String,
+        val editingSession: SportSession? = null,
+    ) : OverviewSheetState
+
+    data object WeeklyScheduleSheet : OverviewSheetState
+
+    data class DayDetailsSheet(
+        val dateIso: String,
+    ) : OverviewSheetState
 }
 
 data class OverviewUiState(
@@ -33,10 +43,16 @@ data class OverviewUiState(
     ),
     val monthStartColumns: Map<Int, String> = emptyMap(),
     val todaySchedule: List<DayActivityItem> = emptyList(),
+    val weeklySchedule: List<WeeklyScheduleDay> = emptyList(),
+    val workoutSessions: List<WorkoutSession> = emptyList(),
+    val sportSessions: List<SportSession> = emptyList(),
+    val adaptiveLoadAnalysis: AdaptiveLoadAnalysis? = null,
     val activeProgram: WorkoutProgram? = null,
     val nextWorkout: ProgramWorkoutDay? = null,
     val inspectingDay: AnnualCalendarSquare? = null,
-    val pendingAction: OverviewPendingAction? = null,
+    val activeSheet: OverviewSheetState? = null,
+    val sportSheetError: String? = null,
+    val statusMessage: String? = null,
     val isMotionReduced: Boolean = false,
 ) {
     val primaryTodayActivity: DayActivityItem?
@@ -47,4 +63,11 @@ data class OverviewUiState(
 
     val hasAnyLoadedCalendar: Boolean
         get() = annualCalendarData.squares.any { it.status != HeatmapDayStatus.NONE }
+
+    fun statusForDate(dateIso: String): CalendarDayStatus =
+        annualCalendarData.squares
+            .firstOrNull { it.dateStr == dateIso }
+            ?.status
+            ?.toCalendarDayStatus()
+            ?: CalendarDayStatus.NONE
 }

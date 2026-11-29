@@ -40,6 +40,12 @@ enum class CatalogLocationFilter(val labelRu: String) {
     GYM("В зале"),
 }
 
+enum class WeightCommitResult {
+    PASSED,
+    REQUIRES_CONFIRMATION,
+    VETOED,
+}
+
 data class CatalogFilterState(
     val searchQuery: String = "",
     val selectedCategoryRaw: String = "all",
@@ -61,12 +67,31 @@ data class TodayPlanResolved(
     val otherActivityTitles: List<String>,
 )
 
+sealed interface WorkoutsExternalRequest {
+    val requestId: Long
+
+    data class CreateProgram(override val requestId: Long) : WorkoutsExternalRequest
+
+    data class QuickStart(
+        override val requestId: Long,
+        val dateIso: String? = null,
+    ) : WorkoutsExternalRequest
+
+    data class StartPlannedWorkout(
+        override val requestId: Long,
+        val programId: String,
+        val dayId: String,
+        val dateIso: String? = null,
+    ) : WorkoutsExternalRequest
+}
+
 data class WorkoutLaunchPreviewState(
     val program: WorkoutProgram,
     val day: ProgramWorkoutDay,
     val safetyEvaluation: WorkoutLaunchSafetyEvaluation,
     val weightRecommendations: Map<Int, StartingWeightRecommendation>,
     val showStalePainDialog: Boolean = false,
+    val overrideDate: String? = null,
 )
 
 data class ProgramManagementSheetState(
@@ -120,12 +145,15 @@ data class WorkoutsUiState(
     val activeDraftElapsedSeconds: Int = 0,
     val activeDraftRestRemainingSeconds: Int = 0,
     val pendingReplaceDraftRequest: Pair<WorkoutProgram, ProgramWorkoutDay>? = null,
+    val pendingReplaceDraftOverrideDate: String? = null,
+    val pendingReplaceQuickStartDate: String? = null,
     val completedSummarySession: WorkoutSession? = null,
 
     // Generator status
     val isGenerating: Boolean = false,
     val generatorErrorMessage: String? = null,
     val noticeBanner: String? = null,
+    val storageWarning: String? = null,
 ) {
     val selectedEquipmentCount: Int
         get() = equipmentList.count { it.selected || it.owned == true }

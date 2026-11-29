@@ -39,6 +39,7 @@ import com.formcore.core.model.WorkoutProgram
 import com.formcore.core.model.WorkoutSession
 import com.formcore.core.model.WorkoutSessionStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -80,8 +81,11 @@ private data class WorkoutsLocalUiControls(
     val showChangeGoalDialog: Boolean = false,
     val showConfirmDeleteProgram: Boolean = false,
     val launchPreviewRequest: Pair<String, String>? = null, // programId to dayId
+    val launchPreviewOverrideDate: String? = null,
     val showStalePainDialog: Boolean = false,
     val pendingReplaceDraftRequest: Pair<WorkoutProgram, ProgramWorkoutDay>? = null,
+    val pendingReplaceDraftOverrideDate: String? = null,
+    val pendingReplaceQuickStartDate: String? = null,
     val completedSummarySession: WorkoutSession? = null,
     val isGenerating: Boolean = false,
     val generatorErrorMessage: String? = null,
@@ -119,6 +123,7 @@ class WorkoutsViewModel internal constructor(
     private val repository: WorkoutsRepository,
     private val savedStateHandle: SavedStateHandle,
     private val computeDispatcher: CoroutineDispatcher,
+    private val nowProvider: () -> Long = { System.currentTimeMillis() },
 ) : ViewModel() {
 
     @Inject
@@ -129,6 +134,7 @@ class WorkoutsViewModel internal constructor(
         repository = repository,
         savedStateHandle = savedStateHandle,
         computeDispatcher = Dispatchers.Default,
+        nowProvider = { System.currentTimeMillis() },
     )
 
     private companion object {
@@ -146,7 +152,7 @@ class WorkoutsViewModel internal constructor(
     )
     private val localDraft = MutableStateFlow<WorkoutSession?>(null)
     private val localRestTimerState = MutableStateFlow<RestTimerLocalState>(RestTimerLocalState.Unhydrated)
-    private val clockNowMs = MutableStateFlow(System.currentTimeMillis())
+    private val clockNowMs = MutableStateFlow(nowProvider())
     private val latestSnapshot = MutableStateFlow<WorkoutsSnapshot?>(null)
     private val _effects = MutableSharedFlow<ActiveWorkoutEffect>(
         replay = 0,
@@ -157,12 +163,16 @@ class WorkoutsViewModel internal constructor(
 
     private var autosaveJob: Job? = null
     private var hasHydratedFromStore = false
+    @Volatile
     private var suppressedDraftId: String? = null
     private var pendingLaunchDraftId: String? = null
     private var isLaunchingWorkout = false
+    private var isCancellingWorkout = false
 
     private val lastValidWeightBySetKey = mutableMapOf<String, Double?>()
+    private val knownBaseWeightBySetKey = mutableMapOf<String, Double>()
     private val confirmedWeightBySetKey = mutableMapOf<String, Double>()
+    private var lastVetoedSetKey: String? = null
 
     init {
         viewModelScope.launch {
@@ -179,12 +189,12 @@ class WorkoutsViewModel internal constructor(
                     hasHydratedFromStore = true
                     if (localDraft.value == null && storeDraft != null && storeDraft.id != suppressedDraftId) {
                         localDraft.value = storeDraft
-                        clearWeightTracking()
+                        hydrateWeightTrackingFromDraft(storeDraft)
                     }
                     if (localRestTimerState.value is RestTimerLocalState.Unhydrated) {
                         val storeTimer = snapshot.activeRestTimer
                         if (storeTimer != null) {
-                            val now = System.currentTimeMillis()
+                            val now = nowProvider()
                             if (RestTimerEngine.isExpired(storeTimer, now)) {
                                 localRestTimerState.value = RestTimerLocalState.Cleared
                                 repository.enqueueSaveRestTimerState(null)
@@ -217,7 +227,7 @@ class WorkoutsViewModel internal constructor(
                         }
                         if (localDraft.value == null && storeDraft.id != suppressedDraftId) {
                             localDraft.value = storeDraft
-                            clearWeightTracking()
+                            hydrateWeightTrackingFromDraft(storeDraft)
                         }
                         if (suppressedDraftId != null && suppressedDraftId != storeDraft.id) {
                             suppressedDraftId = null
@@ -242,10 +252,10 @@ class WorkoutsViewModel internal constructor(
                 .distinctUntilChanged()
                 .collectLatest { shouldTick ->
                     if (!shouldTick) return@collectLatest
-                    clockNowMs.value = System.currentTimeMillis()
+                    clockNowMs.value = nowProvider()
                     while (isActive) {
                         delay(500L)
-                        val now = System.currentTimeMillis()
+                        val now = nowProvider()
                         clockNowMs.value = now
                         val currentRest = localRestTimerState.value
                         if (currentRest is RestTimerLocalState.Active &&
@@ -388,6 +398,7 @@ class WorkoutsViewModel internal constructor(
                     safetyEvaluation = safetyEval,
                     weightRecommendations = recs,
                     showStalePainDialog = ui.showStalePainDialog,
+                    overrideDate = ui.launchPreviewOverrideDate,
                 )
             } else {
                 null
@@ -402,7 +413,7 @@ class WorkoutsViewModel internal constructor(
             is RestTimerLocalState.Active -> restState.timer
             RestTimerLocalState.Cleared -> null
             RestTimerLocalState.Unhydrated -> snapshot.activeRestTimer?.takeUnless {
-                RestTimerEngine.isExpired(it, System.currentTimeMillis())
+                RestTimerEngine.isExpired(it, nowProvider())
             }
         }
 
@@ -502,10 +513,13 @@ class WorkoutsViewModel internal constructor(
                 activeDraftElapsedSeconds = 0,
                 activeDraftRestRemainingSeconds = 0,
                 pendingReplaceDraftRequest = ui.pendingReplaceDraftRequest,
+                pendingReplaceDraftOverrideDate = ui.pendingReplaceDraftOverrideDate,
+                pendingReplaceQuickStartDate = ui.pendingReplaceQuickStartDate,
                 completedSummarySession = ui.completedSummarySession,
                 isGenerating = ui.isGenerating,
                 generatorErrorMessage = ui.generatorErrorMessage,
                 noticeBanner = ui.noticeBanner,
+                storageWarning = snapshot.storageWarning,
             ),
             effectiveDraft = effectiveDraft,
             effectiveRestTimer = effectiveRestTimer,
@@ -819,7 +833,7 @@ class WorkoutsViewModel internal constructor(
 
     // Program Editor
     fun onOpenCreateNewProgram() {
-        val nowMs = System.currentTimeMillis()
+        val nowMs = nowProvider()
         val blank = WorkoutProgram(
             id = "prog_custom_$nowMs",
             name = "Моя программа",
@@ -1072,17 +1086,28 @@ class WorkoutsViewModel internal constructor(
     }
 
     // Workout Preview & Pre-Launch Safety Guard Check
-    fun onOpenWorkoutPreview(program: WorkoutProgram, day: ProgramWorkoutDay) {
+    fun onOpenWorkoutPreview(
+        program: WorkoutProgram,
+        day: ProgramWorkoutDay,
+        overrideDate: String? = null,
+    ) {
         controls.update {
             it.copy(
                 launchPreviewRequest = program.id to day.id,
+                launchPreviewOverrideDate = overrideDate,
                 showStalePainDialog = false,
             )
         }
     }
 
     fun onDismissWorkoutPreview() {
-        controls.update { it.copy(launchPreviewRequest = null, showStalePainDialog = false) }
+        controls.update {
+            it.copy(
+                launchPreviewRequest = null,
+                launchPreviewOverrideDate = null,
+                showStalePainDialog = false,
+            )
+        }
     }
 
     fun onAttemptLaunchWorkout(preview: WorkoutLaunchPreviewState) {
@@ -1093,7 +1118,7 @@ class WorkoutsViewModel internal constructor(
         if (!preview.safetyEvaluation.allowed) {
             return
         }
-        launchConfirmedWorkout(preview.program, preview.day)
+        launchConfirmedWorkout(preview.program, preview.day, replaceExisting = false, overrideDate = preview.overrideDate)
     }
 
     fun onConfirmStalePainAction(
@@ -1108,7 +1133,12 @@ class WorkoutsViewModel internal constructor(
             val updatedSnap = repository.observeWorkoutsSnapshot().first()
             val reEval = repository.evaluateWorkoutLaunchSafety(updatedSnap, preview.day)
             if (reEval.allowed && !keepPain) {
-                launchConfirmedWorkout(preview.program, preview.day)
+                launchConfirmedWorkout(
+                    program = preview.program,
+                    day = preview.day,
+                    replaceExisting = false,
+                    overrideDate = preview.overrideDate,
+                )
             }
         }
     }
@@ -1117,10 +1147,47 @@ class WorkoutsViewModel internal constructor(
         controls.update { it.copy(showStalePainDialog = false) }
     }
 
+    fun handleExternalRequest(request: WorkoutsExternalRequest) {
+        viewModelScope.launch {
+            val snap = latestSnapshot.value ?: repository.observeWorkoutsSnapshot().first()
+            when (request) {
+                is WorkoutsExternalRequest.CreateProgram -> {
+                    controls.update { it.copy(activeSubTab = WorkoutsMainSubTab.PROGRAMS) }
+                    onOpenCreateNewProgram()
+                }
+                is WorkoutsExternalRequest.QuickStart -> {
+                    controls.update { it.copy(activeSubTab = WorkoutsMainSubTab.PROGRAMS) }
+                    launchQuickStartWorkout(overrideDate = request.dateIso, replaceExisting = false)
+                }
+                is WorkoutsExternalRequest.StartPlannedWorkout -> {
+                    val program = snap.programs.firstOrNull { it.id == request.programId }
+                        ?: snap.programs.firstOrNull { it.status == ProgramStatus.ACTIVE }
+                    val day = program?.workouts?.firstOrNull { it.id == request.dayId }
+                        ?: program?.workouts?.firstOrNull()
+                    if (program != null && day != null) {
+                        controls.update {
+                            it.copy(
+                                activeSubTab = WorkoutsMainSubTab.PROGRAMS,
+                                selectedProgramId = program.id,
+                                launchPreviewRequest = program.id to day.id,
+                                launchPreviewOverrideDate = request.dateIso,
+                                showStalePainDialog = false,
+                            )
+                        }
+                    } else {
+                        controls.update { it.copy(activeSubTab = WorkoutsMainSubTab.PROGRAMS) }
+                        launchQuickStartWorkout(overrideDate = request.dateIso, replaceExisting = false)
+                    }
+                }
+            }
+        }
+    }
+
     private fun launchConfirmedWorkout(
         program: WorkoutProgram,
         day: ProgramWorkoutDay,
         replaceExisting: Boolean = false,
+        overrideDate: String? = null,
     ) {
         if (isLaunchingWorkout || isCancellingWorkout) return
         val existingDraft = localDraft.value ?: latestSnapshot.value?.activeDraft?.takeIf { it.id != suppressedDraftId }
@@ -1128,8 +1195,10 @@ class WorkoutsViewModel internal constructor(
             controls.update {
                 it.copy(
                     launchPreviewRequest = null,
+                    launchPreviewOverrideDate = null,
                     showStalePainDialog = false,
                     pendingReplaceDraftRequest = program to day,
+                    pendingReplaceDraftOverrideDate = overrideDate,
                 )
             }
             return
@@ -1144,8 +1213,10 @@ class WorkoutsViewModel internal constructor(
         controls.update {
             it.copy(
                 launchPreviewRequest = null,
+                launchPreviewOverrideDate = null,
                 showStalePainDialog = false,
                 pendingReplaceDraftRequest = null,
+                pendingReplaceDraftOverrideDate = null,
             )
         }
 
@@ -1158,14 +1229,16 @@ class WorkoutsViewModel internal constructor(
                     cancelSucceeded = true
                     localDraft.value = null
                     localRestTimerState.value = RestTimerLocalState.Cleared
-                    _pendingRestTimerFinished.value = false
                     clearWeightTracking()
                 }
-                val draft = repository.startProgramWorkoutDraft(program, day)
-                    .let { it.copy(exercises = ActiveWorkoutEngine.ensureStableSetIds(it.exercises)) }
+                val rawDraft = if (overrideDate == null) {
+                    repository.startProgramWorkoutDraft(program, day)
+                } else {
+                    repository.startProgramWorkoutDraftForDate(program, day, overrideDate)
+                }
+                val draft = rawDraft.copy(exercises = ActiveWorkoutEngine.ensureStableSetIds(rawDraft.exercises))
                 pendingLaunchDraftId = draft.id
                 suppressedDraftId = null
-                _pendingRestTimerFinished.value = false
                 hydrateWeightTrackingFromDraft(draft)
                 localDraft.value = draft
                 localRestTimerState.value = RestTimerLocalState.Cleared
@@ -1179,8 +1252,10 @@ class WorkoutsViewModel internal constructor(
                 controls.update {
                     it.copy(
                         launchPreviewRequest = null,
+                        launchPreviewOverrideDate = null,
                         showStalePainDialog = false,
                         pendingReplaceDraftRequest = null,
+                        pendingReplaceDraftOverrideDate = null,
                         completedSummarySession = null,
                     )
                 }
@@ -1214,20 +1289,142 @@ class WorkoutsViewModel internal constructor(
         }
     }
 
+    private fun launchQuickStartWorkout(
+        overrideDate: String? = null,
+        replaceExisting: Boolean = false,
+    ) {
+        if (isLaunchingWorkout || isCancellingWorkout) return
+        val existingDraft = localDraft.value ?: latestSnapshot.value?.activeDraft?.takeIf { it.id != suppressedDraftId }
+        if (existingDraft != null && !replaceExisting) {
+            controls.update {
+                it.copy(
+                    launchPreviewRequest = null,
+                    launchPreviewOverrideDate = null,
+                    showStalePainDialog = false,
+                    pendingReplaceQuickStartDate = overrideDate ?: DateUtils.formatLocalIsoDate(LocalDate.now()),
+                )
+            }
+            return
+        }
+
+        isLaunchingWorkout = true
+        autosaveJob?.cancel()
+        autosaveJob = null
+        val oldDraftId = existingDraft?.id
+        val previousLocalDraft = localDraft.value
+        val previousRestState = localRestTimerState.value
+        controls.update {
+            it.copy(
+                launchPreviewRequest = null,
+                launchPreviewOverrideDate = null,
+                showStalePainDialog = false,
+                pendingReplaceQuickStartDate = null,
+            )
+        }
+
+        viewModelScope.launch {
+            var cancelSucceeded = false
+            try {
+                if (oldDraftId != null && replaceExisting) {
+                    suppressedDraftId = oldDraftId
+                    repository.cancelActiveWorkoutDraft(oldDraftId)
+                    cancelSucceeded = true
+                    localDraft.value = null
+                    localRestTimerState.value = RestTimerLocalState.Cleared
+                    clearWeightTracking()
+                }
+                val draft = repository.startQuickWorkoutDraft(overrideDate = overrideDate)
+                    .let { it.copy(exercises = ActiveWorkoutEngine.ensureStableSetIds(it.exercises)) }
+                pendingLaunchDraftId = draft.id
+                suppressedDraftId = null
+                hydrateWeightTrackingFromDraft(draft)
+                localDraft.value = draft
+                localRestTimerState.value = RestTimerLocalState.Cleared
+                clockNowMs.value = nowProvider()
+                setSelectedExerciseIndex(0)
+                playerControls.value = PlayerLocalControls(
+                    isPlayerOpen = true,
+                    selectedExerciseIndex = 0,
+                )
+                savedStateHandle[KEY_PLAYER_OPEN] = true
+                controls.update {
+                    it.copy(
+                        pendingReplaceQuickStartDate = null,
+                        completedSummarySession = null,
+                    )
+                }
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                suppressedDraftId = null
+                if (!cancelSucceeded && previousLocalDraft != null) {
+                    localDraft.value = previousLocalDraft
+                    localRestTimerState.value = previousRestState
+                    hydrateWeightTrackingFromDraft(previousLocalDraft)
+                } else if (cancelSucceeded) {
+                    clearWeightTracking()
+                    localDraft.value = null
+                    localRestTimerState.value = RestTimerLocalState.Cleared
+                    setPlayerOpenState(false)
+                    setSelectedExerciseIndex(0)
+                    playerControls.value = PlayerLocalControls(
+                        isPlayerOpen = false,
+                        selectedExerciseIndex = 0,
+                    )
+                }
+                controls.update {
+                    it.copy(
+                        noticeBanner = t.message?.takeIf { msg -> msg.isNotBlank() }
+                            ?: "Не удалось запустить свободную тренировку",
+                    )
+                }
+            } finally {
+                isLaunchingWorkout = false
+            }
+        }
+    }
+
     fun onContinueExistingDraftInsteadOfReplace() {
-        controls.update { it.copy(pendingReplaceDraftRequest = null) }
+        controls.update {
+            it.copy(
+                pendingReplaceDraftRequest = null,
+                pendingReplaceDraftOverrideDate = null,
+                pendingReplaceQuickStartDate = null,
+            )
+        }
         onResumeActiveDraft()
     }
 
     fun onConfirmReplaceDraftAndStartNew() {
         if (isLaunchingWorkout || isCancellingWorkout) return
         val (prog, day) = controls.value.pendingReplaceDraftRequest ?: return
-        controls.update { it.copy(pendingReplaceDraftRequest = null) }
-        launchConfirmedWorkout(prog, day, replaceExisting = true)
+        val overrideDate = controls.value.pendingReplaceDraftOverrideDate
+        controls.update {
+            it.copy(
+                pendingReplaceDraftRequest = null,
+                pendingReplaceDraftOverrideDate = null,
+            )
+        }
+        launchConfirmedWorkout(prog, day, replaceExisting = true, overrideDate = overrideDate)
     }
 
     fun onDismissReplaceDraftDialog() {
-        controls.update { it.copy(pendingReplaceDraftRequest = null) }
+        controls.update {
+            it.copy(
+                pendingReplaceDraftRequest = null,
+                pendingReplaceDraftOverrideDate = null,
+            )
+        }
+    }
+
+    fun onConfirmReplaceDraftAndQuickStart() {
+        if (isLaunchingWorkout || isCancellingWorkout) return
+        val dateIso = controls.value.pendingReplaceQuickStartDate ?: return
+        controls.update { it.copy(pendingReplaceQuickStartDate = null) }
+        launchQuickStartWorkout(overrideDate = dateIso, replaceExisting = true)
+    }
+
+    fun onDismissReplaceQuickStartDialog() {
+        controls.update { it.copy(pendingReplaceQuickStartDate = null) }
     }
 
     // Active Workout Player Actions
@@ -1939,6 +2136,11 @@ class WorkoutsViewModel internal constructor(
         val current = currentActiveRestTimer() ?: return
         val now = nowProvider()
         clockNowMs.value = now
+        if (RestTimerEngine.isExpired(current, now)) {
+            setRestTimerState(null)
+            _effects.tryEmit(ActiveWorkoutEffect.RestTimerFinished)
+            return
+        }
         val next = if (RestTimerEngine.isPaused(current)) {
             RestTimerEngine.resume(current, now)
         } else {
@@ -1970,12 +2172,10 @@ class WorkoutsViewModel internal constructor(
                 nowMs = now,
             )
         }
-        _pendingRestTimerFinished.value = false
         setRestTimerState(next)
     }
 
     fun onSkipRestTimer() {
-        _pendingRestTimerFinished.value = false
         setRestTimerState(null)
     }
 
@@ -2024,7 +2224,6 @@ class WorkoutsViewModel internal constructor(
                 autosaveJob = null
                 suppressedDraftId = completed.id
                 pendingLaunchDraftId = null
-                _pendingRestTimerFinished.value = false
                 clearWeightTracking()
                 localDraft.value = null
                 localRestTimerState.value = RestTimerLocalState.Cleared
@@ -2072,7 +2271,6 @@ class WorkoutsViewModel internal constructor(
                 repository.cancelActiveWorkoutDraft(draftId)
                 suppressedDraftId = draftId
                 pendingLaunchDraftId = null
-                _pendingRestTimerFinished.value = false
                 clearWeightTracking()
                 localDraft.value = null
                 localRestTimerState.value = RestTimerLocalState.Cleared
@@ -2155,7 +2353,6 @@ class WorkoutsViewModel internal constructor(
             exerciseName = exerciseName,
             nowMs = now,
         )
-        _pendingRestTimerFinished.value = false
         setRestTimerState(next)
     }
 

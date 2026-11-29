@@ -202,22 +202,54 @@ class DefaultWorkoutsRepositoryTest {
         val direction = MutableStateFlow<ActiveDirection?>(ActiveDirection.PROGRAMS)
         val draftJson = MutableStateFlow<String?>(null)
         val restTimerJson = MutableStateFlow<String?>(null)
+        val cancelledDraftIds = MutableStateFlow<Set<String>>(emptySet())
+
+        var failOnSaveDraftJson: Throwable? = null
+        var failOnClearActive: Throwable? = null
+        var failOnMarkCancelled: Throwable? = null
 
         override val settingsFlow: Flow<AppSettings> = settings
         override val activeDirectionFlow: Flow<ActiveDirection?> = direction
         override val activeDraftJsonFlow: Flow<String?> = draftJson
         override val activeRestTimerJsonFlow: Flow<String?> = restTimerJson
+        override val cancelledDraftIdsFlow: Flow<Set<String>> = cancelledDraftIds
 
         override suspend fun setActiveDirection(direction: ActiveDirection?) {
             this.direction.value = direction
         }
 
         override suspend fun saveActiveWorkoutDraftJson(draftJson: String?) {
+            failOnSaveDraftJson?.let { throw it }
             this.draftJson.value = draftJson
         }
 
         override suspend fun saveActiveRestTimerJson(timerJson: String?) {
             this.restTimerJson.value = timerJson
+        }
+
+        override suspend fun saveActiveDraftAndClearRestTimer(draftJson: String) {
+            failOnSaveDraftJson?.let { throw it }
+            this.draftJson.value = draftJson
+            this.restTimerJson.value = null
+        }
+
+        override suspend fun clearActiveDraftAndRestTimer() {
+            failOnClearActive?.let { throw it }
+            this.draftJson.value = null
+            this.restTimerJson.value = null
+        }
+
+        override suspend fun markDraftCancelledAndClearActive(draftIds: Set<String>) {
+            failOnMarkCancelled?.let { throw it }
+            if (draftIds.isNotEmpty()) {
+                this.cancelledDraftIds.value = this.cancelledDraftIds.value + draftIds
+            }
+            this.draftJson.value = null
+            this.restTimerJson.value = null
+        }
+
+        override suspend fun unmarkDraftCancelled(draftId: String) {
+            this.cancelledDraftIds.value = this.cancelledDraftIds.value - draftId
         }
     }
 
@@ -414,5 +446,169 @@ class DefaultWorkoutsRepositoryTest {
         val inProgress = sessionDao.getSessionsByStatus(WorkoutSessionStatus.IN_PROGRESS)
         assertEquals(1, inProgress.size)
         assertEquals(fresh.id, inProgress.first().id)
+    }
+
+    @Test
+    fun `corrupted DataStore draft JSON surfaces storageWarning while recovering Room draft`() = runTest {
+        val sessionDao = FakeWorkoutSessionDao()
+        val prefs = FakePreferencesGateway()
+        val roomDraft = WorkoutSession(
+            id = "draft_room_backup",
+            name = "Тренировка из Room",
+            date = "2026-11-24",
+            startTime = "12:00",
+            startTimestamp = 1_000_000L,
+            durationMinutes = 10,
+            status = WorkoutSessionStatus.IN_PROGRESS,
+        )
+        sessionDao.upsertSession(roomDraft.toEntity())
+        prefs.draftJson.value = "{not_valid_json"
+
+        val repo = DefaultWorkoutsRepository(
+            workoutProgramDao = FakeWorkoutProgramDao(),
+            workoutSessionDao = sessionDao,
+            sportSessionDao = FakeSportSessionDao(),
+            weeklyScheduleDao = FakeWeeklyScheduleDao(),
+            userProfileDao = FakeUserProfileDao(),
+            profileDetailsDao = FakeProfileDetailsDao(),
+            exerciseCatalogDao = FakeExerciseCatalogDao(),
+            preferencesDataStore = prefs,
+            persistenceDispatcher = StandardTestDispatcher(testScheduler),
+        )
+
+        val snapshot = repo.observeWorkoutsSnapshot().first()
+        assertNotNull(snapshot.activeDraft)
+        assertEquals("draft_room_backup", snapshot.activeDraft!!.id)
+        assertNotNull(snapshot.storageWarning)
+    }
+
+    @Test
+    fun `process death between DataStore cancel tombstone and Room delete never resurrects cancelled draft`() = runTest {
+        val sessionDao = FakeWorkoutSessionDao()
+        val prefs = FakePreferencesGateway()
+        val initialRepo = DefaultWorkoutsRepository(
+            workoutProgramDao = FakeWorkoutProgramDao(),
+            workoutSessionDao = sessionDao,
+            sportSessionDao = FakeSportSessionDao(),
+            weeklyScheduleDao = FakeWeeklyScheduleDao(),
+            userProfileDao = FakeUserProfileDao(),
+            profileDetailsDao = FakeProfileDetailsDao(),
+            exerciseCatalogDao = FakeExerciseCatalogDao(),
+            preferencesDataStore = prefs,
+            persistenceDispatcher = StandardTestDispatcher(testScheduler),
+        )
+
+        val prog = sampleProgram()
+        val started = initialRepo.startProgramWorkoutDraft(prog, prog.workouts.first())
+        // Simulate interruption: DataStore recorded tombstone & cleared JSON, Room still has IN_PROGRESS row
+        prefs.markDraftCancelledAndClearActive(setOf(started.id))
+
+        val restartedRepo = DefaultWorkoutsRepository(
+            workoutProgramDao = FakeWorkoutProgramDao(),
+            workoutSessionDao = sessionDao,
+            sportSessionDao = FakeSportSessionDao(),
+            weeklyScheduleDao = FakeWeeklyScheduleDao(),
+            userProfileDao = FakeUserProfileDao(),
+            profileDetailsDao = FakeProfileDetailsDao(),
+            exerciseCatalogDao = FakeExerciseCatalogDao(),
+            preferencesDataStore = prefs,
+            persistenceDispatcher = StandardTestDispatcher(testScheduler),
+        )
+
+        val snapshotBeforeSeed = restartedRepo.observeWorkoutsSnapshot().first()
+        assertNull(snapshotBeforeSeed.activeDraft)
+
+        restartedRepo.ensureInitialDataSeeded()
+        assertNull(sessionDao.getSessionById(started.id))
+        assertNull(restartedRepo.observeWorkoutsSnapshot().first().activeDraft)
+    }
+
+    @Test
+    fun `cancelActiveWorkoutDraft preserves Room draft and propagates error if DataStore tombstone write fails`() = runTest {
+        val sessionDao = FakeWorkoutSessionDao()
+        val prefs = FakePreferencesGateway()
+        val repo = DefaultWorkoutsRepository(
+            workoutProgramDao = FakeWorkoutProgramDao(),
+            workoutSessionDao = sessionDao,
+            sportSessionDao = FakeSportSessionDao(),
+            weeklyScheduleDao = FakeWeeklyScheduleDao(),
+            userProfileDao = FakeUserProfileDao(),
+            profileDetailsDao = FakeProfileDetailsDao(),
+            exerciseCatalogDao = FakeExerciseCatalogDao(),
+            preferencesDataStore = prefs,
+            persistenceDispatcher = StandardTestDispatcher(testScheduler),
+        )
+
+        val prog = sampleProgram()
+        val started = repo.startProgramWorkoutDraft(prog, prog.workouts.first())
+        prefs.failOnMarkCancelled = IllegalStateException("disk full")
+
+        var caught: Throwable? = null
+        try {
+            repo.cancelActiveWorkoutDraft(started.id)
+        } catch (t: Throwable) {
+            caught = t
+        }
+        assertNotNull(caught)
+        assertNotNull(sessionDao.getSessionById(started.id))
+        assertNotNull(repo.observeWorkoutsSnapshot().first().activeDraft)
+    }
+
+    @Test
+    fun `startProgramWorkoutDraft rolls back Room IN_PROGRESS session if DataStore write fails`() = runTest {
+        val sessionDao = FakeWorkoutSessionDao()
+        val prefs = FakePreferencesGateway()
+        val repo = DefaultWorkoutsRepository(
+            workoutProgramDao = FakeWorkoutProgramDao(),
+            workoutSessionDao = sessionDao,
+            sportSessionDao = FakeSportSessionDao(),
+            weeklyScheduleDao = FakeWeeklyScheduleDao(),
+            userProfileDao = FakeUserProfileDao(),
+            profileDetailsDao = FakeProfileDetailsDao(),
+            exerciseCatalogDao = FakeExerciseCatalogDao(),
+            preferencesDataStore = prefs,
+            persistenceDispatcher = StandardTestDispatcher(testScheduler),
+        )
+
+        prefs.failOnSaveDraftJson = IllegalStateException("datastore write failed")
+        val prog = sampleProgram()
+        var caught: Throwable? = null
+        try {
+            repo.startProgramWorkoutDraft(prog, prog.workouts.first())
+        } catch (t: Throwable) {
+            caught = t
+        }
+
+        assertNotNull(caught)
+        assertTrue(sessionDao.getSessionsByStatus(WorkoutSessionStatus.IN_PROGRESS).isEmpty())
+        assertNull(repo.observeWorkoutsSnapshot().first().activeDraft)
+    }
+
+    @Test
+    fun `background draft save failure surfaces storageWarning instead of failing silently`() = runTest {
+        val sessionDao = FakeWorkoutSessionDao()
+        val prefs = FakePreferencesGateway()
+        val repo = DefaultWorkoutsRepository(
+            workoutProgramDao = FakeWorkoutProgramDao(),
+            workoutSessionDao = sessionDao,
+            sportSessionDao = FakeSportSessionDao(),
+            weeklyScheduleDao = FakeWeeklyScheduleDao(),
+            userProfileDao = FakeUserProfileDao(),
+            profileDetailsDao = FakeProfileDetailsDao(),
+            exerciseCatalogDao = FakeExerciseCatalogDao(),
+            preferencesDataStore = prefs,
+            persistenceDispatcher = StandardTestDispatcher(testScheduler),
+        )
+
+        val prog = sampleProgram()
+        val started = repo.startProgramWorkoutDraft(prog, prog.workouts.first())
+        prefs.failOnSaveDraftJson = IllegalStateException("io failure")
+
+        repo.enqueueSaveActiveDraft(started.copy(notes = "new note"))
+        advanceUntilIdle()
+
+        val warning = repo.observeWorkoutsSnapshot().first().storageWarning
+        assertNotNull(warning)
+        assertTrue(warning!!.contains("io failure"))
     }
 }

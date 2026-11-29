@@ -181,6 +181,7 @@ fun ActiveWorkoutPlayerScreen(
     onDismissCancel: () -> Unit,
     onFlushState: () -> Unit,
     modifier: Modifier = Modifier,
+    storageWarning: String? = null,
 ) {
     val colors = FormTheme.colors
     val haptic = LocalHapticFeedback.current
@@ -276,7 +277,40 @@ fun ActiveWorkoutPlayerScreen(
             trackColor = colors.surfaceElevated,
         )
 
-        // Banners (Safety veto / Conservative notice / Deleted Set Undo)
+        // Banners (Storage warning / Safety veto / Deleted Set Undo)
+        AnimatedVisibility(visible = !storageWarning.isNullOrBlank()) {
+            storageWarning?.let { warning ->
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.warning.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.5f)),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.WarningAmber,
+                            contentDescription = null,
+                            tint = colors.warning,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = warning,
+                            color = colors.textPrimary,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+
         AnimatedVisibility(visible = !playerState.safetyVetoBanner.isNullOrBlank()) {
             playerState.safetyVetoBanner?.let { veto ->
                 Surface(

@@ -101,12 +101,20 @@ import kotlin.math.roundToInt
 fun WorkoutsScreen(
     modifier: Modifier = Modifier,
     onPlayerVisibilityChanged: (Boolean) -> Unit = {},
+    externalRequest: WorkoutsExternalRequest? = null,
+    onConsumeExternalRequest: () -> Unit = {},
     viewModel: WorkoutsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = FormTheme.colors
     val haptic = LocalHapticFeedback.current
     val vibrateOnTimerEnd by rememberUpdatedState(state.appSettings.vibrateOnTimerEnd)
+
+    LaunchedEffect(externalRequest?.requestId) {
+        val req = externalRequest ?: return@LaunchedEffect
+        viewModel.handleExternalRequest(req)
+        onConsumeExternalRequest()
+    }
 
     LaunchedEffect(viewModel.effects) {
         viewModel.effects.collect { effect ->
@@ -181,6 +189,7 @@ fun WorkoutsScreen(
             onDismissCancel = viewModel::onDismissCancelWorkout,
             onFlushState = viewModel::onFlushPlayerState,
             modifier = modifier,
+            storageWarning = state.storageWarning,
         )
         return
     }
@@ -271,6 +280,38 @@ fun WorkoutsScreen(
                                     modifier = Modifier.size(16.dp),
                                 )
                             }
+                        }
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = !state.storageWarning.isNullOrBlank()) {
+                state.storageWarning?.let { warning ->
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.warning.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.5f)),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.WarningAmber,
+                                contentDescription = null,
+                                tint = colors.warning,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = warning,
+                                color = colors.textPrimary,
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                     }
                 }
@@ -456,6 +497,53 @@ fun WorkoutsScreen(
             dismissButton = {
                 TextButton(
                     onClick = viewModel::onDismissReplaceDraftDialog,
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.emeraldTextSecondary),
+                ) {
+                    Text("Отмена")
+                }
+            },
+        )
+    }
+
+    if (state.pendingReplaceQuickStartDate != null) {
+        AlertDialog(
+            onDismissRequest = viewModel::onDismissReplaceQuickStartDialog,
+            containerColor = colors.emeraldCanvas,
+            titleContentColor = colors.emeraldTextPrimary,
+            textContentColor = colors.emeraldTextSecondary,
+            title = {
+                Text(
+                    text = "Есть незавершённая тренировка",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Text(
+                    text = "Сейчас активен черновик «${state.activeDraft?.name.orEmpty()}». Продолжить его или начать свободную тренировку заново?",
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                )
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(
+                        onClick = viewModel::onConfirmReplaceDraftAndQuickStart,
+                        colors = ButtonDefaults.textButtonColors(contentColor = colors.warning),
+                    ) {
+                        Text("Начать новую", fontWeight = FontWeight.Bold)
+                    }
+                    TextButton(
+                        onClick = viewModel::onContinueExistingDraftInsteadOfReplace,
+                        colors = ButtonDefaults.textButtonColors(contentColor = colors.emeraldAccent),
+                    ) {
+                        Text("Продолжить", fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = viewModel::onDismissReplaceQuickStartDialog,
                     colors = ButtonDefaults.textButtonColors(contentColor = colors.emeraldTextSecondary),
                 ) {
                     Text("Отмена")

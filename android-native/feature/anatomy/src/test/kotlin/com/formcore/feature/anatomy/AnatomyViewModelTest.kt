@@ -1,0 +1,260 @@
+package com.formcore.feature.anatomy
+
+import com.formcore.core.data.AnatomyRepository
+import com.formcore.core.data.AnatomySnapshot
+import com.formcore.core.data.SettingsRepository
+import com.formcore.core.model.ActivityIntensity
+import com.formcore.core.model.AppSettings
+import com.formcore.core.model.ExerciseSet
+import com.formcore.core.model.MuscleGroup
+import com.formcore.core.model.MusclePeriod
+import com.formcore.core.model.SportSession
+import com.formcore.core.model.SportSessionStatus
+import com.formcore.core.model.SportType
+import com.formcore.core.model.UserProfile
+import com.formcore.core.model.WorkoutExercise
+import com.formcore.core.model.WorkoutSession
+import com.formcore.core.model.WorkoutSessionStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
+import java.time.LocalDate
+import java.time.ZoneId
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AnatomyMainDispatcherRule(
+    val testDispatcher: TestDispatcher = StandardTestDispatcher(),
+) : TestWatcher() {
+    override fun starting(description: Description) {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    override fun finished(description: Description) {
+        Dispatchers.resetMain()
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AnatomyViewModelTest {
+
+    @get:Rule
+    val mainDispatcherRule = AnatomyMainDispatcherRule()
+
+    private class FakeAnatomyRepository(
+        initial: AnatomySnapshot = AnatomySnapshot(),
+    ) : AnatomyRepository {
+        val snapshotFlow = MutableStateFlow(initial)
+        var lastResetTimestamp: Long? = null
+
+        override fun observeAnatomyData(): Flow<AnatomySnapshot> = snapshotFlow
+
+        override suspend fun resetMuscleStats(nowMs: Long) {
+            lastResetTimestamp = nowMs
+            snapshotFlow.value = snapshotFlow.value.copy(anatomyResetTimeMs = nowMs)
+        }
+
+        override suspend fun clearAnatomyReset() {
+            lastResetTimestamp = null
+            snapshotFlow.value = snapshotFlow.value.copy(anatomyResetTimeMs = null)
+        }
+    }
+
+    private class FakeSettingsRepository : SettingsRepository {
+        val settingsFlow = MutableStateFlow(AppSettings())
+        override fun observeSettings(): Flow<AppSettings> = settingsFlow
+        override suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {
+            settingsFlow.value = transform(settingsFlow.value)
+        }
+    }
+
+    private val today = LocalDate.of(2026, 11, 25)
+    private val nowMs = today.atTime(18, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    private fun sampleSnapshot(): AnatomySnapshot {
+        val recentWorkout = WorkoutSession(
+            id = "session_${nowMs - 3_600_000L}",
+            name = "Жимы и тяги",
+            date = "2026-11-25",
+            startTime = "17:00",
+            durationMinutes = 50,
+            bodyWeightKgAtWorkout = 80.0,
+            status = WorkoutSessionStatus.COMPLETED,
+            completedAt = nowMs - 3_600_000L,
+            exercises = listOf(
+                WorkoutExercise(
+                    id = "ex_bench",
+                    exerciseId = "bench_press",
+                    name = "Жим лёжа",
+                    targetMuscle = MuscleGroup.CHEST_MID,
+                    secondaryMuscles = listOf("triceps", "front_delts"),
+                    sets = listOf(
+                        ExerciseSet(setNumber = 1, weightKg = 100.0, reps = 10, completed = true),
+                        ExerciseSet(setNumber = 2, weightKg = 100.0, reps = 10, completed = true),
+                    ),
+                ),
+            ),
+        )
+        val oldWorkout = WorkoutSession(
+            id = "session_${nowMs - 40L * 86_400_000L}",
+            name = "День ног (архив)",
+            date = "2026-10-10",
+            startTime = "12:00",
+            durationMinutes = 45,
+            bodyWeightKgAtWorkout = 80.0,
+            status = WorkoutSessionStatus.COMPLETED,
+            completedAt = nowMs - 40L * 86_400_000L,
+            exercises = listOf(
+                WorkoutExercise(
+                    id = "ex_squat",
+                    exerciseId = "squat",
+                    name = "Приседания",
+                    targetMuscle = MuscleGroup.QUADS_RECTUS,
+                    sets = listOf(
+                        ExerciseSet(setNumber = 1, weightKg = 120.0, reps = 10, completed = true),
+                    ),
+                ),
+            ),
+        )
+        val runSport = SportSession(
+            id = "sport_${nowMs - 86_400_000L}",
+            sportType = SportType.RUNNING,
+            title = "Пробежка",
+            date = "2026-11-24",
+            plannedDurationMinutes = 30,
+            actualDurationMinutes = 30,
+            intensity = ActivityIntensity.MEDIUM,
+            status = SportSessionStatus.COMPLETED,
+            completedAt = nowMs - 86_400_000L,
+        )
+        return AnatomySnapshot(
+            workoutSessions = listOf(recentWorkout, oldWorkout),
+            sportSessions = listOf(runSport),
+            userProfile = UserProfile(weightKg = 80.0),
+        )
+    }
+
+    @Test
+    fun `periods 7d vs all time reflect recent vs archived workouts and topTwo is sorted`() = runTest {
+        val repo = FakeAnatomyRepository(sampleSnapshot())
+        val vm = AnatomyViewModel(repo, FakeSettingsRepository()).apply {
+            nowProvider = { today }
+            nowMsProvider = { nowMs }
+        }
+        val collectJob = launch { vm.uiState.collect {} }
+        runCurrent()
+
+        val state7d = vm.uiState.value
+        assertEquals(MusclePeriod.DAYS_7, state7d.period)
+        assertEquals(2, state7d.topTwoMuscles.size)
+        assertEquals(MuscleGroup.CHEST_MID, state7d.topTwoMuscles[0].key)
+        assertEquals(0, state7d.musclesList.first { it.key == MuscleGroup.QUADS_RECTUS }.percent)
+
+        vm.onSelectPeriod(MusclePeriod.ALL)
+        runCurrent()
+
+        val stateAll = vm.uiState.value
+        assertEquals(MusclePeriod.ALL, stateAll.period)
+        val quadsAll = stateAll.musclesList.first { it.key == MuscleGroup.QUADS_RECTUS }
+        assertTrue(quadsAll.percent > 0)
+        assertEquals(1200, quadsAll.weeklyTonnageKg)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `selecting atlas region and directory search filter work accurately`() = runTest {
+        val repo = FakeAnatomyRepository(sampleSnapshot())
+        val vm = AnatomyViewModel(repo, FakeSettingsRepository()).apply {
+            nowProvider = { today }
+            nowMsProvider = { nowMs }
+        }
+        val collectJob = launch { vm.uiState.collect {} }
+        runCurrent()
+
+        val region = AtlasRegion(
+            id = 1,
+            assignedMuscle = "chest_mid",
+            center = AtlasPoint(295, 242),
+            projection = "front",
+        )
+        vm.onAtlasRegionTapped(region = region, mappingData = null, clickX = 295, clickY = 242)
+        runCurrent()
+
+        assertEquals(MuscleGroup.CHEST_MID, vm.uiState.value.selectedMuscle)
+        assertNotNull(vm.uiState.value.selectedMuscleData)
+        assertEquals(AtlasProjection.FRONT, vm.uiState.value.activeAnchor?.projection)
+
+        vm.onToggleDetailsExpanded()
+        runCurrent()
+        assertTrue(vm.uiState.value.isDetailsExpanded)
+
+        // Tapping same muscle again deselects
+        vm.onAtlasRegionTapped(region = region, mappingData = null, clickX = 295, clickY = 242)
+        runCurrent()
+        assertNull(vm.uiState.value.selectedMuscle)
+
+        // Open directory & search
+        vm.onOpenDirectory()
+        vm.onUpdateDirectorySearch("груд")
+        runCurrent()
+        assertTrue(vm.uiState.value.isDirectoryOpen)
+        assertTrue(vm.uiState.value.filteredDirectoryMuscles.isNotEmpty())
+        assertTrue(vm.uiState.value.filteredDirectoryMuscles.all {
+            it.nameRu.contains("груд", ignoreCase = true) || it.categoryGroup.contains("груд", ignoreCase = true)
+        })
+
+        // Select from directory closes drawer & selects muscle
+        vm.onSelectMuscleFromDirectory(MuscleGroup.CHEST_UPPER)
+        runCurrent()
+        assertFalse(vm.uiState.value.isDirectoryOpen)
+        assertEquals(MuscleGroup.CHEST_UPPER, vm.uiState.value.selectedMuscle)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `resetting heatmap clears active loads and selection while keeping sessions in repo`() = runTest {
+        val repo = FakeAnatomyRepository(sampleSnapshot())
+        val vm = AnatomyViewModel(repo, FakeSettingsRepository()).apply {
+            nowProvider = { today }
+            nowMsProvider = { nowMs }
+        }
+        val collectJob = launch { vm.uiState.collect {} }
+        runCurrent()
+
+        vm.onSelectMuscle(MuscleGroup.CHEST_MID)
+        vm.onOpenResetDialog()
+        runCurrent()
+        assertTrue(vm.uiState.value.showResetDialog)
+
+        vm.onConfirmResetHeatmap()
+        runCurrent()
+
+        val afterReset = vm.uiState.value
+        assertFalse(afterReset.showResetDialog)
+        assertNull(afterReset.selectedMuscle)
+        assertTrue(afterReset.hasActiveReset)
+        assertTrue(afterReset.musclesList.all { it.percent == 0 })
+        assertEquals(nowMs, repo.lastResetTimestamp)
+        assertEquals(2, repo.snapshotFlow.value.workoutSessions.size)
+
+        collectJob.cancel()
+    }
+}

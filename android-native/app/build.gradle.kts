@@ -61,6 +61,7 @@ dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":feature:overview"))
     implementation(project(":feature:workouts"))
+    implementation(project(":feature:anatomy"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

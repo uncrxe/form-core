@@ -4,11 +4,19 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.formcore.core.data.OverviewRepository
 import com.formcore.core.data.SettingsRepository
+import com.formcore.core.domain.AdaptiveLoadAnalysisInput
+import com.formcore.core.domain.AdaptiveLoadEngine
 import com.formcore.core.domain.CalendarCalculator
 import com.formcore.core.domain.DateUtils
 import com.formcore.core.domain.WorkoutDurationCalculator
+import com.formcore.core.model.AdaptiveRecommendation
 import com.formcore.core.model.AnimationMode
 import com.formcore.core.model.AnnualCalendarSquare
+import com.formcore.core.model.CalendarDayStatus
+import com.formcore.core.model.ProgramStatus
+import com.formcore.core.model.SportSession
+import com.formcore.core.model.SportType
+import com.formcore.core.model.WeeklyScheduleDay
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,9 +25,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import javax.inject.Inject
+
+private data class OverviewLocalControls(
+    val inspectingDateStr: String? = null,
+    val activeSheet: OverviewSheetState? = null,
+    val sportSheetError: String? = null,
+    val statusMessage: String? = null,
+)
 
 @HiltViewModel
 class OverviewViewModel @Inject constructor(
@@ -28,8 +44,7 @@ class OverviewViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val selectedYear = MutableStateFlow(LocalDate.now().year)
-    private val inspectingDateStr = MutableStateFlow<String?>(null)
-    private val pendingAction = MutableStateFlow<OverviewPendingAction?>(null)
+    private val localControls = MutableStateFlow(OverviewLocalControls())
 
     init {
         viewModelScope.launch {
@@ -44,17 +59,36 @@ class OverviewViewModel @Inject constructor(
             combine(
                 overviewRepository.observeOverview(year = year, today = today),
                 settingsRepository.observeSettings(),
-                inspectingDateStr,
-                pendingAction,
-            ) { snapshot, settings, selectedDate, modalAction ->
+                localControls,
+            ) { snapshot, settings, controls ->
                 val todayIso = DateUtils.formatLocalIsoDate(today)
                 val todayDow = DateUtils.getMondayBasedDayOfWeek(today)
-                val todayActivities = snapshot.weeklySchedule.getOrNull(todayDow)?.activities.orEmpty()
-                val activeProgram = snapshot.programs.firstOrNull()
-                val nextWorkout = activeProgram?.workouts?.firstOrNull()
-                val inspectingSquare = selectedDate?.let { targetDate ->
+                val todayActivities = snapshot.weeklySchedule
+                    .firstOrNull { it.dayOfWeek == todayDow }
+                    ?.activities
+                    .orEmpty()
+                val activeProgram = snapshot.programs.firstOrNull { it.status == ProgramStatus.ACTIVE }
+                val scheduledWorkoutDayId = todayActivities
+                    .firstOrNull { it.sportType == SportType.STRENGTH }
+                    ?.strengthWorkoutDayId
+                val nextWorkout = activeProgram?.let { program ->
+                    scheduledWorkoutDayId?.let { dayId ->
+                        program.workouts.firstOrNull { it.id == dayId }
+                    } ?: program.workouts.firstOrNull()
+                }
+                val inspectingSquare = controls.inspectingDateStr?.let { targetDate ->
                     snapshot.annualCalendarData.squares.firstOrNull { it.dateStr == targetDate }
                 }
+                val adaptiveLoadAnalysis = AdaptiveLoadEngine.analyzeAdaptiveLoad(
+                    AdaptiveLoadAnalysisInput(
+                        workoutSessions = snapshot.workoutSessions,
+                        sportSessions = snapshot.sportSessions,
+                        wellbeingCheckins = snapshot.wellbeingCheckins,
+                        programs = snapshot.programs,
+                        history = snapshot.adaptiveHistory,
+                        now = today,
+                    ),
+                )
 
                 OverviewUiState(
                     year = year,
@@ -62,16 +96,22 @@ class OverviewViewModel @Inject constructor(
                     todayIso = todayIso,
                     completedSessionsTotal = snapshot.totalActivityStats.totalSessionsCount,
                     formattedActiveTime = WorkoutDurationCalculator.formatActiveDurationRu(
-                        snapshot.totalActivityStats.totalActiveMinutes
+                        snapshot.totalActivityStats.totalActiveMinutes,
                     ),
                     streakDays = snapshot.yearStats.streakDays,
                     annualCalendarData = snapshot.annualCalendarData,
                     monthStartColumns = CalendarCalculator.computeMonthStartColumns(year),
                     todaySchedule = todayActivities,
+                    weeklySchedule = snapshot.weeklySchedule,
+                    workoutSessions = snapshot.workoutSessions,
+                    sportSessions = snapshot.sportSessions,
+                    adaptiveLoadAnalysis = adaptiveLoadAnalysis,
                     activeProgram = activeProgram,
                     nextWorkout = nextWorkout,
                     inspectingDay = inspectingSquare,
-                    pendingAction = modalAction,
+                    activeSheet = controls.activeSheet,
+                    sportSheetError = controls.sportSheetError,
+                    statusMessage = controls.statusMessage,
                     isMotionReduced = settings.reducedMotion || settings.animationMode != AnimationMode.FULL,
                 )
             }
@@ -91,18 +131,144 @@ class OverviewViewModel @Inject constructor(
         )
 
     fun onDayTapped(square: AnnualCalendarSquare) {
-        inspectingDateStr.value = square.dateStr
+        localControls.update { it.copy(inspectingDateStr = square.dateStr) }
     }
 
     fun onDismissInspector() {
-        inspectingDateStr.value = null
+        localControls.update { it.copy(inspectingDateStr = null) }
     }
 
-    fun onRequestAction(action: OverviewPendingAction) {
-        pendingAction.value = action
+    fun onOpenSportSheet(dateIso: String, editing: SportSession? = null) {
+        localControls.update {
+            it.copy(
+                activeSheet = OverviewSheetState.SportSessionSheet(
+                    defaultDateIso = dateIso.ifBlank { uiState.value.todayIso },
+                    editingSession = editing,
+                ),
+                sportSheetError = null,
+            )
+        }
     }
 
-    fun onDismissActionSheet() {
-        pendingAction.value = null
+    fun onOpenWeeklyScheduleSheet() {
+        localControls.update {
+            it.copy(
+                activeSheet = OverviewSheetState.WeeklyScheduleSheet,
+                sportSheetError = null,
+            )
+        }
+    }
+
+    fun onOpenDayDetailsSheet(dateIso: String) {
+        localControls.update {
+            it.copy(
+                activeSheet = OverviewSheetState.DayDetailsSheet(dateIso = dateIso),
+                sportSheetError = null,
+            )
+        }
+    }
+
+    fun onDismissSheet() {
+        localControls.update {
+            it.copy(
+                activeSheet = null,
+                sportSheetError = null,
+            )
+        }
+    }
+
+    fun onDismissStatusMessage() {
+        localControls.update { it.copy(statusMessage = null) }
+    }
+
+    fun onSaveSportSession(session: SportSession) {
+        viewModelScope.launch {
+            overviewRepository.saveSportSession(session)
+                .onSuccess { saved ->
+                    localControls.update {
+                        it.copy(
+                            activeSheet = null,
+                            sportSheetError = null,
+                            statusMessage = "Занятие «${saved.title}» сохранено в календарь.",
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    localControls.update {
+                        it.copy(
+                            sportSheetError = err.message ?: "Не удалось сохранить спортивную сессию.",
+                        )
+                    }
+                }
+        }
+    }
+
+    fun onDeleteSportSession(sessionId: String) {
+        viewModelScope.launch {
+            overviewRepository.deleteSportSession(sessionId)
+            localControls.update {
+                val nextSheet = if (it.activeSheet is OverviewSheetState.SportSessionSheet) null else it.activeSheet
+                it.copy(
+                    activeSheet = nextSheet,
+                    sportSheetError = null,
+                    statusMessage = "Спортивное занятие удалено.",
+                )
+            }
+        }
+    }
+
+    fun onSaveWeeklySchedule(schedule: List<WeeklyScheduleDay>) {
+        viewModelScope.launch {
+            overviewRepository.saveWeeklySchedule(schedule)
+            localControls.update {
+                it.copy(
+                    activeSheet = null,
+                    statusMessage = "Расписание недели обновлено.",
+                )
+            }
+        }
+    }
+
+    fun onSetDayStatus(dateStr: String, status: CalendarDayStatus) {
+        viewModelScope.launch {
+            overviewRepository.setCustomDayStatus(dateStr, status)
+        }
+    }
+
+    fun onDeleteStrengthSession(sessionId: String) {
+        viewModelScope.launch {
+            overviewRepository.deleteStrengthSession(sessionId)
+            localControls.update {
+                it.copy(statusMessage = "Силовая тренировка удалена из истории.")
+            }
+        }
+    }
+
+    fun onAcceptAdaptiveRecommendation(recommendation: AdaptiveRecommendation) {
+        viewModelScope.launch {
+            overviewRepository.acceptAdaptiveRecommendation(recommendation)
+                .onSuccess { changes ->
+                    val summary = if (changes.isNotEmpty()) {
+                        "Веса в программе скорректированы (${changes.size} изм.)."
+                    } else {
+                        "Рекомендация учтена и добавлена в историю."
+                    }
+                    localControls.update { it.copy(statusMessage = summary) }
+                }
+                .onFailure { err ->
+                    localControls.update {
+                        it.copy(statusMessage = err.message ?: "Не удалось применить рекомендацию.")
+                    }
+                }
+        }
+    }
+
+    fun onDismissAdaptiveRecommendation(recommendation: AdaptiveRecommendation) {
+        viewModelScope.launch {
+            overviewRepository.dismissAdaptiveRecommendation(recommendation)
+                .onSuccess {
+                    localControls.update { it.copy(statusMessage = "Рекомендация отклонена.") }
+                }
+        }
     }
 }

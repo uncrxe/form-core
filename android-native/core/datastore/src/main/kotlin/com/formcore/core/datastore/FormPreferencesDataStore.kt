@@ -19,6 +19,9 @@ import com.formcore.core.model.WeightUnit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -31,16 +34,34 @@ interface WorkoutsPreferencesGateway {
     val activeDirectionFlow: Flow<ActiveDirection?>
     val activeDraftJsonFlow: Flow<String?>
     val activeRestTimerJsonFlow: Flow<String?>
+    val cancelledDraftIdsFlow: Flow<Set<String>>
 
     suspend fun setActiveDirection(direction: ActiveDirection?)
     suspend fun saveActiveWorkoutDraftJson(draftJson: String?)
     suspend fun saveActiveRestTimerJson(timerJson: String?)
+    suspend fun saveActiveDraftAndClearRestTimer(draftJson: String)
+    suspend fun clearActiveDraftAndRestTimer()
+    suspend fun markDraftCancelledAndClearActive(draftIds: Set<String>)
+    suspend fun unmarkDraftCancelled(draftId: String)
+}
+
+interface AnatomyPreferencesGateway {
+    val anatomyResetTimeFlow: Flow<Long?>
+    suspend fun setAnatomyResetTimeMs(timestampMs: Long?)
 }
 
 @Singleton
 class FormPreferencesDataStore @Inject constructor(
     @ApplicationContext private val context: Context,
-) : WorkoutsPreferencesGateway {
+) : WorkoutsPreferencesGateway, AnatomyPreferencesGateway {
+    private companion object {
+        const val MAX_CANCELLED_DRAFT_IDS = 50
+    }
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+    }
+
     private object Keys {
         val THEME = stringPreferencesKey("theme")
         val TEXT_SIZE = stringPreferencesKey("text_size")
@@ -61,6 +82,7 @@ class FormPreferencesDataStore @Inject constructor(
         val ANATOMY_RESET_TIME_MS = longPreferencesKey("anatomy_reset_time_ms")
         val ACTIVE_WORKOUT_DRAFT_JSON = stringPreferencesKey("active_workout_draft_json")
         val ACTIVE_REST_TIMER_JSON = stringPreferencesKey("active_rest_timer_json")
+        val CANCELLED_DRAFT_IDS = stringPreferencesKey("cancelled_draft_ids")
         val LEGACY_MIGRATION_DONE = booleanPreferencesKey("legacy_migration_done")
     }
 
@@ -85,11 +107,15 @@ class FormPreferencesDataStore @Inject constructor(
 
     override val activeDirectionFlow: Flow<ActiveDirection?> = context.formPreferencesDataStore.data.map { prefs ->
         prefs[Keys.ACTIVE_DIRECTION]?.let { raw ->
-            runCatching { ActiveDirection.valueOf(raw) }.getOrNull()
+            try {
+                ActiveDirection.valueOf(raw)
+            } catch (_: IllegalArgumentException) {
+                null
+            }
         }
     }
 
-    val anatomyResetTimeFlow: Flow<Long?> = context.formPreferencesDataStore.data.map { prefs ->
+    override val anatomyResetTimeFlow: Flow<Long?> = context.formPreferencesDataStore.data.map { prefs ->
         prefs[Keys.ANATOMY_RESET_TIME_MS]
     }
 
@@ -99,6 +125,10 @@ class FormPreferencesDataStore @Inject constructor(
 
     override val activeRestTimerJsonFlow: Flow<String?> = context.formPreferencesDataStore.data.map { prefs ->
         prefs[Keys.ACTIVE_REST_TIMER_JSON]
+    }
+
+    override val cancelledDraftIdsFlow: Flow<Set<String>> = context.formPreferencesDataStore.data.map { prefs ->
+        decodeCancelledIds(prefs[Keys.CANCELLED_DRAFT_IDS]).toSet()
     }
 
     val legacyMigrationDoneFlow: Flow<Boolean> = context.formPreferencesDataStore.data.map { prefs ->
@@ -151,7 +181,7 @@ class FormPreferencesDataStore @Inject constructor(
         }
     }
 
-    suspend fun setAnatomyResetTimeMs(timestampMs: Long?) {
+    override suspend fun setAnatomyResetTimeMs(timestampMs: Long?) {
         context.formPreferencesDataStore.edit { prefs ->
             if (timestampMs == null) {
                 prefs.remove(Keys.ANATOMY_RESET_TIME_MS)
@@ -181,14 +211,75 @@ class FormPreferencesDataStore @Inject constructor(
         }
     }
 
+    override suspend fun saveActiveDraftAndClearRestTimer(draftJson: String) {
+        context.formPreferencesDataStore.edit { prefs ->
+            prefs[Keys.ACTIVE_WORKOUT_DRAFT_JSON] = draftJson
+            prefs.remove(Keys.ACTIVE_REST_TIMER_JSON)
+        }
+    }
+
+    override suspend fun clearActiveDraftAndRestTimer() {
+        context.formPreferencesDataStore.edit { prefs ->
+            prefs.remove(Keys.ACTIVE_WORKOUT_DRAFT_JSON)
+            prefs.remove(Keys.ACTIVE_REST_TIMER_JSON)
+        }
+    }
+
+    override suspend fun markDraftCancelledAndClearActive(draftIds: Set<String>) {
+        context.formPreferencesDataStore.edit { prefs ->
+            val cleanIds = draftIds.map { it.trim() }.filter { it.isNotEmpty() }
+            if (cleanIds.isNotEmpty()) {
+                val existing = decodeCancelledIds(prefs[Keys.CANCELLED_DRAFT_IDS]).toMutableList()
+                cleanIds.forEach { id ->
+                    existing.remove(id)
+                    existing.add(id)
+                }
+                val capped = existing.takeLast(MAX_CANCELLED_DRAFT_IDS)
+                prefs[Keys.CANCELLED_DRAFT_IDS] = json.encodeToString(capped)
+            }
+            prefs.remove(Keys.ACTIVE_WORKOUT_DRAFT_JSON)
+            prefs.remove(Keys.ACTIVE_REST_TIMER_JSON)
+        }
+    }
+
+    override suspend fun unmarkDraftCancelled(draftId: String) {
+        if (draftId.isBlank()) return
+        context.formPreferencesDataStore.edit { prefs ->
+            val existing = decodeCancelledIds(prefs[Keys.CANCELLED_DRAFT_IDS])
+            if (draftId in existing) {
+                val updated = existing.filterNot { it == draftId }
+                if (updated.isEmpty()) {
+                    prefs.remove(Keys.CANCELLED_DRAFT_IDS)
+                } else {
+                    prefs[Keys.CANCELLED_DRAFT_IDS] = json.encodeToString(updated)
+                }
+            }
+        }
+    }
+
     suspend fun markLegacyMigrationDone(done: Boolean) {
         context.formPreferencesDataStore.edit { prefs ->
             prefs[Keys.LEGACY_MIGRATION_DONE] = done
         }
     }
 
+    private fun decodeCancelledIds(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            json.decodeFromString<List<String>>(raw)
+        } catch (_: SerializationException) {
+            emptyList()
+        } catch (_: IllegalArgumentException) {
+            emptyList()
+        }
+    }
+
     private inline fun <reified T : Enum<T>> enumValueOrDefault(raw: String?, fallback: T): T {
         if (raw == null) return fallback
-        return runCatching { enumValueOf<T>(raw) }.getOrDefault(fallback)
+        return try {
+            enumValueOf<T>(raw)
+        } catch (_: IllegalArgumentException) {
+            fallback
+        }
     }
 }

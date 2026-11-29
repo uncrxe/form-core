@@ -58,6 +58,9 @@ import com.formcore.core.domain.DateUtils
 import com.formcore.core.model.AnnualCalendarData
 import com.formcore.core.model.AnnualCalendarSquare
 import com.formcore.core.model.HeatmapDayStatus
+import com.formcore.core.model.SportSession
+import com.formcore.core.model.SportSessionStatus
+import com.formcore.core.model.SportType
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -66,10 +69,11 @@ fun AnnualHeatmapCalendar(
     calendarData: AnnualCalendarData,
     monthStartColumns: Map<Int, String>,
     inspectingDay: AnnualCalendarSquare?,
+    sportSessions: List<SportSession>,
     isMotionReduced: Boolean,
     onDayTapped: (AnnualCalendarSquare) -> Unit,
     onDismissInspector: () -> Unit,
-    onOpenSportModal: (String) -> Unit,
+    onOpenDayDetails: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = FormTheme.colors
@@ -265,9 +269,17 @@ fun AnnualHeatmapCalendar(
             exit = if (isMotionReduced) fadeOut() else fadeOut(FormMotion.exitTween()) + shrinkVertically(FormMotion.exitTween()),
         ) {
             inspectingDay?.let { day ->
+                val daySports = remember(day.dateStr, sportSessions) {
+                    sportSessions.filter {
+                        it.date == day.dateStr &&
+                            it.status == SportSessionStatus.COMPLETED &&
+                            it.sportType != SportType.REST
+                    }
+                }
                 DayInspectorCard(
                     day = day,
-                    onRecordSport = { onOpenSportModal(day.dateStr) },
+                    completedSports = daySports,
+                    onOpenDetails = { onOpenDayDetails(day.dateStr) },
                     onDismiss = onDismissInspector,
                 )
             }
@@ -303,7 +315,8 @@ private fun LegendItem(
 @Composable
 private fun DayInspectorCard(
     day: AnnualCalendarSquare,
-    onRecordSport: () -> Unit,
+    completedSports: List<SportSession>,
+    onOpenDetails: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = FormTheme.colors
@@ -333,14 +346,21 @@ private fun DayInspectorCard(
         }
     }
 
-    val subtitle = if (day.completedWorkouts.isNotEmpty()) {
-        day.completedWorkouts.joinToString(", ") { it.name }
+    val activityTitles = buildList {
+        day.completedWorkouts.forEach { add(it.name) }
+        completedSports.forEach { add(it.title) }
+    }
+    val subtitle = if (activityTitles.isNotEmpty()) {
+        activityTitles.joinToString(", ")
     } else {
         "Записи о зафиксированных тренировках отсутствуют"
     }
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onOpenDetails),
         shape = RoundedCornerShape(18.dp),
         color = colors.surfaceCard,
         border = BorderStroke(1.dp, colors.sportActionBorder),
@@ -417,13 +437,13 @@ private fun DayInspectorCard(
             Surface(
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
-                    .clickable(onClick = onRecordSport),
+                    .clickable(onClick = onOpenDetails),
                 shape = RoundedCornerShape(12.dp),
                 color = colors.sportActionBg,
                 border = BorderStroke(1.dp, colors.sportActionBorder),
             ) {
                 Text(
-                    text = "Записать",
+                    text = "Детали",
                     color = colors.mintPrimary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,

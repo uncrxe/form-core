@@ -355,3 +355,40 @@ fun com.formcore.core.model.ExerciseLibraryItem.toCustomEntity(
         alternatives = alternatives,
         createdAt = createdAt,
     )
+
+fun com.formcore.core.database.entity.AdaptiveRecommendationHistoryEntity.toDomain():
+    com.formcore.core.model.AdaptiveRecommendationHistoryEntry =
+    com.formcore.core.model.AdaptiveRecommendationHistoryEntry(
+        id = id,
+        recommendationId = recommendationId,
+        signature = signature,
+        category = category,
+        severity = severity,
+        title = title,
+        explanation = explanation,
+        evidence = evidence,
+        proposedChange = proposedChange,
+        status = status,
+        decidedAt = decidedAt,
+        decidedDate = decidedDate,
+        appliedDetails = appliedDetails,
+    )
+
+fun com.formcore.core.model.AdaptiveRecommendationHistoryEntry.toEntity():
+    com.formcore.core.database.entity.AdaptiveRecommendationHistoryEntity =
+    com.formcore.core.database.entity.AdaptiveRecommendationHistoryEntity(
+        id = id,
+        recommendationId = recommendationId,
+        signature = signature,
+        category = category,
+        severity = severity,
+        title = title,
+        explanation = explanation,
+        evidence = evidence,
+        proposedChange = proposedChange,
+        status = status,
+        decidedAt = decidedAt,
+        decidedDate = decidedDate,
+        appliedDetails = appliedDetails,
+    )
+

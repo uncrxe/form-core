@@ -64,6 +64,42 @@ enum class AdaptiveRecommendationDecisionStatus {
 }
 
 @Serializable
+data class AdaptiveRecommendationExerciseDiff(
+    val programId: String,
+    val programName: String,
+    val dayId: String,
+    val dayName: String,
+    val exerciseIndex: Int,
+    val exerciseName: String,
+    val currentWeightKg: Double,
+    val proposedWeightKg: Double,
+)
+
+@Serializable
+enum class AdaptiveProposedActionKind {
+    @SerialName("reduce_program_weights") REDUCE_PROGRAM_WEIGHTS,
+    @SerialName("add_rest_day_note") ADD_REST_DAY_NOTE,
+}
+
+@Serializable
+data class AdaptiveRecommendation(
+    val id: String,
+    val signature: String,
+    val category: AdaptiveRecommendationCategory,
+    val severity: AdaptiveRecommendationSeverity,
+    val title: String,
+    val explanation: String,
+    val evidence: List<String> = emptyList(),
+    val proposedChange: String,
+    val proposedActionKind: AdaptiveProposedActionKind,
+    val weightReductionRatio: Double? = null,
+    val exerciseDiffs: List<AdaptiveRecommendationExerciseDiff> = emptyList(),
+    val medicalNotice: String? = null,
+    val requiresMedicalAttention: Boolean = false,
+    val createdAt: Long,
+)
+
+@Serializable
 data class AdaptiveRecommendationHistoryEntry(
     val id: String,
     val recommendationId: String,
