@@ -3,6 +3,30 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, AlertTriangle, Info, HelpCircle } from 'lucide-react';
 import { modalBackdropVariants, modalDialogVariants } from '../../utils/animations';
+import { useAppAnimations } from '../../context/AnimationContext';
+
+// Reference-counted body scroll lock so stacked modals never prematurely unlock background scroll
+let activeScrollLockCount = 0;
+let savedBodyOverflow = '';
+
+function acquireBodyScrollLock(): () => void {
+  if (typeof document === 'undefined') return () => {};
+  if (activeScrollLockCount === 0) {
+    savedBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+  }
+  activeScrollLockCount += 1;
+
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    activeScrollLockCount = Math.max(0, activeScrollLockCount - 1);
+    if (activeScrollLockCount === 0) {
+      document.body.style.overflow = savedBodyOverflow;
+    }
+  };
+}
 
 export interface ModalProps {
   isOpen: boolean;
@@ -13,13 +37,14 @@ export interface ModalProps {
   children: React.ReactNode;
   footer?: React.ReactNode;
   headerActions?: React.ReactNode;
-  maxWidth?: string; // e.g. 'max-w-md', 'max-w-lg', 'max-w-sm', 'max-w-xl'
-  maxHeight?: string; // default: 'max-h-[85dvh]'
+  maxWidth?: string;
+  maxHeight?: string;
   showCloseButton?: boolean;
   preventBackdropClose?: boolean;
-  zIndex?: string; // default: 'z-[100]'
+  zIndex?: string;
   className?: string;
   bodyClassName?: string;
+  disableBodyScroll?: boolean;
   surfaceVariant?: 'default' | 'graphite';
 }
 
@@ -33,25 +58,31 @@ export const Modal: React.FC<ModalProps> = ({
   footer,
   headerActions,
   maxWidth = 'max-w-md',
-  maxHeight = 'max-h-[85dvh]',
+  maxHeight = 'max-h-[86dvh]',
   showCloseButton = true,
   preventBackdropClose = false,
   zIndex = 'z-[100]',
   className = '',
   bodyClassName = '',
-  surfaceVariant = 'default',
+  disableBodyScroll = false,
 }) => {
-  const isGraphite = surfaceVariant === 'graphite';
+  const { isMotionReduced } = useAppAnimations();
 
-  // Prevent background scrolling while modal is open
   useEffect(() => {
-    if (!isOpen || typeof document === 'undefined') return;
-    const originalOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = originalOverflow;
-    };
+    if (!isOpen) return;
+    return acquireBodyScrollLock();
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !preventBackdropClose) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose, preventBackdropClose]);
 
   const content = (
     <AnimatePresence>
@@ -61,73 +92,47 @@ export const Modal: React.FC<ModalProps> = ({
           role="dialog"
           aria-modal="true"
         >
-          {/* Backdrop Overlay: 60% opacity (within 55–65%), allows main interface to remain visible */}
+          {/* Scrim overlay: translucent dark graphite without expensive backdrop-blur */}
           <motion.div
-            variants={modalBackdropVariants}
-            initial="initial"
+            variants={isMotionReduced ? undefined : modalBackdropVariants}
+            initial={isMotionReduced ? false : 'initial'}
             animate="animate"
-            exit="exit"
+            exit={isMotionReduced ? undefined : 'exit'}
             onClick={() => {
               if (!preventBackdropClose) onClose();
             }}
-            className="fixed inset-0 bg-black/60 backdrop-blur-[2.5px] cursor-pointer"
+            className="fixed inset-0 bg-black/70 cursor-pointer"
             aria-hidden="true"
           />
 
-          {/* Modal Container: strictly centered, fits viewport, internal scroll with sticky footer */}
+          {/* Modal Dialog Container */}
           <motion.div
-            variants={modalDialogVariants}
-            initial="initial"
+            variants={isMotionReduced ? undefined : modalDialogVariants}
+            initial={isMotionReduced ? false : 'initial'}
             animate="animate"
-            exit="exit"
-            className={`relative w-full ${maxWidth} ${maxHeight} ${
-              isGraphite
-                ? 'bg-[#11181B] border border-[#1E282B] rounded-3xl text-[#E8E9E7]'
-                : 'bg-gradient-to-b from-[#10201A] to-[#0A1310] border border-[#56CC97]/25 rounded-[32px] text-[#F2F5F3]'
-            } shadow-[0_24px_80px_rgba(0,0,0,0.85)] flex flex-col overflow-hidden z-10 ${className}`}
+            exit={isMotionReduced ? undefined : 'exit'}
+            className={`relative w-full ${maxWidth} ${maxHeight} bg-[#11181B] border border-[#1E282B] rounded-3xl text-[#E8E9E7] shadow-[0_16px_44px_rgba(0,0,0,0.75)] flex flex-col overflow-hidden z-10 ${className}`}
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Header */}
+            {/* Fixed Header */}
             {(title || showCloseButton || headerActions) && (
-              <div
-                className={`flex items-center justify-between gap-3 px-5 py-4 border-b shrink-0 ${
-                  isGraphite
-                    ? 'border-[#1E282B] bg-[#11181B]'
-                    : 'border-[#1F3A30] bg-[#10201A]'
-                }`}
-              >
+              <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[#1E282B] bg-[#11181B] shrink-0">
                 <div className="flex items-center gap-3 min-w-0 flex-1">
                   {icon && (
-                    <div
-                      className={`w-10 h-10 flex items-center justify-center shrink-0 ${
-                        isGraphite
-                          ? 'rounded-2xl bg-[#161F23] border border-[#243136] text-[#58C995]'
-                          : 'rounded-[18px] bg-[#10221A] border border-[#56CC97]/30 text-[#56CC97] shadow-[0_0_16px_rgba(86,204,151,0.15)]'
-                      }`}
-                    >
+                    <div className="w-10 h-10 rounded-2xl bg-[#161F23] border border-[#243136] text-[#58C995] flex items-center justify-center shrink-0">
                       {icon}
                     </div>
                   )}
                   <div className="min-w-0 flex-1">
                     {typeof title === 'string' ? (
-                      <h2
-                        className={`text-base sm:text-lg tracking-tight truncate leading-tight ${
-                          isGraphite
-                            ? 'font-extrabold text-[#E8E9E7]'
-                            : 'font-black uppercase text-[#F2F5F3]'
-                        }`}
-                      >
+                      <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-[#E8E9E7] truncate leading-tight">
                         {title}
                       </h2>
                     ) : (
                       title
                     )}
                     {subtitle && (
-                      <p
-                        className={`text-xs mt-0.5 truncate leading-tight font-medium ${
-                          isGraphite ? 'text-[#869194]' : 'text-[#C9D3CE]'
-                        }`}
-                      >
+                      <p className="text-xs mt-0.5 truncate leading-tight font-medium text-[#869194]">
                         {subtitle}
                       </p>
                     )}
@@ -140,37 +145,32 @@ export const Modal: React.FC<ModalProps> = ({
                     <button
                       type="button"
                       onClick={onClose}
-                      className={`w-9 h-9 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
-                        isGraphite
-                          ? 'bg-[#161F23] border border-[#243136] text-[#869194] hover:text-[#E8E9E7] hover:border-[#58C995]/50'
-                          : 'bg-white text-[#08100D] hover:bg-zinc-200 shadow-md'
-                      }`}
+                      className="w-9 h-9 rounded-full bg-[#161F23] border border-[#243136] text-[#869194] hover:text-[#E8E9E7] hover:border-[#58C995]/50 flex items-center justify-center transition-colors cursor-pointer active:scale-95"
                       title="Закрыть"
                       aria-label="Закрыть"
                     >
-                      <X className="w-4 h-4 stroke-[2.5]" />
+                      <X className="w-4 h-4 stroke-[2.2]" />
                     </button>
                   )}
                 </div>
               </div>
             )}
 
-            {/* Scrollable Content Area: compact paddings, auto shrink */}
+            {/* Content Area */}
             <div
-              className={`flex-1 overflow-y-auto px-5 py-4 space-y-3.5 no-scrollbar text-xs sm:text-sm leading-relaxed min-h-0 [overscroll-behavior:contain] ${bodyClassName}`}
+              className={
+                disableBodyScroll
+                  ? `flex-1 min-h-0 flex flex-col overflow-hidden ${bodyClassName}`
+                  : `flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-3.5 no-scrollbar text-xs sm:text-sm leading-relaxed touch-pan-y [overscroll-behavior-y:contain] ${bodyClassName}`
+              }
+              style={disableBodyScroll ? undefined : { WebkitOverflowScrolling: 'touch' }}
             >
               {children}
             </div>
 
-            {/* Sticky Footer: buttons always in view */}
+            {/* Fixed Sticky Footer */}
             {footer && (
-              <div
-                className={`px-5 py-4 border-t shrink-0 mt-auto ${
-                  isGraphite
-                    ? 'border-[#1E282B] bg-[#11181B]'
-                    : 'border-[#1F3A30] bg-[#0A1310]'
-                }`}
-              >
+              <div className="px-5 py-3.5 border-t border-[#1E282B] bg-[#11181B] shrink-0 mt-auto">
                 {footer}
               </div>
             )}
@@ -210,49 +210,48 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   variant = 'mint',
   icon,
 }) => {
+  const { isMotionReduced } = useAppAnimations();
+
   useEffect(() => {
-    if (!isOpen || typeof document === 'undefined') return;
-    const originalOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = originalOverflow;
-    };
+    if (!isOpen) return;
+    return acquireBodyScrollLock();
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   const getVariantStyles = () => {
     switch (variant) {
       case 'danger':
         return {
-          iconBg: 'bg-[#2B1414] border-[#4A2020]',
-          iconColor: 'text-[#E05353]',
-          defaultIcon: <AlertTriangle className="w-5 h-5 text-[#E05353]" />,
-          btnClass:
-            'bg-[#E05353] hover:bg-[#eb6767] text-white shadow-[0_4px_16px_rgba(224,83,83,0.35)]',
+          iconBg: 'bg-[#2B1414] border-[#5C2626]',
+          defaultIcon: <AlertTriangle className="w-5 h-5 text-[#F87171]" />,
+          btnClass: 'bg-[#E05353] hover:bg-[#eb6767] text-white',
         };
       case 'warning':
         return {
-          iconBg: 'bg-[#2A2312] border-[#4A3C1E]',
-          iconColor: 'text-[#EAB308]',
-          defaultIcon: <AlertTriangle className="w-5 h-5 text-[#EAB308]" />,
-          btnClass:
-            'bg-[#EAB308] hover:bg-[#facc15] text-[#080D0E] shadow-[0_4px_16px_rgba(234,179,8,0.35)]',
+          iconBg: 'bg-[#271F11] border-[#543E19]',
+          defaultIcon: <AlertTriangle className="w-5 h-5 text-[#E5A83B]" />,
+          btnClass: 'bg-[#E5A83B] hover:bg-[#eab657] text-[#080D0E]',
         };
       case 'info':
         return {
-          iconBg: 'bg-[#12202A] border-[#1F394A]',
-          iconColor: 'text-[#38BDF8]',
-          defaultIcon: <Info className="w-5 h-5 text-[#38BDF8]" />,
-          btnClass:
-            'bg-[#38BDF8] hover:bg-[#7dd3fc] text-[#080D0E] shadow-[0_4px_16px_rgba(56,189,248,0.35)]',
+          iconBg: 'bg-[#161F23] border-[#243136]',
+          defaultIcon: <Info className="w-5 h-5 text-[#58C995]" />,
+          btnClass: 'bg-[#58C995] hover:bg-[#68D7A4] text-[#080D0E]',
         };
       case 'mint':
       default:
         return {
-          iconBg: 'bg-[#14261E] border-[#234736]',
-          iconColor: 'text-[#58C995]',
+          iconBg: 'bg-[#142921] border-[#2D5E48]',
           defaultIcon: <HelpCircle className="w-5 h-5 text-[#58C995]" />,
-          btnClass:
-            'bg-[#58C995] hover:bg-[#68d7a4] text-[#080D0E] shadow-[0_4px_20px_rgba(88,201,149,0.35)]',
+          btnClass: 'bg-[#58C995] hover:bg-[#68D7A4] text-[#080D0E]',
         };
     }
   };
@@ -267,48 +266,46 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
           role="dialog"
           aria-modal="true"
         >
-          {/* Overlay: 60% opacity */}
           <motion.div
-            variants={modalBackdropVariants}
-            initial="initial"
+            variants={isMotionReduced ? undefined : modalBackdropVariants}
+            initial={isMotionReduced ? false : 'initial'}
             animate="animate"
-            exit="exit"
+            exit={isMotionReduced ? undefined : 'exit'}
             onClick={onClose}
-            className="fixed inset-0 bg-black/60 backdrop-blur-[2.5px] cursor-pointer"
+            className="fixed inset-0 bg-black/72 cursor-pointer"
             aria-hidden="true"
           />
 
-          {/* Dialog Window: strictly compact, buttons always visible */}
           <motion.div
-            variants={modalDialogVariants}
-            initial="initial"
+            variants={isMotionReduced ? undefined : modalDialogVariants}
+            initial={isMotionReduced ? false : 'initial'}
             animate="animate"
-            exit="exit"
-            className="relative w-full max-w-sm max-h-[82dvh] bg-[#13171B] border border-[#1F2730] rounded-[32px] p-5 sm:p-6 text-white shadow-[0_24px_80px_rgba(0,0,0,0.85)] flex flex-col z-10"
+            exit={isMotionReduced ? undefined : 'exit'}
+            className="relative w-full max-w-sm max-h-[82dvh] bg-[#11181B] border border-[#1E282B] rounded-3xl p-5 text-[#E8E9E7] shadow-[0_16px_44px_rgba(0,0,0,0.75)] flex flex-col z-10"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center gap-3 pb-3.5 border-b border-[#182027] shrink-0">
+            <div className="flex items-center gap-3 pb-3.5 border-b border-[#1E282B] shrink-0">
               <div
                 className={`w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0 ${v.iconBg}`}
               >
                 {icon || v.defaultIcon}
               </div>
               <div className="min-w-0 flex-1">
-                <h3 className="text-base font-black text-white tracking-tight leading-tight">
+                <h3 className="text-base font-extrabold text-[#E8E9E7] tracking-tight leading-tight">
                   {title}
                 </h3>
               </div>
             </div>
 
-            <p className="py-4 text-xs text-[#8E9CA3] leading-relaxed">
+            <p className="py-4 text-xs sm:text-sm text-[#B6BFC1] leading-relaxed">
               {description}
             </p>
 
-            <div className="grid grid-cols-2 gap-2.5 pt-3 border-t border-[#182027] shrink-0">
+            <div className="grid grid-cols-2 gap-2.5 pt-3 border-t border-[#1E282B] shrink-0">
               <button
                 type="button"
                 onClick={onClose}
-                className="w-full py-3 bg-[#1C232B] hover:bg-[#252F3A] border border-[#27323D] text-[#E8E9E7] font-bold text-xs rounded-2xl cursor-pointer active:scale-95 transition-all text-center"
+                className="w-full h-11 bg-[#161F23] hover:bg-[#1C272C] border border-[#243136] text-[#B6BFC1] hover:text-[#E8E9E7] font-semibold text-xs sm:text-sm rounded-2xl cursor-pointer active:scale-95 transition-colors text-center"
               >
                 {cancelText}
               </button>
@@ -319,7 +316,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
                   onConfirm();
                   onClose();
                 }}
-                className={`w-full py-3 font-black text-xs uppercase tracking-wider rounded-2xl cursor-pointer active:scale-95 transition-all text-center ${v.btnClass}`}
+                className={`w-full h-11 font-bold text-xs sm:text-sm rounded-2xl cursor-pointer active:scale-95 transition-colors text-center ${v.btnClass}`}
               >
                 {confirmText}
               </button>
@@ -362,17 +359,23 @@ export const PromptModal: React.FC<PromptModalProps> = ({
   confirmText = 'Сохранить',
   cancelText = 'Отмена',
 }) => {
+  const { isMotionReduced } = useAppAnimations();
   const initialText = initialValue !== undefined ? initialValue : defaultValue;
   const [value, setValue] = React.useState(initialText);
 
   useEffect(() => {
-    if (!isOpen || typeof document === 'undefined') return;
-    const originalOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = originalOverflow;
-    };
+    if (!isOpen) return;
+    return acquireBodyScrollLock();
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   useEffect(() => {
     if (isOpen) {
@@ -394,67 +397,66 @@ export const PromptModal: React.FC<PromptModalProps> = ({
           role="dialog"
           aria-modal="true"
         >
-          {/* Overlay: 60% opacity */}
           <motion.div
-            variants={modalBackdropVariants}
-            initial="initial"
+            variants={isMotionReduced ? undefined : modalBackdropVariants}
+            initial={isMotionReduced ? false : 'initial'}
             animate="animate"
-            exit="exit"
+            exit={isMotionReduced ? undefined : 'exit'}
             onClick={onClose}
-            className="fixed inset-0 bg-black/60 backdrop-blur-[2.5px] cursor-pointer"
+            className="fixed inset-0 bg-black/72 cursor-pointer"
             aria-hidden="true"
           />
 
-          {/* Dialog Window */}
           <motion.div
-            variants={modalDialogVariants}
-            initial="initial"
+            variants={isMotionReduced ? undefined : modalDialogVariants}
+            initial={isMotionReduced ? false : 'initial'}
             animate="animate"
-            exit="exit"
-            className="relative w-full max-w-sm max-h-[82dvh] bg-[#11171A] border border-[#253338] rounded-[26px] p-4.5 sm:p-5 text-white shadow-[0_24px_60px_rgba(0,0,0,0.75)] flex flex-col z-10"
+            exit={isMotionReduced ? undefined : 'exit'}
+            className="relative w-full max-w-sm max-h-[82dvh] bg-[#11181B] border border-[#1E282B] rounded-3xl p-5 text-[#E8E9E7] shadow-[0_16px_44px_rgba(0,0,0,0.75)] flex flex-col z-10"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-3 border-b border-[#1E282D] shrink-0">
-              <h3 className="text-sm sm:text-base font-bold text-[#E8E9E7] tracking-tight">
+            <div className="flex items-center justify-between pb-3 border-b border-[#1E282B] shrink-0">
+              <h3 className="text-base font-extrabold text-[#E8E9E7] tracking-tight">
                 {title}
               </h3>
               <button
                 type="button"
                 onClick={onClose}
-                className="w-8 h-8 rounded-full bg-[#182327] text-[#869194] hover:text-white flex items-center justify-center cursor-pointer"
+                className="w-9 h-9 rounded-full bg-[#161F23] border border-[#243136] text-[#869194] hover:text-[#E8E9E7] flex items-center justify-center cursor-pointer transition-colors"
+                aria-label="Закрыть"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {description && (
-              <p className="pt-2.5 text-xs text-[#869194] leading-relaxed">
+              <p className="pt-3 text-xs text-[#869194] leading-relaxed">
                 {description}
               </p>
             )}
 
-            <form onSubmit={handleSubmit} className="pt-3 space-y-3">
+            <form onSubmit={handleSubmit} className="pt-3 space-y-3.5">
               <input
                 type="text"
                 autoFocus
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
                 placeholder={placeholder}
-                className="w-full bg-[#080D0E] border border-[#253338] focus:border-[#58C995] rounded-xl px-3.5 py-2 text-xs text-[#E8E9E7] outline-none transition-colors"
+                className="w-full h-11 bg-[#0D1417] border border-[#243136] focus:border-[#58C995] rounded-2xl px-3.5 text-xs sm:text-sm text-[#E8E9E7] placeholder-[#6E7A7D] outline-none transition-colors"
               />
 
-              <div className="grid grid-cols-2 gap-2 pt-1.5">
+              <div className="grid grid-cols-2 gap-2.5 pt-1">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="w-full py-2.5 bg-[#182327] hover:bg-[#202E34] text-[#C2C8C9] font-bold text-xs rounded-xl cursor-pointer active:scale-95 transition-all text-center"
+                  className="w-full h-11 bg-[#161F23] hover:bg-[#1C272C] border border-[#243136] text-[#B6BFC1] font-semibold text-xs sm:text-sm rounded-2xl cursor-pointer active:scale-95 transition-colors text-center"
                 >
                   {cancelText}
                 </button>
 
                 <button
                   type="submit"
-                  className="w-full py-2.5 bg-[#58C995] hover:bg-[#68d7a4] text-[#080D0E] font-bold text-xs uppercase tracking-wider rounded-xl cursor-pointer active:scale-95 transition-all text-center shadow-md"
+                  className="w-full h-11 bg-[#58C995] hover:bg-[#68D7A4] text-[#080D0E] font-bold text-xs sm:text-sm rounded-2xl cursor-pointer active:scale-95 transition-colors text-center"
                 >
                   {confirmText}
                 </button>

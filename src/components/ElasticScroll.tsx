@@ -10,60 +10,56 @@ interface ElasticScrollProps {
 }
 
 /**
- * Authentic iOS-Style Elastic Momentum & Rubber-Band Scrolling with Native Android Fluidity:
- * - Fluid, unhindered vertical scrolling through all page content with native fling inertia
- * - Zero artificial stops or gesture lockups
- * - Tactile rubber-band spring curve at top & bottom boundaries
- * - Automatic spring bounce-back upon boundary release
- * - Strictly hides all scrollbars
+ * Lightweight Elastic Boundary Scroll Container:
+ * - Uses passive touch listeners so Android compositor scrolling never stalls
+ * - Honors reduced motion preference (skips rubber-band physics & transforms)
+ * - Avoids persistent will-change/transform layers when at rest
  */
 export const ElasticScroll: React.FC<ElasticScrollProps> = ({
   children,
   className = '',
   contentClassName = '',
   onScroll,
-  maxPull = 90,
+  maxPull = 64,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const { isMotionReduced } = useAppAnimations();
 
-  // Physics animation state
   const animFrameRef = useRef<number | null>(null);
   const currentOffsetRef = useRef<number>(0);
   const velocityRef = useRef<number>(0);
 
-  // Touch tracking state
   const isInteractingRef = useRef<boolean>(false);
   const startXRef = useRef<number>(0);
   const startYRef = useRef<number>(0);
-  const lastTouchYRef = useRef<number>(0);
   const directionLockedRef = useRef<'none' | 'vertical' | 'horizontal'>('none');
   const isRubberBandingRef = useRef<boolean>(false);
 
-  // Apple iOS rubber-band resistance curve
   const computeRubberBand = useCallback(
     (delta: number): number => {
       const sign = delta < 0 ? -1 : 1;
       const absDelta = Math.abs(delta);
-      const dampened = sign * (maxPull * (1 - 1 / ((absDelta * 0.45) / maxPull + 1)));
-      return dampened;
+      return sign * (maxPull * (1 - 1 / ((absDelta * 0.4) / maxPull + 1)));
     },
     [maxPull]
   );
 
-  // Spring bounce-back to zero
+  const stopSpring = useCallback(() => {
+    if (animFrameRef.current) {
+      cancelAnimationFrame(animFrameRef.current);
+      animFrameRef.current = null;
+    }
+  }, []);
+
   const startSpringAnimation = useCallback(
     (initialVelocity = 0) => {
-      if (animFrameRef.current) {
-        cancelAnimationFrame(animFrameRef.current);
-        animFrameRef.current = null;
-      }
+      stopSpring();
 
       velocityRef.current = initialVelocity;
       let lastTime = performance.now();
-      const springK = 0.055; // tension
-      const damping = 0.22; // friction
+      const springK = 0.08;
+      const damping = 0.28;
 
       const step = (now: number) => {
         const dt = Math.min((now - lastTime) / 16.667, 2.0);
@@ -77,11 +73,11 @@ export const ElasticScroll: React.FC<ElasticScrollProps> = ({
         velocityRef.current += accel * dt;
         currentOffsetRef.current += velocityRef.current * dt;
 
-        if (Math.abs(currentOffsetRef.current) < 0.3 && Math.abs(velocityRef.current) < 0.25) {
+        if (Math.abs(currentOffsetRef.current) < 0.35 && Math.abs(velocityRef.current) < 0.3) {
           currentOffsetRef.current = 0;
           velocityRef.current = 0;
           if (contentRef.current) {
-            contentRef.current.style.transform = 'translate3d(0, 0px, 0)';
+            contentRef.current.style.transform = '';
           }
           animFrameRef.current = null;
           return;
@@ -96,36 +92,35 @@ export const ElasticScroll: React.FC<ElasticScrollProps> = ({
 
       animFrameRef.current = requestAnimationFrame(step);
     },
-    []
+    [stopSpring]
   );
-
-  const stopSpring = useCallback(() => {
-    if (animFrameRef.current) {
-      cancelAnimationFrame(animFrameRef.current);
-      animFrameRef.current = null;
-    }
-  }, []);
 
   useEffect(() => {
     const container = containerRef.current;
     const content = contentRef.current;
     if (!container || !content) return;
 
+    if (isMotionReduced) {
+      stopSpring();
+      currentOffsetRef.current = 0;
+      isRubberBandingRef.current = false;
+      content.style.transform = '';
+      return;
+    }
+
     const handleTouchStart = (e: TouchEvent) => {
       if (e.touches.length !== 1) return;
       stopSpring();
 
-      // Reset any active transform immediately
       if (currentOffsetRef.current !== 0) {
         currentOffsetRef.current = 0;
-        content.style.transform = 'translate3d(0, 0px, 0)';
+        content.style.transform = '';
       }
 
       const touch = e.touches[0];
       isInteractingRef.current = true;
       startXRef.current = touch.clientX;
       startYRef.current = touch.clientY;
-      lastTouchYRef.current = touch.clientY;
       directionLockedRef.current = 'none';
       isRubberBandingRef.current = false;
     };
@@ -134,29 +129,25 @@ export const ElasticScroll: React.FC<ElasticScrollProps> = ({
       if (!isInteractingRef.current || e.touches.length !== 1) return;
 
       const touch = e.touches[0];
-      const currentX = touch.clientX;
-      const currentY = touch.clientY;
-      const totalDX = currentX - startXRef.current;
-      const totalDY = currentY - startYRef.current;
-      lastTouchYRef.current = currentY;
+      const totalDX = touch.clientX - startXRef.current;
+      const totalDY = touch.clientY - startYRef.current;
 
-      // Determine gesture direction on initial movement
       if (directionLockedRef.current === 'none') {
+        const absX = Math.abs(totalDX);
         const absY = Math.abs(totalDY);
-        if (absY > 6) {
-          directionLockedRef.current = 'vertical';
+        if (absX > 6 || absY > 6) {
+          directionLockedRef.current = absY >= absX ? 'vertical' : 'horizontal';
         } else {
           return;
         }
       }
 
-      // VERTICAL SCROLL HANDLING:
+      if (directionLockedRef.current !== 'vertical') return;
+
       const scrollTop = container.scrollTop;
       const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
 
-      // Boundary Top: Pulling DOWN when already at top
       if (scrollTop <= 0 && totalDY > 0) {
-        if (e.cancelable) e.preventDefault();
         isRubberBandingRef.current = true;
         const elasticY = computeRubberBand(totalDY);
         currentOffsetRef.current = elasticY;
@@ -164,12 +155,9 @@ export const ElasticScroll: React.FC<ElasticScrollProps> = ({
         return;
       }
 
-      // Boundary Bottom: Pulling UP when already at bottom
       if (maxScroll > 15 && scrollTop >= maxScroll - 2 && totalDY < 0) {
-        if (e.cancelable) e.preventDefault();
         isRubberBandingRef.current = true;
-        const pullPastBottom = totalDY;
-        const elasticY = computeRubberBand(pullPastBottom);
+        const elasticY = computeRubberBand(totalDY);
         currentOffsetRef.current = elasticY;
         content.style.transform = `translate3d(0, ${elasticY.toFixed(2)}px, 0)`;
         return;
@@ -178,15 +166,14 @@ export const ElasticScroll: React.FC<ElasticScrollProps> = ({
       if (isRubberBandingRef.current) {
         isRubberBandingRef.current = false;
         currentOffsetRef.current = 0;
-        content.style.transform = 'translate3d(0, 0px, 0)';
+        content.style.transform = '';
       }
     };
 
-    const handleTouchEnd = (e: TouchEvent) => {
+    const handleTouchEnd = () => {
       if (!isInteractingRef.current) return;
       isInteractingRef.current = false;
 
-      // If rubber-band was stretched, bounce back smoothly
       if (isRubberBandingRef.current || Math.abs(currentOffsetRef.current) > 0.5) {
         isRubberBandingRef.current = false;
         startSpringAnimation(0);
@@ -195,31 +182,10 @@ export const ElasticScroll: React.FC<ElasticScrollProps> = ({
       directionLockedRef.current = 'none';
     };
 
-    // Wheel boundary bounce for desktop trackpads & mice
-    const handleWheel = (e: WheelEvent) => {
-      const scrollTop = container.scrollTop;
-      const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
-
-      if (scrollTop <= 0 && e.deltaY < 0) {
-        stopSpring();
-        const impulse = -e.deltaY * 0.18;
-        currentOffsetRef.current = Math.min(maxPull * 0.65, currentOffsetRef.current + impulse);
-        content.style.transform = `translate3d(0, ${currentOffsetRef.current.toFixed(2)}px, 0)`;
-        startSpringAnimation(0);
-      } else if (maxScroll > 15 && scrollTop >= maxScroll - 1 && e.deltaY > 0) {
-        stopSpring();
-        const impulse = -e.deltaY * 0.18;
-        currentOffsetRef.current = Math.max(-maxPull * 0.65, currentOffsetRef.current + impulse);
-        content.style.transform = `translate3d(0, ${currentOffsetRef.current.toFixed(2)}px, 0)`;
-        startSpringAnimation(0);
-      }
-    };
-
     container.addEventListener('touchstart', handleTouchStart, { passive: true });
-    container.addEventListener('touchmove', handleTouchMove, { passive: false });
+    container.addEventListener('touchmove', handleTouchMove, { passive: true });
     container.addEventListener('touchend', handleTouchEnd, { passive: true });
     container.addEventListener('touchcancel', handleTouchEnd, { passive: true });
-    container.addEventListener('wheel', handleWheel, { passive: true });
 
     return () => {
       stopSpring();
@@ -227,9 +193,9 @@ export const ElasticScroll: React.FC<ElasticScrollProps> = ({
       container.removeEventListener('touchmove', handleTouchMove);
       container.removeEventListener('touchend', handleTouchEnd);
       container.removeEventListener('touchcancel', handleTouchEnd);
-      container.removeEventListener('wheel', handleWheel);
+      content.style.transform = '';
     };
-  }, [computeRubberBand, maxPull, startSpringAnimation, stopSpring]);
+  }, [computeRubberBand, isMotionReduced, startSpringAnimation, stopSpring]);
 
   return (
     <div
@@ -245,7 +211,7 @@ export const ElasticScroll: React.FC<ElasticScrollProps> = ({
     >
       <div
         ref={contentRef}
-        className={`w-full will-change-transform ${contentClassName}`}
+        className={`w-full ${contentClassName}`}
       >
         {children}
       </div>

@@ -1,6 +1,6 @@
 /**
  * Centralized Animation Presets for FORM Core
- * Restrained iOS-inspired motion system: crisp deceleration, subtle scale, zero visual clutter.
+ * GPU-compositor-only motion system (transform + opacity): crisp deceleration, zero layout thrashing.
  */
 
 export const IOS_EASE = [0.22, 1, 0.36, 1] as const;
@@ -14,64 +14,120 @@ export const ANDROID_EASING = {
 };
 
 export const ANIMATION_DURATIONS = {
-  instant: 0.1,
-  fast: 0.16,
-  normal: 0.22,
-  sheet: 0.28,
-  smooth: 0.34,
+  instant: 0.09,
+  fast: 0.14,
+  normal: 0.18,
+  sheet: 0.2,
+  smooth: 0.26,
 };
 
 export const IOS_SPRING_SNAPPY = {
   type: 'spring' as const,
-  stiffness: 460,
-  damping: 34,
-  mass: 0.85,
+  stiffness: 480,
+  damping: 36,
+  mass: 0.8,
 };
 
 export const IOS_SPRING_PILL = {
   type: 'spring' as const,
-  stiffness: 500,
-  damping: 36,
-  mass: 0.75,
+  stiffness: 520,
+  damping: 38,
+  mass: 0.72,
 };
 
 export const IOS_SPRING_SHEET = {
-  type: 'spring' as const,
-  stiffness: 360,
-  damping: 32,
-  mass: 0.9,
+  type: 'tween' as const,
+  duration: 0.19,
+  ease: IOS_EASE,
 };
 
 export const androidTapFeedback = {
-  scale: 0.965,
+  scale: 0.97,
   transition: { duration: ANIMATION_DURATIONS.instant, ease: IOS_EASE },
 };
 
 export const androidCardTap = {
   scale: 0.985,
-  transition: { duration: 0.12, ease: IOS_EASE },
+  transition: { duration: 0.1, ease: IOS_EASE },
 };
 
 export const tabContentVariants = {
-  initial: { opacity: 0, y: 6 },
+  initial: { opacity: 0, y: 4 },
   animate: {
     opacity: 1,
     y: 0,
-    transition: { duration: 0.2, ease: IOS_EASE },
+    transition: { duration: 0.16, ease: IOS_EASE },
   },
   exit: {
     opacity: 0,
-    y: -4,
-    transition: { duration: 0.11, ease: EXIT_EASE },
+    y: -3,
+    transition: { duration: 0.09, ease: EXIT_EASE },
   },
 };
 
 export const subTabVariants = {
-  initial: { opacity: 0, y: 5 },
+  initial: { opacity: 0, y: 4 },
   animate: {
     opacity: 1,
     y: 0,
-    transition: { duration: 0.18, ease: IOS_EASE },
+    transition: { duration: 0.15, ease: IOS_EASE },
+  },
+  exit: {
+    opacity: 0,
+    y: -2,
+    transition: { duration: 0.08, ease: EXIT_EASE },
+  },
+};
+
+export const modalBackdropVariants = {
+  initial: { opacity: 0 },
+  animate: {
+    opacity: 1,
+    transition: { duration: 0.14, ease: IOS_EASE },
+  },
+  exit: {
+    opacity: 0,
+    transition: { duration: 0.11, ease: EXIT_EASE },
+  },
+};
+
+export const modalDialogVariants = {
+  initial: { opacity: 0, scale: 0.97, y: 8 },
+  animate: {
+    opacity: 1,
+    scale: 1,
+    y: 0,
+    transition: { duration: 0.19, ease: IOS_EASE },
+  },
+  exit: {
+    opacity: 0,
+    scale: 0.98,
+    y: 6,
+    transition: { duration: 0.12, ease: EXIT_EASE },
+  },
+};
+
+export const bottomSheetVariants = {
+  initial: { y: 20, opacity: 0 },
+  animate: {
+    y: 0,
+    opacity: 1,
+    transition: { duration: 0.2, ease: IOS_EASE },
+  },
+  exit: {
+    y: 14,
+    opacity: 0,
+    transition: { duration: 0.12, ease: EXIT_EASE },
+  },
+};
+
+/* Compositor-only expand/collapse (no height: 'auto' layout thrashing) */
+export const expandCollapseVariants = {
+  initial: { opacity: 0, y: -4 },
+  animate: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.16, ease: IOS_EASE },
   },
   exit: {
     opacity: 0,
@@ -80,75 +136,19 @@ export const subTabVariants = {
   },
 };
 
-export const modalBackdropVariants = {
-  initial: { opacity: 0 },
-  animate: {
-    opacity: 1,
-    transition: { duration: 0.18, ease: IOS_EASE },
-  },
-  exit: {
-    opacity: 0,
-    transition: { duration: 0.14, ease: EXIT_EASE },
-  },
-};
-
-export const modalDialogVariants = {
-  initial: { opacity: 0, scale: 0.96, y: 10 },
-  animate: {
-    opacity: 1,
-    scale: 1,
-    y: 0,
-    transition: IOS_SPRING_SHEET,
-  },
-  exit: {
-    opacity: 0,
-    scale: 0.97,
-    y: 6,
-    transition: { duration: 0.13, ease: EXIT_EASE },
-  },
-};
-
-export const bottomSheetVariants = {
-  initial: { y: 28, opacity: 0 },
-  animate: {
-    y: 0,
-    opacity: 1,
-    transition: IOS_SPRING_SHEET,
-  },
-  exit: {
-    y: 20,
-    opacity: 0,
-    transition: { duration: 0.14, ease: EXIT_EASE },
-  },
-};
-
-export const expandCollapseVariants = {
-  initial: { opacity: 0, height: 0 },
-  animate: {
-    opacity: 1,
-    height: 'auto',
-    transition: { duration: 0.22, ease: IOS_EASE },
-  },
-  exit: {
-    opacity: 0,
-    height: 0,
-    transition: { duration: 0.16, ease: EXIT_EASE },
-  },
-};
-
 export const toastVariants = {
-  initial: { opacity: 0, y: -8, scale: 0.98 },
+  initial: { opacity: 0, y: -6, scale: 0.98 },
   animate: {
     opacity: 1,
     y: 0,
     scale: 1,
-    transition: { duration: 0.2, ease: IOS_EASE },
+    transition: { duration: 0.16, ease: IOS_EASE },
   },
   exit: {
     opacity: 0,
-    y: -6,
+    y: -4,
     scale: 0.98,
-    transition: { duration: 0.13, ease: EXIT_EASE },
+    transition: { duration: 0.11, ease: EXIT_EASE },
   },
 };
 
@@ -156,12 +156,12 @@ export const staggerListContainer = {
   hidden: { opacity: 0 },
   show: {
     opacity: 1,
-    transition: { staggerChildren: 0.035, delayChildren: 0.02 },
+    transition: { staggerChildren: 0.025, delayChildren: 0.01 },
   },
 };
 
 export const staggerListItem = {
-  hidden: { opacity: 0, y: 8 },
+  hidden: { opacity: 0, y: 6 },
   show: {
     opacity: 1,
     y: 0,
@@ -170,14 +170,14 @@ export const staggerListItem = {
 };
 
 export const checkmarkPopVariants = {
-  initial: { scale: 0.7, opacity: 0 },
+  initial: { scale: 0.75, opacity: 0 },
   animate: {
     scale: 1,
     opacity: 1,
-    transition: IOS_SPRING_SNAPPY,
+    transition: { duration: 0.14, ease: IOS_EASE },
   },
   exit: {
-    scale: 0.75,
+    scale: 0.8,
     opacity: 0,
     transition: { duration: ANIMATION_DURATIONS.instant, ease: EXIT_EASE },
   },

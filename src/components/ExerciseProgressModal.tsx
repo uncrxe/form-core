@@ -273,7 +273,7 @@ export const ExerciseProgressModal: React.FC<ExerciseProgressModalProps> = ({
       initial="initial"
       animate="animate"
       exit="exit"
-      className="fixed inset-0 z-[100] bg-black/85 backdrop-blur-md flex items-center justify-center p-3.5 sm:p-5 select-none font-sans"
+      className="fixed inset-0 z-[100] bg-black/75 flex items-center justify-center p-3.5 sm:p-5 select-none font-sans"
       onClick={onClose}
     >
       <motion.div

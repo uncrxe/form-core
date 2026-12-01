@@ -2596,8 +2596,9 @@ private fun FinishWorkoutSummaryDialog(
                                     )
                                 }
                                 playerState.previewPersonalRecords.take(3).forEach { pr ->
-                                    val detail = if (pr.weightKg != null && pr.weightKg > 0.0) {
-                                        "${formatWeightValue(pr.weightKg)} кг × ${pr.reps}"
+                                    val weightKg = pr.weightKg
+                                    val detail = if (weightKg != null && weightKg > 0.0) {
+                                        "${formatWeightValue(weightKg)} кг × ${pr.reps}"
                                     } else {
                                         "${pr.reps} повторений"
                                     }

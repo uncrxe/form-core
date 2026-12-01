@@ -20,17 +20,17 @@ import {
   Activity,
   X,
   AlertCircle,
+  Target,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   IOS_EASE,
   IOS_SPRING_PILL,
-  modalBackdropVariants,
-  modalDialogVariants,
   subTabVariants,
 } from '../utils/animations';
 import { AnimatedNumber } from './common/MotionPrimitives';
-import { DS_BUTTON, DS_INPUT, DS_MODAL } from '../styles/designSystem';
+import { useAppAnimations } from '../context/AnimationContext';
+import { DS_BUTTON, DS_INPUT } from '../styles/designSystem';
 
 interface ProfileTabProps {
   profile: UserProfile;
@@ -50,8 +50,8 @@ const LIFT_NAMES = {
 };
 
 // Те же поверхности, что в OverviewTab (графитовая карточка + внутренний блок)
-const CARD = 'w-full bg-[#11181B] border border-[#1E282B] rounded-3xl p-4 sm:p-5 shadow-[0_4px_24px_rgba(0,0,0,0.35)]';
-const CARD_BTN = CARD + ' flex items-center justify-between text-left group hover:border-[#58C995]/40 active:scale-[0.99] transition-all cursor-pointer';
+const CARD = 'w-full bg-[#11181B] border border-[#1E282B] rounded-3xl p-4 sm:p-5 shadow-[0_4px_20px_rgba(0,0,0,0.35)]';
+const CARD_BTN = CARD + ' flex items-center justify-between text-left group hover:border-[#58C995]/40 active:scale-[0.99] transition-colors cursor-pointer';
 const INNER = 'bg-[#161F23] border border-[#243136]';
 const LABEL = 'block text-[11px] sm:text-xs font-medium text-[#869194] truncate';
 const PILL = 'px-3 py-1 rounded-full bg-[#161F23] border border-[#243136] text-xs';
@@ -65,6 +65,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
   onOpenParameters,
   onOpenSettings,
 }) => {
+  const { isMotionReduced } = useAppAnimations();
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [editName, setEditName] = useState(profile.name || '');
   const [editAge, setEditAge] = useState(profile.age > 0 ? String(profile.age) : '');
@@ -179,8 +180,9 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
             <h2 className="text-lg sm:text-xl font-extrabold text-[#E8E9E7] truncate tracking-tight">
               {profile.name || 'Атлет FORM Core'}
             </h2>
-            <span className="text-xs sm:text-sm text-[#869194] block truncate">
-              🎯 {profile.fitnessGoal || 'Развитие силы и выносливости'}
+            <span className="text-xs sm:text-sm text-[#869194] flex items-center gap-1.5 min-w-0">
+              <Target className="w-3.5 h-3.5 text-[#58C995] shrink-0" />
+              <span className="truncate">{profile.fitnessGoal || 'Развитие силы и выносливости'}</span>
             </span>
           </div>
         </div>
@@ -381,13 +383,17 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                           <motion.div
                             className="w-full bg-[#58C995] rounded-t-md"
                             style={{ height: `${heightPercent}%`, transformOrigin: 'bottom center' }}
-                            initial={{ scaleY: 0 }}
+                            initial={isMotionReduced ? false : { scaleY: 0 }}
                             animate={{ scaleY: 1 }}
-                            transition={{
-                              duration: 0.42,
-                              delay: Math.min(idx * 0.04, 0.24),
-                              ease: IOS_EASE,
-                            }}
+                            transition={
+                              isMotionReduced
+                                ? { duration: 0 }
+                                : {
+                                    duration: 0.28,
+                                    delay: Math.min(idx * 0.03, 0.16),
+                                    ease: IOS_EASE,
+                                  }
+                            }
                           />
                         </div>
                         <span className="text-[10px] text-[#5F6B6E] font-mono">{pt.date}</span>
@@ -493,18 +499,18 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
         icon={<User className="w-5 h-5 text-[#58C995]" />}
         maxWidth="max-w-md"
         footer={
-          <div className="flex items-center gap-2 w-full">
+          <div className="grid grid-cols-2 gap-2.5 w-full">
             <button
               type="button"
               onClick={() => setIsEditingProfile(false)}
-              className={DS_BUTTON.secondary + ' flex-1'}
+              className={DS_BUTTON.secondary + ' w-full'}
             >
               Отмена
             </button>
             <button
               type="button"
               onClick={handleSaveProfile}
-              className={DS_BUTTON.primary + ' flex-1'}
+              className={DS_BUTTON.primary + ' w-full'}
             >
               Сохранить
             </button>
@@ -513,7 +519,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
       >
         <form onSubmit={handleSaveProfile} className="space-y-3.5">
           <div>
-            <label className="block text-xs font-semibold text-[#869194] mb-1">
+            <label className="block text-[11px] font-bold text-[#869194] uppercase tracking-wider mb-1.5">
               Имя пользователя
             </label>
             <input
@@ -527,7 +533,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
 
           <div className="grid grid-cols-3 gap-2">
             <div>
-              <label className="block text-xs font-semibold text-[#869194] mb-1">
+              <label className="block text-[11px] font-bold text-[#869194] uppercase tracking-wider mb-1.5">
                 Возраст
               </label>
               <input
@@ -539,7 +545,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#869194] mb-1">
+              <label className="block text-[11px] font-bold text-[#869194] uppercase tracking-wider mb-1.5">
                 Рост (см)
               </label>
               <input
@@ -551,7 +557,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#869194] mb-1">
+              <label className="block text-[11px] font-bold text-[#869194] uppercase tracking-wider mb-1.5">
                 Вес (кг)
               </label>
               <input
@@ -567,7 +573,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
 
           {/* Level of preparation */}
           <div>
-            <label className="block text-xs font-semibold text-[#869194] mb-1.5">
+            <label className="block text-[11px] font-bold text-[#869194] uppercase tracking-wider mb-1.5">
               Уровень подготовки
             </label>
             <div className="grid grid-cols-3 gap-1.5">
@@ -576,9 +582,9 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                   key={lvl}
                   type="button"
                   onClick={() => setEditLevel(lvl)}
-                  className={`py-2 text-xs font-bold rounded-xl transition-all border cursor-pointer ${
+                  className={`min-h-[40px] px-2 text-xs font-semibold rounded-xl transition-colors border cursor-pointer ${
                     editLevel === lvl
-                      ? 'bg-[#11241C] text-[#58C995] border-[#2A5943]'
+                      ? 'bg-[#142921] text-[#58C995] border-[#58C995]/50'
                       : 'bg-[#161F23] text-[#869194] border-[#243136] hover:text-[#E8E9E7]'
                   }`}
                 >
@@ -590,19 +596,19 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
 
           {/* Goal Selector */}
           <div>
-            <label className="block text-xs font-semibold text-[#869194] mb-1.5">
+            <label className="block text-[11px] font-bold text-[#869194] uppercase tracking-wider mb-1.5">
               Основная цель
             </label>
-            <div className="flex flex-wrap gap-1.5 mb-2">
+            <div className="flex flex-wrap gap-1.5 mb-2.5">
               {['Развитие мышц', 'Сила', 'Похудение / Рельеф', 'Выносливость', 'Общая форма'].map((g) => (
                 <button
                   key={g}
                   type="button"
                   onClick={() => setEditGoal(g)}
-                  className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg border transition-all cursor-pointer ${
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-colors cursor-pointer ${
                     editGoal === g
-                      ? 'bg-[#11241C] text-[#58C995] border-[#2A5943]'
-                      : 'bg-[#161F23] text-[#869194] border-[#243136]'
+                      ? 'bg-[#142921] text-[#58C995] border-[#58C995]/50'
+                      : 'bg-[#161F23] text-[#869194] border-[#243136] hover:text-[#E8E9E7]'
                   }`}
                 >
                   {g}

@@ -110,15 +110,17 @@ export const MotionSwitch: React.FC<MotionSwitchProps> = ({
           onChange(!checked);
         }
       }}
-      className={`w-11 h-6 rounded-full p-0.5 transition-colors duration-200 flex items-center justify-start shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#58C995]/60 ${
-        checked ? 'bg-[#58C995]' : 'bg-[#26262a]'
+      className={`w-11 h-6 rounded-full p-0.5 border transition-colors duration-150 flex items-center justify-start shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#58C995]/60 ${
+        checked ? 'bg-[#58C995] border-[#58C995]' : 'bg-[#1C2629] border-[#2C3A3F]'
       } ${disabled ? 'opacity-50 cursor-not-allowed' : ''} ${className}`}
     >
       <motion.span
         initial={false}
-        animate={{ x: checked ? 20 : 0 }}
+        animate={{ x: checked ? 18 : 0 }}
         transition={isMotionReduced ? { duration: 0 } : IOS_SPRING_PILL}
-        className="w-5 h-5 rounded-full bg-white shadow-sm block pointer-events-none"
+        className={`w-4.5 h-4.5 rounded-full block pointer-events-none ${
+          checked ? 'bg-[#080D0E]' : 'bg-[#E8E9E7]'
+        }`}
       />
     </button>
   );

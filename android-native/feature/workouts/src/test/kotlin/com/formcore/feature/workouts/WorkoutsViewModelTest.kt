@@ -1,6 +1,7 @@
 package com.formcore.feature.workouts
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import com.formcore.core.data.WorkoutsRepository
 import com.formcore.core.data.WorkoutsSnapshot
 import com.formcore.core.domain.ActiveWorkoutEngine
@@ -34,6 +35,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
@@ -354,6 +356,7 @@ class WorkoutsViewModelTest {
         assertNotNull(vm.uiState.value.completedSummarySession)
         assertEquals(0, repo.savedDrafts.size)
         collector.cancel()
+        vm.viewModelScope.cancel()
     }
 
     @Test
@@ -373,6 +376,7 @@ class WorkoutsViewModelTest {
         assertNull(vm.uiState.value.activeDraft)
         assertFalse(vm.uiState.value.isPlayerOpen)
         collector.cancel()
+        vm.viewModelScope.cancel()
     }
 
     @Test
@@ -391,6 +395,7 @@ class WorkoutsViewModelTest {
         assertTrue(vm.uiState.value.isPlayerOpen)
         assertEquals(1, vm.uiState.value.activePlayerState?.selectedExerciseIndex)
         collector.cancel()
+        vm.viewModelScope.cancel()
     }
 
     @Test
@@ -444,9 +449,11 @@ class WorkoutsViewModelTest {
         assertNull(expiredVm.uiState.value.activePlayerState?.restTimer)
         assertEquals(listOf<RestTimerState?>(null), expiredRepo.savedRestTimers)
         expiredCollector.cancel()
+        expiredVm.viewModelScope.cancel()
 
         uiCollector.cancel()
         fxCollector.cancel()
+        vm.viewModelScope.cancel()
     }
 
     @Test
@@ -479,6 +486,7 @@ class WorkoutsViewModelTest {
         assertEquals(1, repo.startDraftCallCount)
         assertNull(vm.uiState.value.pendingReplaceDraftRequest)
         collector.cancel()
+        vm.viewModelScope.cancel()
     }
 
     @Test
@@ -508,6 +516,7 @@ class WorkoutsViewModelTest {
         assertNull(rolledBackWeight)
         assertNotNull(vm.uiState.value.activePlayerState?.safetyVetoBanner)
         collector.cancel()
+        vm.viewModelScope.cancel()
     }
 
     @Test
@@ -535,6 +544,7 @@ class WorkoutsViewModelTest {
         assertNull(vm.uiState.value.activePlayerState?.pendingWeightConfirmation)
         assertTrue(vm.uiState.value.activeDraft!!.exercises[0].sets[0].completed)
         collector.cancel()
+        vm.viewModelScope.cancel()
     }
 
     @Test
@@ -558,6 +568,7 @@ class WorkoutsViewModelTest {
         assertEquals(120, vm.uiState.value.activeDraft!!.exercises[0].restSeconds)
         assertEquals(120, vm.uiState.value.activePlayerState?.restTimer?.totalSeconds)
         collector.cancel()
+        vm.viewModelScope.cancel()
     }
 
     @Test
@@ -589,6 +600,7 @@ class WorkoutsViewModelTest {
         runCurrent()
         assertEquals(9, vm.uiState.value.activeDraft?.sessionRpe)
         collector.cancel()
+        vm.viewModelScope.cancel()
     }
 
     @Test
@@ -611,6 +623,7 @@ class WorkoutsViewModelTest {
         assertEquals(WeightCommitResult.REQUIRES_CONFIRMATION, commitResult)
         assertNotNull(vm.uiState.value.activePlayerState?.pendingWeightConfirmation)
         collector.cancel()
+        vm.viewModelScope.cancel()
     }
 
     @Test
@@ -648,6 +661,7 @@ class WorkoutsViewModelTest {
         assertTrue(effects.contains(ActiveWorkoutEffect.RestTimerFinished))
         uiCollector.cancel()
         fxCollector.cancel()
+        vm.viewModelScope.cancel()
     }
 
     @Test
@@ -672,6 +686,7 @@ class WorkoutsViewModelTest {
         assertEquals(0, repo.completeCallCount)
         assertNull(vm.uiState.value.activeDraft)
         collector.cancel()
+        vm.viewModelScope.cancel()
     }
 
     @Test
@@ -693,6 +708,7 @@ class WorkoutsViewModelTest {
         assertEquals("2026-11-20", vm.uiState.value.activeDraft?.date)
         assertEquals("Свободная тренировка", vm.uiState.value.activeDraft?.name)
         collector.cancel()
+        vm.viewModelScope.cancel()
     }
 
     @Test
@@ -731,5 +747,6 @@ class WorkoutsViewModelTest {
         assertEquals("day_2", preview?.day?.id)
         assertEquals("2026-11-22", preview?.overrideDate)
         collector.cancel()
+        vm.viewModelScope.cancel()
     }
 }

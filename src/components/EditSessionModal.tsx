@@ -29,8 +29,6 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   IOS_EASE,
   IOS_SPRING_SNAPPY,
-  modalBackdropVariants,
-  modalDialogVariants,
 } from '../utils/animations';
 
 interface EditSessionModalProps {
@@ -487,33 +485,31 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
       </div>
 
       {/* Add Exercise Modal */}
-      <AnimatePresence>
-        {showAddPicker && (
-          <motion.div
-            variants={modalBackdropVariants}
-            initial="initial"
-            animate="animate"
-            exit="exit"
-            className="fixed inset-0 z-60 bg-black/90 backdrop-blur-sm flex items-center justify-center p-3"
-          >
-            <motion.div
-              variants={modalDialogVariants}
-              initial="initial"
-              animate="animate"
-              exit="exit"
-              className="w-full max-w-lg bg-[#080D0E] border border-[#252D2F] rounded-2xl max-h-[85vh] flex flex-col overflow-y-auto p-3 shadow-2xl"
-            >
-              <React.Suspense fallback={<div className="py-10 text-center text-xs text-[#92999A]">Загрузка каталога упражнений...</div>}>
-                <LazyExerciseLibraryView
-                  selectionMode={true}
-                  onSelectExercise={(item) => handleAddExerciseFromCatalog(item)}
-                  onClose={() => setShowAddPicker(false)}
-                />
-              </React.Suspense>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <Modal
+        isOpen={showAddPicker}
+        onClose={() => setShowAddPicker(false)}
+        zIndex="z-[120]"
+        maxWidth="max-w-lg"
+        maxHeight="h-[86dvh] max-h-[86dvh]"
+        className="h-[86dvh]"
+        showCloseButton={false}
+        disableBodyScroll={true}
+        bodyClassName="p-3.5 sm:p-4 gap-2.5"
+      >
+        <React.Suspense
+          fallback={
+            <div className="py-10 text-center text-xs text-[#869194]">
+              Загрузка каталога упражнений...
+            </div>
+          }
+        >
+          <LazyExerciseLibraryView
+            selectionMode={true}
+            onSelectExercise={(item) => handleAddExerciseFromCatalog(item)}
+            onClose={() => setShowAddPicker(false)}
+          />
+        </React.Suspense>
+      </Modal>
 
       {/* Confirmation Modal for Exercise Deletion */}
       <ConfirmModal

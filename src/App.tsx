@@ -809,118 +809,112 @@ function MainAppContent() {
             <ElasticScroll
               className="flex-1 min-h-0 w-full"
             >
-              <AnimatePresence mode="wait" initial={false}>
-                {activeTab === 'overview' && (
-                  <motion.div
-                    key="overview"
-                    variants={tabContentVariants}
-                    initial="initial"
-                    animate="animate"
-                    exit="exit"
-                    className="w-full pb-28 pt-[env(safe-area-inset-top,0px)]"
-                  >
-                    <OverviewTab
-                      year={currentYear}
-                      onYearChange={(y) => setCurrentYear(y)}
-                      activityMap={activityMap}
-                      sessions={sessions}
-                      recentlyCompletedDate={recentlyCompletedDate}
-                      stats={yearStats}
-                      totalActivityStats={totalActivityStats}
-                      weeklySchedule={weeklySchedule}
-                      adaptiveLoadAnalysis={adaptiveLoadAnalysis}
-                      onAcceptRecommendation={handleAcceptAdaptiveRecommendation}
-                      onDismissRecommendation={handleDismissAdaptiveRecommendation}
-                      onDayClick={(dateStr, status) => setInspectingDay({ dateStr, status })}
-                      programs={programs}
-                      onStartWorkout={(workoutDay, progName) =>
-                        handleStartProgramWorkout(workoutDay, progName, programs[0]?.id)
-                      }
-                      onOpenSettings={() => setShowSettings(true)}
-                      onOpenWeeklySchedule={() => setShowWeeklyScheduleModal(true)}
-                      onOpenSportModal={(date) => {
-                        const now = new Date();
-                        const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-                        setSportModalDate(date || todayStr);
-                      }}
-                      onCreateProgram={() => setEditingProgram('new')}
-                      onQuickStart={() => handleStartCustomQuickWorkout()}
-                    />
-                  </motion.div>
-                )}
+              {activeTab === 'overview' && (
+                <motion.div
+                  key="overview"
+                  variants={tabContentVariants}
+                  initial="initial"
+                  animate="animate"
+                  className="w-full pb-28 pt-[env(safe-area-inset-top,0px)]"
+                >
+                  <OverviewTab
+                    year={currentYear}
+                    onYearChange={(y) => setCurrentYear(y)}
+                    activityMap={activityMap}
+                    sessions={sessions}
+                    recentlyCompletedDate={recentlyCompletedDate}
+                    stats={yearStats}
+                    totalActivityStats={totalActivityStats}
+                    weeklySchedule={weeklySchedule}
+                    adaptiveLoadAnalysis={adaptiveLoadAnalysis}
+                    onAcceptRecommendation={handleAcceptAdaptiveRecommendation}
+                    onDismissRecommendation={handleDismissAdaptiveRecommendation}
+                    onDayClick={(dateStr, status) => setInspectingDay({ dateStr, status })}
+                    programs={programs}
+                    onStartWorkout={(workoutDay, progName) =>
+                      handleStartProgramWorkout(workoutDay, progName, programs[0]?.id)
+                    }
+                    onOpenSettings={() => setShowSettings(true)}
+                    onOpenWeeklySchedule={() => setShowWeeklyScheduleModal(true)}
+                    onOpenSportModal={(date) => {
+                      const now = new Date();
+                      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+                      setSportModalDate(date || todayStr);
+                    }}
+                    onCreateProgram={() => setEditingProgram('new')}
+                    onQuickStart={() => handleStartCustomQuickWorkout()}
+                  />
+                </motion.div>
+              )}
 
-                {activeTab === 'workouts' && (
-                  <motion.div
-                    key="workouts"
-                    variants={tabContentVariants}
-                    initial="initial"
-                    animate="animate"
-                    exit="exit"
-                    className="w-full pb-28 pt-[env(safe-area-inset-top,0px)]"
-                  >
-                    <WorkoutsTab
-                      programs={programs}
-                      sessions={sessions}
-                      weeklySchedule={weeklySchedule}
-                      onOpenWeeklySchedule={() => setShowWeeklyScheduleModal(true)}
-                      onStartProgramWorkout={(day, pName, pId) =>
-                        handleStartProgramWorkout(day, pName, pId)
-                      }
-                      onStartCustomQuickWorkout={() => handleStartCustomQuickWorkout()}
-                      onCreateProgram={() => setEditingProgram('new')}
-                      onGenerateProgram={() => setShowProgramGenerator(true)}
-                      onEditProgram={(prog) => setEditingProgram(prog)}
-                      onDuplicateProgram={handleDuplicateProgram}
-                      onDeleteProgram={(id) => StorageService.deleteProgram(id)}
-                      onDeleteSession={(id) => StorageService.deleteWorkoutSession(id)}
-                      onOpenEquipment={() => setShowEquipmentModal(true)}
-                      onOpenParameters={() => setShowUserParamsModal(true)}
-                      activeDraft={activeDraft}
-                      onResumeDraft={handleResumeDraft}
-                      onDiscardDraft={handleDiscardDraft}
-                      requestedSubTab={requestedWorkoutsSubTab}
-                      adaptiveLoadAnalysis={adaptiveLoadAnalysis}
-                      adaptiveHistory={adaptiveHistory}
-                      onAcceptRecommendation={handleAcceptAdaptiveRecommendation}
-                      onDismissRecommendation={handleDismissAdaptiveRecommendation}
-                    />
-                  </motion.div>
-                )}
+              {activeTab === 'workouts' && (
+                <motion.div
+                  key="workouts"
+                  variants={tabContentVariants}
+                  initial="initial"
+                  animate="animate"
+                  className="w-full pb-28 pt-[env(safe-area-inset-top,0px)]"
+                >
+                  <WorkoutsTab
+                    programs={programs}
+                    sessions={sessions}
+                    weeklySchedule={weeklySchedule}
+                    onOpenWeeklySchedule={() => setShowWeeklyScheduleModal(true)}
+                    onStartProgramWorkout={(day, pName, pId) =>
+                      handleStartProgramWorkout(day, pName, pId)
+                    }
+                    onStartCustomQuickWorkout={() => handleStartCustomQuickWorkout()}
+                    onCreateProgram={() => setEditingProgram('new')}
+                    onGenerateProgram={() => setShowProgramGenerator(true)}
+                    onEditProgram={(prog) => setEditingProgram(prog)}
+                    onDuplicateProgram={handleDuplicateProgram}
+                    onDeleteProgram={(id) => StorageService.deleteProgram(id)}
+                    onDeleteSession={(id) => StorageService.deleteWorkoutSession(id)}
+                    onOpenEquipment={() => setShowEquipmentModal(true)}
+                    onOpenParameters={() => setShowUserParamsModal(true)}
+                    activeDraft={activeDraft}
+                    onResumeDraft={handleResumeDraft}
+                    onDiscardDraft={handleDiscardDraft}
+                    requestedSubTab={requestedWorkoutsSubTab}
+                    adaptiveLoadAnalysis={adaptiveLoadAnalysis}
+                    adaptiveHistory={adaptiveHistory}
+                    onAcceptRecommendation={handleAcceptAdaptiveRecommendation}
+                    onDismissRecommendation={handleDismissAdaptiveRecommendation}
+                  />
+                </motion.div>
+              )}
 
-                {activeTab === 'anatomy' && (
-                  <motion.div
-                    key="anatomy"
-                    variants={tabContentVariants}
-                    initial="initial"
-                    animate="animate"
-                    exit="exit"
-                    className="w-full pb-24 pt-[env(safe-area-inset-top,0px)]"
-                  >
-                    <AnatomyTab />
-                  </motion.div>
-                )}
+              {activeTab === 'anatomy' && (
+                <motion.div
+                  key="anatomy"
+                  variants={tabContentVariants}
+                  initial="initial"
+                  animate="animate"
+                  className="w-full pb-24 pt-[env(safe-area-inset-top,0px)]"
+                >
+                  <AnatomyTab />
+                </motion.div>
+              )}
 
-                {activeTab === 'profile' && (
-                  <motion.div
-                    key="profile"
-                    variants={tabContentVariants}
-                    initial="initial"
-                    animate="animate"
-                    exit="exit"
-                    className="w-full pb-28 pt-[env(safe-area-inset-top,0px)]"
-                  >
-                    <ProfileTab
-                      profile={profile}
-                      onUpdateProfile={(updated) => StorageService.updateProfile(updated)}
-                      muscleStats={muscleStats}
-                      sessions={sessions}
-                      onOpenEquipment={() => setShowEquipmentModal(true)}
-                      onOpenParameters={() => setShowUserParamsModal(true)}
-                      onOpenSettings={() => setShowSettings(true)}
-                    />
-                  </motion.div>
-                )}
-              </AnimatePresence>
+              {activeTab === 'profile' && (
+                <motion.div
+                  key="profile"
+                  variants={tabContentVariants}
+                  initial="initial"
+                  animate="animate"
+                  className="w-full pb-28 pt-[env(safe-area-inset-top,0px)]"
+                >
+                  <ProfileTab
+                    profile={profile}
+                    onUpdateProfile={(updated) => StorageService.updateProfile(updated)}
+                    muscleStats={muscleStats}
+                    sessions={sessions}
+                    onOpenEquipment={() => setShowEquipmentModal(true)}
+                    onOpenParameters={() => setShowUserParamsModal(true)}
+                    onOpenSettings={() => setShowSettings(true)}
+                  />
+                </motion.div>
+              )}
             </ElasticScroll>
           </main>
 

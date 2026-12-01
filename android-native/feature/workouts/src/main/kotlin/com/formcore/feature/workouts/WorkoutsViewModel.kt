@@ -455,8 +455,9 @@ class WorkoutsViewModel internal constructor(
                 previewPersonalRecords = previewPrs,
                 conservativeMode = com.formcore.core.domain.CoreMath.isConservativeAgeMode(safetyContext.age),
                 safetyAdvisories = buildList {
-                    if (safetyContext.generalPainLevel != null && safetyContext.generalPainLevel > 0) {
-                        add("Учтён дискомфорт в суставах (${safetyContext.generalPainLevel}/10) — повышайте веса аккуратно.")
+                    val generalPainLevel = safetyContext.generalPainLevel
+                    if (generalPainLevel != null && generalPainLevel > 0) {
+                        add("Учтён дискомфорт в суставах (${generalPainLevel}/10) — повышайте веса аккуратно.")
                     }
                 },
                 safetyVetoBanner = playerUi.safetyVetoBanner,

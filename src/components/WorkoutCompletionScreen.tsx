@@ -82,7 +82,7 @@ export const WorkoutCompletionScreen: React.FC<WorkoutCompletionScreenProps> = (
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 bg-[#080D0E]/95 backdrop-blur-md flex items-center justify-center p-4 select-none font-sans overflow-y-auto"
+      className="fixed inset-0 z-50 bg-[#080D0E]/92 flex items-center justify-center p-4 select-none font-sans overflow-y-auto"
     >
       <motion.div
         initial={isMotionReduced ? false : { opacity: 0, scale: 0.95, y: 12 }}

@@ -30,7 +30,7 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
       className="fixed bottom-3 left-3 right-3 z-40 max-w-md mx-auto pointer-events-auto"
       style={{ bottom: 'max(env(safe-area-inset-bottom, 0px), 12px)' }}
     >
-      <div className="bg-[#11181B]/95 backdrop-blur-xl border border-[#1E282B] rounded-full p-1 shadow-[0_12px_32px_rgba(0,0,0,0.65)] grid grid-cols-4 items-center gap-1">
+      <div className="bg-[#11181B]/[0.98] border border-[#1E282B] rounded-full p-1 shadow-[0_8px_24px_rgba(0,0,0,0.6)] grid grid-cols-4 items-center gap-1">
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
           const Icon = tab.icon;
@@ -40,8 +40,8 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
               key={tab.id}
               type="button"
               onClick={() => onChangeTab(tab.id)}
-              whileTap={isMotionReduced ? undefined : { scale: 0.94 }}
-              transition={{ duration: 0.1 }}
+              whileTap={isMotionReduced ? undefined : { scale: 0.95 }}
+              transition={{ duration: 0.08 }}
               className={`relative min-h-[44px] min-w-0 flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-1.5 sm:px-2.5 py-1.5 rounded-full transition-colors cursor-pointer select-none ${
                 isActive
                   ? 'text-[#58C995]'
@@ -54,7 +54,7 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
                 <motion.span
                   layoutId="bottom-nav-active-pill"
                   transition={isMotionReduced ? { duration: 0 } : IOS_SPRING_PILL}
-                  className="absolute inset-0 rounded-full bg-[#162225] border border-[#58C995]/30 shadow-[0_2px_12px_rgba(88,201,149,0.12)]"
+                  className="absolute inset-0 rounded-full bg-[#162225] border border-[#58C995]/30"
                   aria-hidden="true"
                 />
               )}

@@ -17,8 +17,6 @@ import { X, Plus, Trash2, ArrowRightLeft, ChevronDown, ChevronUp, BookOpen, Copy
 import { motion, AnimatePresence } from 'motion/react';
 import {
   IOS_EASE,
-  modalBackdropVariants,
-  modalDialogVariants,
   toastVariants,
 } from '../utils/animations';
 import { formatLocalIsoDate } from '../training-core/dateUtils';
@@ -459,26 +457,24 @@ export const ProgramEditorModal: React.FC<ProgramEditorModalProps> = ({
       icon={<BookOpen className="w-4 h-4 text-[#58C995]" />}
       maxWidth="max-w-lg"
       footer={
-        <div className="flex gap-2 w-full">
-          <motion.button
-            whileTap={{ scale: 0.96 }}
+        <div className="grid grid-cols-2 gap-2.5 w-full">
+          <button
             type="button"
             onClick={onClose}
-            className="flex-1 py-2.5 bg-[#171D1F] text-[#92999A] text-xs font-semibold rounded-xl hover:text-[#E8E9E7] cursor-pointer"
+            className="w-full h-11 bg-[#161F23] hover:bg-[#1C272C] border border-[#243136] text-[#B6BFC1] hover:text-[#E8E9E7] text-xs sm:text-sm font-semibold rounded-2xl cursor-pointer transition-colors active:scale-[0.98]"
           >
             Отмена
-          </motion.button>
-          <motion.button
-            whileTap={{ scale: 0.96 }}
+          </button>
+          <button
             type="button"
             onClick={() => {
               const form = document.getElementById('program-editor-form') as HTMLFormElement;
               if (form) form.requestSubmit();
             }}
-            className="flex-1 py-2.5 bg-[#58C995] text-[#080D0E] text-xs font-bold rounded-xl shadow-md hover:bg-[#48b885] cursor-pointer"
+            className="w-full h-11 bg-[#58C995] hover:bg-[#68D7A4] text-[#080D0E] text-xs sm:text-sm font-bold rounded-2xl cursor-pointer transition-colors active:scale-[0.98]"
           >
             Сохранить программу
-          </motion.button>
+          </button>
         </div>
       }
     >
@@ -487,11 +483,11 @@ export const ProgramEditorModal: React.FC<ProgramEditorModalProps> = ({
         <AnimatePresence>
           {toastMessage && (
             <motion.div
-              initial={{ opacity: 0, y: -12, scale: 0.95 }}
+              initial={{ opacity: 0, y: -10, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -12, scale: 0.95 }}
-              transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }}
-              className="absolute top-0 left-0 right-0 z-40 mx-auto max-w-xs bg-[#14231b] border border-[#2f553f] text-[#E8E9E7] px-3 py-2 rounded-xl shadow-2xl flex items-center justify-between gap-2.5 backdrop-blur-md"
+              exit={{ opacity: 0, y: -10, scale: 0.96 }}
+              transition={{ duration: 0.16, ease: IOS_EASE }}
+              className="absolute top-0 left-0 right-0 z-40 mx-auto max-w-xs bg-[#14231b] border border-[#2f553f] text-[#E8E9E7] px-3 py-2 rounded-xl shadow-lg flex items-center justify-between gap-2.5"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <div className="w-5 h-5 rounded-md bg-[#315D4B]/40 text-[#58C995] flex items-center justify-center shrink-0">
@@ -616,11 +612,10 @@ export const ProgramEditorModal: React.FC<ProgramEditorModalProps> = ({
               {workouts.map((day, dIdx) => (
                 <motion.div
                   key={day.id}
-                  layout
-                  initial={{ opacity: 0, y: 12, scale: 0.985 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.14 } }}
-                  transition={{ duration: 0.22, ease: IOS_EASE }}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, transition: { duration: 0.12 } }}
+                  transition={{ duration: 0.16, ease: IOS_EASE }}
                   className={`bg-[#171D1F] border rounded-xl p-3 space-y-3 transition-colors ${
                     justDuplicatedId === day.id
                       ? 'border-[#58C995] ring-1 ring-[#58C995]/30 shadow-lg shadow-[#58C995]/10'
@@ -795,66 +790,67 @@ export const ProgramEditorModal: React.FC<ProgramEditorModalProps> = ({
       </div>
 
       {/* Exercise Replacement & Add Picker Modal */}
-      <AnimatePresence>
-        {(replacingTarget !== null || showAddLibraryPicker !== null) && (
-          <motion.div
-            variants={modalBackdropVariants}
-            initial="initial"
-            animate="animate"
-            exit="exit"
-            className="fixed inset-0 z-60 bg-black/90 backdrop-blur-sm flex items-center justify-center p-3"
-          >
+      <Modal
+        isOpen={replacingTarget !== null || showAddLibraryPicker !== null}
+        onClose={() => {
+          setReplacingTarget(null);
+          setShowAddLibraryPicker(null);
+        }}
+        zIndex="z-[120]"
+        maxWidth="max-w-lg"
+        maxHeight="h-[86dvh] max-h-[86dvh]"
+        className="h-[86dvh]"
+        showCloseButton={false}
+        disableBodyScroll={true}
+        bodyClassName="p-3.5 sm:p-4 gap-2.5"
+      >
+        <AnimatePresence>
+          {safetyError && (
             <motion.div
-              variants={modalDialogVariants}
+              variants={toastVariants}
               initial="initial"
               animate="animate"
               exit="exit"
-              className="w-full max-w-md bg-[#080D0E] border border-[#252D2F] rounded-2xl max-h-[85vh] flex flex-col overflow-hidden p-3 shadow-2xl space-y-2"
+              role="alert"
+              className="p-2.5 rounded-xl bg-[#2B1414] border border-[#5C2626] text-[11px] text-[#FCA5A5] flex items-center justify-between gap-2 shrink-0"
             >
-              <AnimatePresence>
-                {safetyError && (
-                  <motion.div
-                    variants={toastVariants}
-                    initial="initial"
-                    animate="animate"
-                    exit="exit"
-                    role="alert"
-                    className="p-2.5 rounded-xl bg-[#2B1414] border border-[#5C2626] text-[11px] text-[#FCA5A5] flex items-center justify-between gap-2 shrink-0"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <ShieldAlert className="w-4 h-4 text-[#F87171] shrink-0" />
-                      <span>{safetyError}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setSafetyError(null)}
-                      className="text-[#FCA5A5] hover:text-white shrink-0 cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-              <React.Suspense fallback={<div className="py-10 text-center text-xs text-[#92999A]">Загрузка каталога упражнений...</div>}>
-                <LazyExerciseLibraryView
-                  selectionMode={true}
-                  onSelectExercise={(selected) => {
-                    if (replacingTarget !== null) {
-                      handleSelectReplacement(selected);
-                    } else {
-                      handleAddFromLibrary(selected);
-                    }
-                  }}
-                  onClose={() => {
-                    setReplacingTarget(null);
-                    setShowAddLibraryPicker(null);
-                  }}
-                />
-              </React.Suspense>
+              <div className="flex items-center gap-2 min-w-0">
+                <ShieldAlert className="w-4 h-4 text-[#F87171] shrink-0" />
+                <span>{safetyError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSafetyError(null)}
+                className="text-[#FCA5A5] hover:text-white shrink-0 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          )}
+        </AnimatePresence>
+        <React.Suspense
+          fallback={
+            <div className="py-10 text-center text-xs text-[#869194]">
+              Загрузка каталога упражнений...
+            </div>
+          }
+        >
+          <LazyExerciseLibraryView
+            selectionMode={true}
+            onSelectExercise={(selected) => {
+              if (replacingTarget !== null) {
+                handleSelectReplacement(selected);
+              } else {
+                handleAddFromLibrary(selected);
+              }
+            }}
+            onClose={() => {
+              setReplacingTarget(null);
+              setShowAddLibraryPicker(null);
+            }}
+          />
+        </React.Suspense>
+      </Modal>
     </Modal>
   );
 };

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Palette,
   Bell,
@@ -15,6 +15,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   RefreshCw,
+  Settings,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { StorageService } from '../services/storage';
@@ -25,6 +26,7 @@ import { FormSelect } from './common/FormSelect';
 import { Modal, ConfirmModal } from './common/Modal';
 import { AnimatedNumber, MotionSwitch } from './common/MotionPrimitives';
 import { expandCollapseVariants, toastVariants } from '../utils/animations';
+import { DS_BUTTON } from '../styles/designSystem';
 
 interface SettingsModalProps {
   onClose: () => void;
@@ -32,12 +34,16 @@ interface SettingsModalProps {
   onDataChanged?: () => void;
 }
 
+const SECTION_LABEL = 'text-[11px] font-bold text-[#869194] uppercase tracking-wider px-1 block';
+const GROUP_CARD = 'bg-[#161F23] border border-[#243136] rounded-2xl overflow-hidden divide-y divide-[#1E282B]';
+const ROW_ICON_BOX = 'w-9 h-9 rounded-xl bg-[#11181B] border border-[#243136] text-[#58C995] flex items-center justify-center shrink-0';
+
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
   onResetData,
   onDataChanged,
 }) => {
-  const { setReducedMotion } = useAppAnimations();
+  const { setReducedMotion, isMotionReduced } = useAppAnimations();
   const [settings, setSettings] = useState<AppSettings>(() => StorageService.getSettings());
   const [searchQuery, setSearchQuery] = useState('');
   const [health, setHealth] = useState<StorageHealthReport>(() =>
@@ -124,43 +130,49 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         isOpen={true}
         onClose={onClose}
         title="Настройки"
-        subtitle="FORM Core • Build 2026.11"
+        subtitle="Интерфейс, таймер и хранилище"
+        icon={<Settings className="w-5 h-5" />}
         maxWidth="max-w-lg"
       >
         <div className="space-y-4">
-          {/* Pill Search Bar */}
+          {/* Search Bar */}
           <div className="relative">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#869194] pointer-events-none" />
             <input
               type="text"
               placeholder="Поиск в настройках..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-[#141416] border border-[#26262a] rounded-full pl-10 pr-4 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-[#58C995] transition-colors"
+              className="w-full h-11 bg-[#161F23] border border-[#243136] rounded-2xl pl-10 pr-4 text-xs sm:text-sm text-[#E8E9E7] placeholder-[#6E7A7D] focus:outline-none focus:border-[#58C995] transition-colors"
             />
           </div>
 
           {/* SECTION 1: ВНЕШНИЙ ВИД */}
           {matchSection('интерфейс', 'оформление', 'тема', 'шрифт', 'акцентный цвет', 'движение') && (
             <div className="space-y-2">
-              <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider px-1">
+              <span className={SECTION_LABEL}>
                 Интерфейс и оформление
               </span>
 
-              <div className="bg-[#141416] border border-[#222226] rounded-2xl overflow-hidden divide-y divide-[#222226]">
+              <div className={GROUP_CARD}>
                 {/* Theme */}
-                <div className="p-3.5 flex items-center justify-between hover:bg-[#1c1c20] transition-colors">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-[#58C995] flex items-center justify-center shrink-0">
+                <div className="p-3.5 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className={ROW_ICON_BOX}>
                       <Palette className="w-4 h-4" />
                     </div>
-                    <div>
-                      <div className="font-semibold text-white">Тема интерфейса</div>
-                      <div className="text-[10px] text-zinc-500">Тёмная графитовая (FORM Dark)</div>
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-semibold text-[#E8E9E7]">
+                        Тема интерфейса
+                      </div>
+                      <div className="text-[11px] text-[#869194]">
+                        Тёмная графитовая
+                      </div>
                     </div>
                   </div>
-                  <div className="w-40">
+                  <div className="w-full sm:w-[152px] shrink-0">
                     <FormSelect
+                      size="sm"
                       value={settings.theme}
                       onChange={(val) => handleUpdate({ theme: val as any })}
                       options={[
@@ -173,18 +185,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
 
                 {/* Text Size */}
-                <div className="p-3.5 flex items-center justify-between hover:bg-[#1c1c20] transition-colors">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center shrink-0">
+                <div className="p-3.5 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className={ROW_ICON_BOX}>
                       <Sliders className="w-4 h-4" />
                     </div>
-                    <div>
-                      <div className="font-semibold text-white">Размер шрифта</div>
-                      <div className="text-[10px] text-zinc-500">Масштабирование текста</div>
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-semibold text-[#E8E9E7]">
+                        Размер шрифта
+                      </div>
+                      <div className="text-[11px] text-[#869194]">
+                        Масштаб текста
+                      </div>
                     </div>
                   </div>
-                  <div className="w-40">
+                  <div className="w-full sm:w-[152px] shrink-0">
                     <FormSelect
+                      size="sm"
                       value={settings.textSize}
                       onChange={(val) => handleUpdate({ textSize: val as any })}
                       options={[
@@ -197,18 +214,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
 
                 {/* Accent Color */}
-                <div className="p-3.5 flex items-center justify-between hover:bg-[#1c1c20] transition-colors">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center shrink-0">
+                <div className="p-3.5 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className={ROW_ICON_BOX}>
                       <Sparkles className="w-4 h-4" />
                     </div>
-                    <div>
-                      <div className="font-semibold text-white">Акцентный цвет</div>
-                      <div className="text-[10px] text-zinc-500">Изумрудный (#58C995)</div>
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-semibold text-[#E8E9E7]">
+                        Акцентный цвет
+                      </div>
+                      <div className="text-[11px] text-[#869194]">
+                        Палитра FORM Core
+                      </div>
                     </div>
                   </div>
-                  <div className="w-40">
+                  <div className="w-full sm:w-[152px] shrink-0">
                     <FormSelect
+                      size="sm"
                       value={settings.accentColor}
                       onChange={(val) => handleUpdate({ accentColor: val as any })}
                       options={[
@@ -221,14 +243,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
 
                 {/* Reduced Motion Toggle */}
-                <div className="p-3.5 flex items-center justify-between hover:bg-[#1c1c20] transition-colors">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-xl bg-purple-500/10 text-purple-400 flex items-center justify-center shrink-0">
+                <div className="p-3.5 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className={ROW_ICON_BOX}>
                       <Moon className="w-4 h-4" />
                     </div>
-                    <div>
-                      <div className="font-semibold text-white">Уменьшение движения</div>
-                      <div className="text-[10px] text-zinc-500">Отключить тяжёлые переходы</div>
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-semibold text-[#E8E9E7] truncate">
+                        Уменьшение движения
+                      </div>
+                      <div className="text-[11px] text-[#869194] truncate">
+                        Отключить переходы и пружины
+                      </div>
                     </div>
                   </div>
 
@@ -248,24 +274,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* SECTION 2: ТРЕНИРОВКИ */}
           {matchSection('тренировки', 'параметры', 'вес', 'отдых', 'таймер', 'подход', 'вибрация') && (
             <div className="space-y-2">
-              <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider px-1">
+              <span className={SECTION_LABEL}>
                 Параметры тренировок
               </span>
 
-              <div className="bg-[#141416] border border-[#222226] rounded-2xl overflow-hidden divide-y divide-[#222226]">
+              <div className={GROUP_CARD}>
                 {/* Weight Unit */}
-                <div className="p-3.5 flex items-center justify-between hover:bg-[#1c1c20] transition-colors">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-[#58C995] flex items-center justify-center shrink-0">
+                <div className="p-3.5 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className={ROW_ICON_BOX}>
                       <Dumbbell className="w-4 h-4" />
                     </div>
-                    <div>
-                      <div className="font-semibold text-white">Единица веса</div>
-                      <div className="text-[10px] text-zinc-500">Килограммы / Фунты</div>
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-semibold text-[#E8E9E7]">
+                        Единица веса
+                      </div>
+                      <div className="text-[11px] text-[#869194]">
+                        Килограммы / Фунты
+                      </div>
                     </div>
                   </div>
-                  <div className="w-36">
+                  <div className="w-full sm:w-[156px] shrink-0">
                     <FormSelect
+                      size="sm"
                       value={settings.weightUnit}
                       onChange={(val) => handleUpdate({ weightUnit: val as any })}
                       options={[
@@ -277,18 +308,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
 
                 {/* Default Rest Time */}
-                <div className="p-3.5 flex items-center justify-between hover:bg-[#1c1c20] transition-colors">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center shrink-0">
+                <div className="p-3.5 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className={ROW_ICON_BOX}>
                       <Volume2 className="w-4 h-4" />
                     </div>
-                    <div>
-                      <div className="font-semibold text-white">Отдых по умолчанию</div>
-                      <div className="text-[10px] text-zinc-500">Таймер между подходами</div>
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-semibold text-[#E8E9E7]">
+                        Отдых по умолчанию
+                      </div>
+                      <div className="text-[11px] text-[#869194]">
+                        Таймер между подходами
+                      </div>
                     </div>
                   </div>
-                  <div className="w-40">
+                  <div className="w-full sm:w-[156px] shrink-0">
                     <FormSelect
+                      size="sm"
                       value={String(settings.defaultRestSeconds)}
                       onChange={(val) => handleUpdate({ defaultRestSeconds: Number(val) })}
                       options={[
@@ -302,14 +338,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
 
                 {/* Auto Advance Set */}
-                <div className="p-3.5 flex items-center justify-between hover:bg-[#1c1c20] transition-colors">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-xl bg-teal-500/10 text-teal-400 flex items-center justify-center shrink-0">
+                <div className="p-3.5 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className={ROW_ICON_BOX}>
                       <Sparkles className="w-4 h-4" />
                     </div>
-                    <div>
-                      <div className="font-semibold text-white">Автопереход к подходу</div>
-                      <div className="text-[10px] text-zinc-500">Фокус на следующем подходе</div>
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-semibold text-[#E8E9E7] truncate">
+                        Автопереход к подходу
+                      </div>
+                      <div className="text-[11px] text-[#869194] truncate">
+                        Фокус на следующем подходе
+                      </div>
                     </div>
                   </div>
 
@@ -321,14 +361,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
 
                 {/* Vibrate */}
-                <div className="p-3.5 flex items-center justify-between hover:bg-[#1c1c20] transition-colors">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-xl bg-orange-500/10 text-orange-400 flex items-center justify-center shrink-0">
+                <div className="p-3.5 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className={ROW_ICON_BOX}>
                       <Vibrate className="w-4 h-4" />
                     </div>
-                    <div>
-                      <div className="font-semibold text-white">Вибрация таймера</div>
-                      <div className="text-[10px] text-zinc-500">Тактильный сигнал окончания отдыха</div>
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-semibold text-[#E8E9E7] truncate">
+                        Вибрация таймера
+                      </div>
+                      <div className="text-[11px] text-[#869194] truncate">
+                        Сигнал окончания отдыха
+                      </div>
                     </div>
                   </div>
 
@@ -345,19 +389,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* SECTION 3: УВЕДОМЛЕНИЯ */}
           {matchSection('уведомления', 'напоминания', 'время') && (
             <div className="space-y-2">
-              <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider px-1">
+              <span className={SECTION_LABEL}>
                 Уведомления
               </span>
 
-              <div className="bg-[#141416] border border-[#222226] rounded-2xl overflow-hidden divide-y divide-[#222226]">
-                <div className="p-3.5 flex items-center justify-between hover:bg-[#1c1c20] transition-colors">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-xl bg-yellow-500/10 text-yellow-400 flex items-center justify-center shrink-0">
+              <div className={GROUP_CARD}>
+                <div className="p-3.5 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className={ROW_ICON_BOX}>
                       <Bell className="w-4 h-4" />
                     </div>
-                    <div>
-                      <div className="font-semibold text-white">Напоминания о тренировках</div>
-                      <div className="text-[10px] text-zinc-500">Локальные оповещения</div>
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-semibold text-[#E8E9E7] truncate">
+                        Напоминания о тренировках
+                      </div>
+                      <div className="text-[11px] text-[#869194] truncate">
+                        Локальные оповещения
+                      </div>
                     </div>
                   </div>
 
@@ -371,19 +419,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <AnimatePresence initial={false}>
                   {settings.notificationsEnabled && (
                     <motion.div
-                      variants={expandCollapseVariants}
-                      initial="initial"
+                      variants={isMotionReduced ? undefined : expandCollapseVariants}
+                      initial={isMotionReduced ? false : 'initial'}
                       animate="animate"
-                      exit="exit"
-                      className="overflow-hidden"
+                      exit={isMotionReduced ? undefined : 'exit'}
                     >
-                      <div className="p-3.5 flex items-center justify-between bg-[#101012]">
-                        <span className="text-zinc-300">Время вечернего напоминания</span>
+                      <div className="p-3.5 flex items-center justify-between gap-3 bg-[#11181B]">
+                        <span className="text-xs text-[#B6BFC1]">Время вечернего напоминания</span>
                         <input
                           type="time"
                           value={settings.reminderTime}
                           onChange={(e) => handleUpdate({ reminderTime: e.target.value })}
-                          className="bg-[#1c1c20] border border-[#26262a] text-white text-xs px-2.5 py-1 rounded-lg focus:border-[#58C995] outline-none"
+                          className="h-9 bg-[#0D1417] border border-[#243136] text-[#E8E9E7] text-xs font-mono font-semibold px-2.5 rounded-xl focus:border-[#58C995] outline-none transition-colors"
                         />
                       </div>
                     </motion.div>
@@ -403,53 +450,54 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             'память'
           ) && (
             <div className="space-y-2">
-              <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider px-1">
+              <span className={SECTION_LABEL}>
                 Управление данными и диагностика
               </span>
 
-              <div className="bg-[#141416] border border-[#222226] rounded-2xl p-4 space-y-3">
+              <div className="bg-[#161F23] border border-[#243136] rounded-2xl p-4 space-y-3">
                 {/* Privacy Info */}
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-[#58C995] flex items-center justify-center shrink-0">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className={ROW_ICON_BOX}>
                       <Shield className="w-4 h-4" />
                     </div>
-                    <div>
-                      <div className="font-semibold text-white">Локальное хранилище (v{health.schemaVersion})</div>
-                      <div className="text-[10px] text-zinc-400">
-                        Данные хранятся только на вашем устройстве
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-semibold text-[#E8E9E7] truncate">
+                        Локальное хранилище (v{health.schemaVersion})
+                      </div>
+                      <div className="text-[11px] text-[#869194] truncate">
+                        Данные хранятся только на устройстве
                       </div>
                     </div>
                   </div>
-                  <motion.button
+                  <button
                     type="button"
-                    whileTap={{ scale: 0.92 }}
                     onClick={refreshDiagnostics}
-                    className="p-2 rounded-xl bg-[#1C1C20] border border-[#2A2A30] text-zinc-400 hover:text-[#58C995] cursor-pointer transition-colors"
+                    className="w-9 h-9 rounded-xl bg-[#11181B] border border-[#243136] text-[#869194] hover:text-[#58C995] hover:border-[#58C995]/50 flex items-center justify-center cursor-pointer transition-colors active:scale-95 shrink-0"
                     title="Обновить диагностику"
                     aria-label="Обновить диагностику хранилища"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
-                  </motion.button>
+                  </button>
                 </div>
 
                 {/* Storage Health Metrics */}
-                <div className="grid grid-cols-3 gap-2 bg-[#0D1011] border border-[#1E2426] rounded-xl p-2.5 text-center">
+                <div className="grid grid-cols-3 gap-2 bg-[#0D1417] border border-[#1E282B] rounded-xl p-3 text-center">
                   <div>
-                    <span className="text-[10px] text-zinc-500 block">Тренировок</span>
-                    <span className="text-xs font-bold text-white font-mono">
+                    <span className="text-[11px] text-[#869194] block">Тренировок</span>
+                    <span className="text-sm font-bold text-[#E8E9E7] font-mono tabular-nums">
                       <AnimatedNumber value={health.sessionsCount} />
                     </span>
                   </div>
                   <div>
-                    <span className="text-[10px] text-zinc-500 block">Программ</span>
-                    <span className="text-xs font-bold text-white font-mono">
+                    <span className="text-[11px] text-[#869194] block">Программ</span>
+                    <span className="text-sm font-bold text-[#E8E9E7] font-mono tabular-nums">
                       <AnimatedNumber value={health.programsCount} />
                     </span>
                   </div>
                   <div>
-                    <span className="text-[10px] text-zinc-500 block">Спорт</span>
-                    <span className="text-xs font-bold text-white font-mono">
+                    <span className="text-[11px] text-[#869194] block">Спорт</span>
+                    <span className="text-sm font-bold text-[#E8E9E7] font-mono tabular-nums">
                       <AnimatedNumber value={health.sportSessionsCount} />
                     </span>
                   </div>
@@ -457,8 +505,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 {/* Active Health / Corruption / Write Error Warnings */}
                 {corruptedKeys.length > 0 && (
-                  <div className="p-3 rounded-xl bg-[#2A1C12] border border-[#6E441F] text-xs text-[#FCD34D] space-y-1">
-                    <div className="flex items-center gap-1.5 font-bold text-[#FBBF24]">
+                  <div className="p-3 rounded-xl bg-[#271F11] border border-[#543E19] text-xs text-[#FCD34D] space-y-1">
+                    <div className="flex items-center gap-1.5 font-bold text-[#E5A83B]">
                       <AlertTriangle className="w-4 h-4 shrink-0" />
                       <span>Обнаружены повреждённые разделы (карантин)</span>
                     </div>
@@ -472,10 +520,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <AnimatePresence initial={false}>
                   {lastWriteError && (
                     <motion.div
-                      variants={toastVariants}
-                      initial="initial"
+                      variants={isMotionReduced ? undefined : toastVariants}
+                      initial={isMotionReduced ? false : 'initial'}
                       animate="animate"
-                      exit="exit"
+                      exit={isMotionReduced ? undefined : 'exit'}
                       className="p-3 rounded-xl bg-[#2B1414] border border-[#5C2626] text-xs text-[#FCA5A5] space-y-1.5"
                     >
                       <div className="flex items-center gap-1.5 font-bold text-[#F87171]">
@@ -489,7 +537,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           StorageService.clearLastWriteError();
                           refreshDiagnostics();
                         }}
-                        className="text-[10px] font-bold text-[#F87171] underline cursor-pointer"
+                        className="text-[11px] font-bold text-[#F87171] underline cursor-pointer"
                       >
                         Скрыть предупреждение
                       </button>
@@ -498,7 +546,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </AnimatePresence>
 
                 {!lastWriteError && corruptedKeys.length === 0 && (
-                  <div className="flex items-center gap-2 text-[11px] text-[#58C995] px-1">
+                  <div className="flex items-center gap-2 text-xs text-[#58C995] px-0.5">
                     <Database className="w-3.5 h-3.5 shrink-0" />
                     <span>
                       Состояние памяти: норма
@@ -511,13 +559,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <AnimatePresence initial={false}>
                   {statusNotice && (
                     <motion.div
-                      variants={toastVariants}
-                      initial="initial"
+                      variants={isMotionReduced ? undefined : toastVariants}
+                      initial={isMotionReduced ? false : 'initial'}
                       animate="animate"
-                      exit="exit"
+                      exit={isMotionReduced ? undefined : 'exit'}
                       className={`p-3 rounded-xl border text-xs flex items-start gap-2 ${
                         statusNotice.type === 'success'
-                          ? 'bg-[#12261C] border-[#26543E] text-[#7BE3B0]'
+                          ? 'bg-[#142921] border-[#58C995]/40 text-[#7BE3B0]'
                           : 'bg-[#2B1414] border-[#5C2626] text-[#FCA5A5]'
                       }`}
                     >
@@ -532,16 +580,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </AnimatePresence>
 
                 {/* Reset All Data with mandatory confirmation */}
-                <div className="pt-2 border-t border-[#222226]">
-                  <motion.button
+                <div className="pt-2 border-t border-[#1E282B]">
+                  <button
                     type="button"
-                    whileTap={{ scale: 0.98 }}
                     onClick={() => setShowResetConfirm(true)}
-                    className="w-full py-2.5 px-3 bg-[#241414] hover:bg-[#311A1A] border border-[#4D2424] text-[#F87171] font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    className={DS_BUTTON.danger + ' w-full'}
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-4 h-4" />
                     <span>Сбросить все данные</span>
-                  </motion.button>
+                  </button>
                 </div>
               </div>
             </div>
@@ -562,4 +609,3 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     </>
   );
 };
-

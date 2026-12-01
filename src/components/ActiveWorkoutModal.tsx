@@ -25,7 +25,7 @@ import {
   checkWeightIncreaseSafety,
   getCurrentSafetyContext,
 } from '../services/safetyContext';
-import { ConfirmModal } from './common/Modal';
+import { Modal, ConfirmModal } from './common/Modal';
 
 const LazyExerciseLibraryView = React.lazy(() =>
   import('./ExerciseLibraryView').then((m) => ({ default: m.ExerciseLibraryView }))
@@ -988,7 +988,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
       {/* 1. TOP STICKY BAR                                        */}
       {/* ======================================================== */}
       <header
-        className="relative z-30 shrink-0 px-4 pt-3 pb-2.5 bg-[#0A0D0F]/95 backdrop-blur-md border-b border-[#1A2229]"
+        className="relative z-30 shrink-0 px-4 pt-3 pb-2.5 bg-[#0A0D0F] border-b border-[#1A2229]"
         style={{ paddingTop: 'max(env(safe-area-inset-top, 0px), 12px)' }}
       >
         <div className="w-full max-w-md mx-auto flex items-center justify-between gap-3">
@@ -1574,7 +1574,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
             className="fixed bottom-4 left-4 right-4 z-40 max-w-md mx-auto"
             style={{ bottom: 'max(env(safe-area-inset-bottom, 0px), 16px)' }}
           >
-            <div className="bg-[#11171A]/95 backdrop-blur-md rounded-[24px] border border-[#202E34] px-4 py-3 text-white shadow-2xl overflow-hidden relative">
+            <div className="bg-[#11181B] rounded-[24px] border border-[#1E282B] px-4 py-3 text-white shadow-xl overflow-hidden relative">
               <div className="flex items-center justify-between">
                 <button
                   type="button"
@@ -1652,7 +1652,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
             initial="initial"
             animate="animate"
             exit="exit"
-            className="fixed inset-0 z-60 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+            className="fixed inset-0 z-60 bg-black/75 flex items-center justify-center p-4"
           >
             <motion.div
               variants={modalDialogVariants}
@@ -1746,7 +1746,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
               initial="initial"
               animate="animate"
               exit="exit"
-              className="fixed inset-0 z-60 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+              className="fixed inset-0 z-60 bg-black/75 flex items-center justify-center p-4"
             >
               <motion.div
                 variants={modalDialogVariants}
@@ -1894,7 +1894,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
             initial="initial"
             animate="animate"
             exit="exit"
-            className="fixed inset-0 z-60 bg-black/85 backdrop-blur-md flex items-center justify-center p-4"
+            className="fixed inset-0 z-60 bg-black/75 flex items-center justify-center p-4"
           >
             <motion.div
               variants={modalDialogVariants}
@@ -2005,63 +2005,64 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
       {/* ======================================================== */}
       {/* 9. ADD EXERCISE MODAL (FULL 181-CATALOG)                  */}
       {/* ======================================================== */}
-      <AnimatePresence>
-        {showAddExercisePicker && (
-          <motion.div
-            variants={modalBackdropVariants}
-            initial="initial"
-            animate="animate"
-            exit="exit"
-            className="fixed inset-0 z-60 bg-black/90 backdrop-blur-md flex items-center justify-center p-3"
-          >
+      <Modal
+        isOpen={showAddExercisePicker}
+        onClose={() => {
+          setSafetyVetoNotice(null);
+          setShowAddExercisePicker(false);
+        }}
+        zIndex="z-[120]"
+        maxWidth="max-w-lg"
+        maxHeight="h-[86dvh] max-h-[86dvh]"
+        className="h-[86dvh]"
+        showCloseButton={false}
+        disableBodyScroll={true}
+        bodyClassName="p-3.5 sm:p-4 gap-2.5"
+      >
+        <AnimatePresence>
+          {safetyVetoNotice && (
             <motion.div
-              variants={modalDialogVariants}
+              variants={toastVariants}
               initial="initial"
               animate="animate"
               exit="exit"
-              className="w-full max-w-lg bg-[#11171A] border border-[#253338] rounded-[32px] max-h-[88vh] flex flex-col overflow-y-auto p-4 shadow-2xl space-y-3"
+              role="alert"
+              className="px-3.5 py-2.5 rounded-2xl bg-[#2B1414] border border-[#5C2626] text-xs text-[#FCA5A5] flex items-center justify-between gap-2 shrink-0"
             >
-              <AnimatePresence>
-                {safetyVetoNotice && (
-                  <motion.div
-                    variants={toastVariants}
-                    initial="initial"
-                    animate="animate"
-                    exit="exit"
-                    role="alert"
-                    className="px-3.5 py-2.5 rounded-2xl bg-[#2B1414] border border-[#5C2626] text-xs text-[#FCA5A5] flex items-center justify-between gap-2 shrink-0"
-                  >
-                    <div className="flex items-center gap-2 min-w-0 flex-1">
-                      <ShieldAlert className="w-4 h-4 text-[#F87171] shrink-0" />
-                      <span>{safetyVetoNotice}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setSafetyVetoNotice(null)}
-                      className="text-[#FCA5A5] hover:text-white p-0.5 cursor-pointer shrink-0"
-                      aria-label="Скрыть предупреждение Safety Guard"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-              <React.Suspense fallback={<div className="py-10 text-center text-xs text-[#92999A]">Загрузка каталога упражнений...</div>}>
-                <LazyExerciseLibraryView
-                  selectionMode={true}
-                  onSelectExercise={(selected) => {
-                    handleAddFromCatalog(selected);
-                  }}
-                  onClose={() => {
-                    setSafetyVetoNotice(null);
-                    setShowAddExercisePicker(false);
-                  }}
-                />
-              </React.Suspense>
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <ShieldAlert className="w-4 h-4 text-[#F87171] shrink-0" />
+                <span>{safetyVetoNotice}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSafetyVetoNotice(null)}
+                className="text-[#FCA5A5] hover:text-white p-0.5 cursor-pointer shrink-0"
+                aria-label="Скрыть предупреждение Safety Guard"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          )}
+        </AnimatePresence>
+        <React.Suspense
+          fallback={
+            <div className="py-10 text-center text-xs text-[#869194]">
+              Загрузка каталога упражнений...
+            </div>
+          }
+        >
+          <LazyExerciseLibraryView
+            selectionMode={true}
+            onSelectExercise={(selected) => {
+              handleAddFromCatalog(selected);
+            }}
+            onClose={() => {
+              setSafetyVetoNotice(null);
+              setShowAddExercisePicker(false);
+            }}
+          />
+        </React.Suspense>
+      </Modal>
 
       {/* Confirmation Modal: Delete Exercise */}
       <ConfirmModal

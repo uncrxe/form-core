@@ -1021,11 +1021,10 @@ private fun ProgramsSubTabContent(
             }
 
             state.selectedProgram?.let { selectedProg ->
-                val liveStats = remember(selectedProg, state.completedSessions) {
-                    computeLiveStats(selectedProg)
-                }
-
                 item(key = "selected_program_header_${selectedProg.id}") {
+                    val liveStats = remember(selectedProg, state.completedSessions) {
+                        computeLiveStats(selectedProg)
+                    }
                     SelectedProgramDetailCard(
                         program = selectedProg,
                         stats = liveStats,

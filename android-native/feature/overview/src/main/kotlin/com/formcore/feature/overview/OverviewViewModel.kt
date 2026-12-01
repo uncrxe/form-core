@@ -186,8 +186,12 @@ class OverviewViewModel @Inject constructor(
 
     fun onOpenEditStrengthSession(session: WorkoutSession) {
         if (session.status != WorkoutSessionStatus.COMPLETED) {
+            val msg = "Редактировать можно только завершённые тренировки."
             localControls.update {
-                it.copy(statusMessage = "Редактировать можно только завершённые тренировки.")
+                it.copy(
+                    statusMessage = msg,
+                    editStrengthError = msg,
+                )
             }
             return
         }

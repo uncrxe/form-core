@@ -2262,7 +2262,7 @@ export const AnatomyTab: React.FC = () => {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setIsDrawerOpen(false)}
-              className="fixed inset-0 bg-black/60 backdrop-blur-[2px] z-50 transition-opacity"
+              className="fixed inset-0 bg-black/65 z-50 transition-opacity"
             />
 
             {/* Smooth Drawer Panel */}
@@ -2488,7 +2488,7 @@ export const AnatomyTab: React.FC = () => {
                 setSelectedMuscle(null);
                 setActiveAnchor(null);
               }}
-              className="fixed inset-0 bg-black/50 backdrop-blur-[2px] z-40 sm:hidden"
+              className="fixed inset-0 bg-black/60 z-40 sm:hidden"
             />
 
             <motion.div
@@ -2674,7 +2674,7 @@ export const AnatomyTab: React.FC = () => {
             initial="initial"
             animate="animate"
             exit="exit"
-            className="fixed inset-0 z-50 flex items-center justify-center p-3.5 sm:p-5 bg-black/85 backdrop-blur-md select-none font-sans"
+            className="fixed inset-0 z-50 flex items-center justify-center p-3.5 sm:p-5 bg-black/75 select-none font-sans"
           >
             <motion.div
               variants={modalDialogVariants}
@@ -2727,7 +2727,7 @@ export const AnatomyTab: React.FC = () => {
             initial="initial"
             animate="animate"
             exit="exit"
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75"
           >
             <motion.div
               variants={modalDialogVariants}

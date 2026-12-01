@@ -405,6 +405,7 @@ fun StatisticsScreen(
                             durationMinutesResolved = targetSport.actualDurationMinutes ?: targetSport.plannedDurationMinutes,
                             loadUnitsResolved = targetSport.loadScore ?: 0,
                             colorHex = SportDefinitions.of(targetSport.sportType).colorHex,
+                            sortTimestampMs = targetSport.completedAt ?: 0L,
                         )
                     viewModel.onRequestDeleteEntry(matchingEntry)
                 },
@@ -734,8 +735,9 @@ private fun StrengthSummaryCard(
                     fontSize = 11.sp,
                 )
             }
-            if (previousDelta != null && previousDelta.volumeDiffPercent != null) {
-                DeltaBadge(percent = previousDelta.volumeDiffPercent)
+            val volumeDiffPct = previousDelta?.volumeDiffPercent
+            if (volumeDiffPct != null) {
+                DeltaBadge(percent = volumeDiffPct)
             }
         }
 
@@ -1423,9 +1425,10 @@ private fun PersonalRecordsCard(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 visible.forEach { pr ->
                     val muscleLabel = pr.primaryMuscle?.let { MuscleDefinitions.ALL[it]?.nameRu }
+                    val bestWeightKg = pr.bestWeightKg
                     val mainValue = when {
-                        pr.isBodyweightOnly || pr.bestWeightKg == null -> "${pr.bestReps} повт."
-                        else -> "${formatWeightKgClean(pr.bestWeightKg)} кг × ${pr.bestRepsAtWeight}"
+                        pr.isBodyweightOnly || bestWeightKg == null -> "${pr.bestReps} повт."
+                        else -> "${formatWeightKgClean(bestWeightKg)} кг × ${pr.bestRepsAtWeight}"
                     }
                     Surface(
                         shape = RoundedCornerShape(14.dp),
@@ -1480,9 +1483,10 @@ private fun PersonalRecordsCard(
                                     fontSize = 13.sp,
                                     style = TabularMetricStyle.copy(fontWeight = FontWeight.ExtraBold),
                                 )
-                                if (pr.estimated1RMKg != null) {
+                                val estimated1RMKg = pr.estimated1RMKg
+                                if (estimated1RMKg != null) {
                                     Text(
-                                        text = "1ПМ ≈ ${formatWeightKgClean(pr.estimated1RMKg)} кг",
+                                        text = "1ПМ ≈ ${formatWeightKgClean(estimated1RMKg)} кг",
                                         color = colors.textMuted,
                                         fontSize = 10.sp,
                                         style = TabularMetricStyle,

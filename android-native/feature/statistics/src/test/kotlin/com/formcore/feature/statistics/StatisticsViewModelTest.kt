@@ -350,7 +350,7 @@ class StatisticsViewModelTest {
         val rec = AdaptiveRecommendation(
             id = "rec_1",
             signature = "sig_1",
-            category = AdaptiveRecommendationCategory.FATIGUE_WARNING,
+            category = AdaptiveRecommendationCategory.CONSECUTIVE_LOW_WELLBEING,
             severity = AdaptiveRecommendationSeverity.WARNING,
             title = "Снизить рабочие веса",
             explanation = "Снижение тонуса",

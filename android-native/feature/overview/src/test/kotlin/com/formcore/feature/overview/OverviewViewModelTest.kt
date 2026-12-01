@@ -390,17 +390,28 @@ class OverviewViewModelTest {
     fun `dismissing adaptive recommendation suppresses active banner`() = runTest {
         val today = LocalDate.now()
         val todayIso = DateUtils.formatLocalIsoDate(today)
+        val yesterdayIso = DateUtils.formatLocalIsoDate(today.minusDays(1))
         val active = program("active", ProgramStatus.ACTIVE, targetWeight = 80.0)
         val sessions = listOf(
             WorkoutSession(
                 id = "ws_1",
                 name = "Силовая 1",
-                date = todayIso,
+                date = yesterdayIso,
                 startTime = "18:00",
                 durationMinutes = 60,
                 status = WorkoutSessionStatus.COMPLETED,
                 postWorkoutWellbeing = 1,
                 postWorkoutWellbeingAt = 1_000L,
+            ),
+            WorkoutSession(
+                id = "ws_2",
+                name = "Силовая 2",
+                date = todayIso,
+                startTime = "18:00",
+                durationMinutes = 60,
+                status = WorkoutSessionStatus.COMPLETED,
+                postWorkoutWellbeing = 1,
+                postWorkoutWellbeingAt = 2_000L,
             ),
         )
         val repo = FakeOverviewRepository(programs = listOf(active), workoutSessions = sessions)

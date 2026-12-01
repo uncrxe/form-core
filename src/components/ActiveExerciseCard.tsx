@@ -390,7 +390,7 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = ({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.96 }}
             transition={{ duration: 0.18 }}
-            className="bg-[#162720] border border-[#2B543F] text-[#F0F3F2] px-3.5 py-2 rounded-xl shadow-2xl flex items-center justify-between gap-2 backdrop-blur-md"
+            className="bg-[#162720] border border-[#2B543F] text-[#F0F3F2] px-3.5 py-2 rounded-xl shadow-lg flex items-center justify-between gap-2"
           >
             <span className="text-xs text-[#E8E9E7] truncate">
               Подход #{deletedSetInfo.set.setNumber} удалён
@@ -410,7 +410,7 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = ({
 
       {/* UNIFIED SINGLE CARD CONTAINER */}
       <div
-        className={`border rounded-[28px] p-4 sm:p-5 transition-all duration-300 relative shadow-2xl ${
+        className={`border rounded-[28px] p-4 sm:p-5 transition-colors duration-200 relative shadow-xl ${
           isAllSetsCompleted
             ? 'border-[#58C995]/70 bg-[#162022] shadow-[0_0_32px_rgba(88,201,149,0.2)]'
             : 'border-[#222F33] bg-[#161E21]'
