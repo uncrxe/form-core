@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
@@ -66,6 +67,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,12 +106,16 @@ fun WorkoutsScreen(
     externalRequest: WorkoutsExternalRequest? = null,
     onConsumeExternalRequest: () -> Unit = {},
     onOpenProgramEngine: (String?) -> Unit = {},
+    onGoToHistory: () -> Unit = {},
     viewModel: WorkoutsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = FormTheme.colors
     val haptic = LocalHapticFeedback.current
     val vibrateOnTimerEnd by rememberUpdatedState(state.appSettings.vibrateOnTimerEnd)
+    var restTimerSoundEnabled by rememberSaveable { mutableStateOf(true) }
+    val currentSoundEnabled by rememberUpdatedState(restTimerSoundEnabled)
+    val restTimerAudioPlayer = rememberRestTimerAudioPlayer()
 
     LaunchedEffect(externalRequest?.requestId) {
         val req = externalRequest ?: return@LaunchedEffect
@@ -126,6 +132,9 @@ fun WorkoutsScreen(
                 ActiveWorkoutEffect.RestTimerFinished -> {
                     if (vibrateOnTimerEnd) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
+                    if (currentSoundEnabled) {
+                        restTimerAudioPlayer.playTimerFinishedChime()
                     }
                 }
                 is ActiveWorkoutEffect.ValidationError -> Unit
@@ -160,6 +169,7 @@ fun WorkoutsScreen(
             onDismissPendingWeightJump = viewModel::onDismissPendingWeightJump,
             onRepsChanged = viewModel::onRepsInputChanged,
             onAdjustReps = viewModel::onAdjustSetReps,
+            onSetNoteChanged = viewModel::onSetNoteChanged,
             onToggleSetComplete = viewModel::onToggleSetComplete,
             onAddSet = viewModel::onAddSet,
             onDeleteSet = viewModel::onDeleteSet,
@@ -189,6 +199,8 @@ fun WorkoutsScreen(
             onConfirmCancel = viewModel::onConfirmCancelWorkout,
             onDismissCancel = viewModel::onDismissCancelWorkout,
             onFlushState = viewModel::onFlushPlayerState,
+            soundEnabled = restTimerSoundEnabled,
+            onToggleSound = { restTimerSoundEnabled = !restTimerSoundEnabled },
             modifier = modifier,
             storageWarning = state.storageWarning,
         )
@@ -558,6 +570,10 @@ fun WorkoutsScreen(
         WorkoutCompletionDialog(
             session = completed,
             onSelectWellbeing = { rating -> viewModel.onRecordPostWorkoutWellbeing(rating, skipped = false) },
+            onGoToHistory = {
+                viewModel.onDismissCompletionScreen()
+                onGoToHistory()
+            },
             onSkip = viewModel::onDismissCompletionScreen,
         )
     }

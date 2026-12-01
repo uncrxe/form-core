@@ -115,7 +115,7 @@ class ProfileEngineTest {
         val stats = ProfileEngine.computeLifetimeStats(
             workoutSessions = listOf(completed, draft, skipped),
             sportSessions = listOf(run, rest),
-            weeklySchedule = listOf(WeeklyScheduleDay(dayOfWeek = 1, type = "gym")),
+            weeklySchedule = listOf(WeeklyScheduleDay(dayOfWeek = 1, dayName = "Вт", fullDayName = "Вторник")),
             rawActivityMap = emptyMap<String, CalendarDayStatus>(),
             userProfile = UserProfile(weightKg = 80.0),
             today = today,
@@ -144,6 +144,7 @@ class ProfileEngineTest {
                     name = "Подтягивания",
                     targetMuscle = MuscleGroup.LATS,
                     isBodyweight = true,
+                    requiredEquipment = EquipmentCategory.PULLUP_BAR,
                     sets = listOf(
                         ExerciseSet(setNumber = 1, weightKg = null, reps = 12, completed = true),
                     ),
@@ -160,6 +161,7 @@ class ProfileEngineTest {
                     name = "Подтягивания",
                     targetMuscle = MuscleGroup.LATS,
                     isBodyweight = true,
+                    requiredEquipment = EquipmentCategory.PULLUP_BAR,
                     sets = listOf(
                         ExerciseSet(setNumber = 1, weightKg = 15.0, reps = 8, completed = true),
                     ),
@@ -199,6 +201,7 @@ class ProfileEngineTest {
     fun `computeExerciseProgressKpi, formatWeight, and matchesSettingsSearch behave accurately`() {
         val pts = listOf(
             ExerciseProgressPoint(
+                sessionId = "s1",
                 shortDate = "10 ноя",
                 fullDate = "2026-11-10",
                 sessionName = "День А",
@@ -208,8 +211,10 @@ class ProfileEngineTest {
                 setsCount = 3,
                 totalReps = 24,
                 estimated1RMKg = 101.3,
+                setsDetails = emptyList(),
             ),
             ExerciseProgressPoint(
+                sessionId = "s2",
                 shortDate = "24 ноя",
                 fullDate = "2026-11-24",
                 sessionName = "День А",
@@ -219,6 +224,7 @@ class ProfileEngineTest {
                 setsCount = 3,
                 totalReps = 18,
                 estimated1RMKg = 120.0,
+                setsDetails = emptyList(),
             ),
         )
 

@@ -379,7 +379,8 @@ object StartingWeightRecommender {
             session.status == WorkoutSessionStatus.COMPLETED &&
                 session.exercises.any { ex ->
                     ex.skipped != true && ex.sets.any { st ->
-                        st.completed && st.weightKg != null && st.weightKg.isFinite() && st.weightKg > 0.0
+                        val w = st.weightKg
+                        st.completed && w != null && w.isFinite() && w > 0.0
                     }
                 }
         }
@@ -412,8 +413,9 @@ object StartingWeightRecommender {
             if (sp.sportType == SportType.STRENGTH || sp.sportType == SportType.REST) return@any false
             val daysAgo = if (sp.date.isNotBlank()) DateUtils.getCalendarDaysAgo(sp.date, now) else null
             if (daysAgo == null || daysAgo < 0L || daysAgo > 2L) return@any false
+            val rpe = sp.rpe
             sp.intensity == com.formcore.core.model.ActivityIntensity.HIGH ||
-                (sp.rpe != null && sp.rpe >= 7) ||
+                (rpe != null && rpe >= 7) ||
                 (sp.actualDurationMinutes ?: sp.plannedDurationMinutes) >= 60
         }
 
@@ -604,10 +606,12 @@ object StartingWeightRecommender {
         val minKg = matched?.minWeightKg?.takeIf { it.isFinite() && it > 0.0 }?.let { max(fallbackMinKg, it) }
             ?: fallbackMinKg
 
+        val matchedMaxKg = matched?.maxWeightKg
+        val matchedSingleDbKg = matched?.singleDumbbellWeightKg
         val maxKg = when {
-            matched?.maxWeightKg != null && matched.maxWeightKg.isFinite() && matched.maxWeightKg > 0.0 -> matched.maxWeightKg
-            matched?.singleDumbbellWeightKg != null && matched.singleDumbbellWeightKg.isFinite() && matched.singleDumbbellWeightKg > 0.0 && modality == EquipmentModality.DUMBBELLS ->
-                matched.singleDumbbellWeightKg
+            matchedMaxKg != null && matchedMaxKg.isFinite() && matchedMaxKg > 0.0 -> matchedMaxKg
+            matchedSingleDbKg != null && matchedSingleDbKg.isFinite() && matchedSingleDbKg > 0.0 && modality == EquipmentModality.DUMBBELLS ->
+                matchedSingleDbKg
             else -> null
         }
 
@@ -911,7 +915,8 @@ object StartingWeightRecommender {
                 ) ?: continue
 
                 val validSets = ex.sets.filter { st ->
-                    st.completed && st.weightKg != null && st.weightKg.isFinite() && st.weightKg > 0.0 && st.reps > 0
+                    val w = st.weightKg
+                    st.completed && w != null && w.isFinite() && w > 0.0 && st.reps > 0
                 }
                 if (validSets.isEmpty()) continue
 

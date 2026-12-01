@@ -1,5 +1,6 @@
 package com.formcore.core.domain
 
+import com.formcore.core.model.ActiveDirection
 import com.formcore.core.model.ActivityIntensity
 import com.formcore.core.model.DEFAULT_WEEKLY_SCHEDULE
 import com.formcore.core.model.DayActivityItem

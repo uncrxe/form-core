@@ -252,4 +252,25 @@ class ActiveWorkoutEngineTest {
         assertEquals(1, prsBeaten.size)
         assertEquals(85.0, prsBeaten.first().weightKg!!, 0.01)
     }
+
+    @Test
+    fun `updateSetNote stores and clears per-set note cleanly`() {
+        val exercises = listOf(sampleBenchExercise())
+        val updated = ActiveWorkoutEngine.updateSetNote(
+            exercises = exercises,
+            exerciseIndex = 0,
+            setIndex = 1,
+            note = "Пауза на груди 2 сек",
+        )
+        assertNull(updated[0].sets[0].note)
+        assertEquals("Пауза на груди 2 сек", updated[0].sets[1].note)
+
+        val cleared = ActiveWorkoutEngine.updateSetNote(
+            exercises = updated,
+            exerciseIndex = 0,
+            setIndex = 1,
+            note = null,
+        )
+        assertNull(cleared[0].sets[1].note)
+    }
 }

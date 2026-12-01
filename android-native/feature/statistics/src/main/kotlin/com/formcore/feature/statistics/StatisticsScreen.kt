@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DirectionsBike
 import androidx.compose.material.icons.rounded.DirectionsRun
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -64,6 +65,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,9 +86,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.formcore.core.designsystem.EditWorkoutSessionModalSheet
 import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
+import com.formcore.core.designsystem.SharedSportSessionSheetContent
 import com.formcore.core.designsystem.TabularMetricStyle
 import com.formcore.core.domain.AdaptiveLoadAnalysis
 import com.formcore.core.domain.AdaptiveLoadOverallStatus
@@ -123,9 +127,18 @@ import kotlin.math.roundToInt
 fun StatisticsScreen(
     viewModel: StatisticsViewModel = hiltViewModel(),
     modifier: Modifier = Modifier,
+    requestedSubTab: StatisticsSubTab? = null,
+    onConsumeRequestedSubTab: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = FormTheme.colors
+
+    LaunchedEffect(requestedSubTab) {
+        if (requestedSubTab != null) {
+            viewModel.onSelectSubTab(requestedSubTab)
+            onConsumeRequestedSubTab()
+        }
+    }
 
     Column(
         modifier = modifier
@@ -291,6 +304,8 @@ fun StatisticsScreen(
                     onResetFilters = viewModel::onResetHistoryFilters,
                     onInspectStrength = viewModel::onInspectStrengthSession,
                     onInspectSport = viewModel::onInspectSportSession,
+                    onEditStrength = viewModel::onOpenEditStrengthSession,
+                    onEditSport = viewModel::onOpenEditSportSession,
                     onRequestDelete = viewModel::onRequestDeleteEntry,
                 )
             }
@@ -327,6 +342,7 @@ fun StatisticsScreen(
             StrengthSessionDetailsSheetContent(
                 entry = entry,
                 onInspectExercise = viewModel::onInspectExerciseProgression,
+                onEdit = { viewModel.onOpenEditStrengthSession(entry.session) },
                 onDelete = { viewModel.onRequestDeleteEntry(entry) },
                 onDismiss = viewModel::onDismissSessionDetails,
             )
@@ -344,8 +360,55 @@ fun StatisticsScreen(
         ) {
             SportSessionDetailsSheetContent(
                 entry = entry,
+                onEdit = { viewModel.onOpenEditSportSession(entry.session) },
                 onDelete = { viewModel.onRequestDeleteEntry(entry) },
                 onDismiss = viewModel::onDismissSessionDetails,
+            )
+        }
+    }
+
+    // Edit Completed Strength Session Modal Sheet (Stage 6 Module A)
+    state.editingStrengthSession?.let { targetSession ->
+        EditWorkoutSessionModalSheet(
+            session = targetSession,
+            historicalSessions = state.allWorkoutSessions,
+            customExercises = state.customExercises,
+            userProfile = state.userProfile,
+            externalError = state.sessionEditError,
+            onSave = viewModel::onSaveEditedStrengthSession,
+            onDismiss = viewModel::onDismissEditStrengthSession,
+        )
+    }
+
+    // Edit Sport Session Modal Sheet (Stage 7)
+    state.editingSportSession?.let { targetSport ->
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = viewModel::onDismissEditSportSession,
+            sheetState = sheetState,
+            containerColor = colors.emeraldCanvas,
+            contentColor = colors.emeraldTextPrimary,
+        ) {
+            SharedSportSessionSheetContent(
+                initialSession = targetSport,
+                defaultDateIso = targetSport.date,
+                externalError = state.sessionEditError,
+                onSave = viewModel::onSaveEditedSportSession,
+                onDelete = { id ->
+                    viewModel.onDismissEditSportSession()
+                    val matchingEntry = state.historyEntries
+                        .filterIsInstance<HistoryEntryItem.Sport>()
+                        .firstOrNull { it.session.id == id }
+                        ?: HistoryEntryItem.Sport(
+                            session = targetSport,
+                            sportLabelRu = SportDefinitions.of(targetSport.sportType).nameRu,
+                            durationMinutesResolved = targetSport.actualDurationMinutes ?: targetSport.plannedDurationMinutes,
+                            loadUnitsResolved = targetSport.loadScore ?: 0,
+                            colorHex = SportDefinitions.of(targetSport.sportType).colorHex,
+                        )
+                    viewModel.onRequestDeleteEntry(matchingEntry)
+                },
+                onDismiss = viewModel::onDismissEditSportSession,
             )
         }
     }
@@ -1943,6 +2006,8 @@ private fun HistorySubTabContent(
     onResetFilters: () -> Unit,
     onInspectStrength: (String) -> Unit,
     onInspectSport: (String) -> Unit,
+    onEditStrength: (com.formcore.core.model.WorkoutSession) -> Unit,
+    onEditSport: (com.formcore.core.model.SportSession) -> Unit,
     onRequestDelete: (HistoryEntryItem) -> Unit,
 ) {
     val colors = FormTheme.colors
@@ -2181,11 +2246,13 @@ private fun HistorySubTabContent(
                     is HistoryEntryItem.Strength -> StrengthHistoryCard(
                         entry = entry,
                         onOpenDetails = { onInspectStrength(entry.session.id) },
+                        onEdit = { onEditStrength(entry.session) },
                         onDelete = { onRequestDelete(entry) },
                     )
                     is HistoryEntryItem.Sport -> SportHistoryCard(
                         entry = entry,
                         onOpenDetails = { onInspectSport(entry.session.id) },
+                        onEdit = { onEditSport(entry.session) },
                         onDelete = { onRequestDelete(entry) },
                     )
                 }
@@ -2223,6 +2290,7 @@ private fun FilterChipPill(
 private fun StrengthHistoryCard(
     entry: HistoryEntryItem.Strength,
     onOpenDetails: () -> Unit,
+    onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val colors = FormTheme.colors
@@ -2284,16 +2352,29 @@ private fun StrengthHistoryCard(
                             .weight(1f)
                             .padding(end = 6.dp),
                     )
-                    IconButton(
-                        onClick = onDelete,
-                        modifier = Modifier.size(28.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = "Удалить тренировку",
-                            tint = colors.textSecondary,
-                            modifier = Modifier.size(18.dp),
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        IconButton(
+                            onClick = onEdit,
+                            modifier = Modifier.size(28.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = "Редактировать тренировку",
+                                tint = colors.mintPrimary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        IconButton(
+                            onClick = onDelete,
+                            modifier = Modifier.size(28.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = "Удалить тренировку",
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                 }
 
@@ -2383,6 +2464,7 @@ private fun StrengthHistoryCard(
 private fun SportHistoryCard(
     entry: HistoryEntryItem.Sport,
     onOpenDetails: () -> Unit,
+    onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val colors = FormTheme.colors
@@ -2437,16 +2519,29 @@ private fun SportHistoryCard(
                             .weight(1f)
                             .padding(end = 6.dp),
                     )
-                    IconButton(
-                        onClick = onDelete,
-                        modifier = Modifier.size(28.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = "Удалить активность",
-                            tint = colors.textSecondary,
-                            modifier = Modifier.size(18.dp),
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        IconButton(
+                            onClick = onEdit,
+                            modifier = Modifier.size(28.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = "Редактировать активность",
+                                tint = colors.mintPrimary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        IconButton(
+                            onClick = onDelete,
+                            modifier = Modifier.size(28.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = "Удалить активность",
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                 }
 
@@ -2646,6 +2741,7 @@ private fun ExercisePickerSheetContent(
 private fun StrengthSessionDetailsSheetContent(
     entry: HistoryEntryItem.Strength,
     onInspectExercise: (String) -> Unit,
+    onEdit: () -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -2695,6 +2791,13 @@ private fun StrengthSessionDetailsSheetContent(
                 )
             }
             Row {
+                IconButton(onClick = onEdit) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = "Редактировать",
+                        tint = colors.mintPrimary,
+                    )
+                }
                 IconButton(onClick = onDelete) {
                     Icon(
                         imageVector = Icons.Rounded.DeleteOutline,
@@ -2948,6 +3051,14 @@ private fun StrengthSessionDetailsSheetContent(
                             style = TabularMetricStyle.copy(fontWeight = FontWeight.SemiBold),
                         )
                     }
+                    st.note?.takeIf { it.isNotBlank() }?.let { setNote ->
+                        Text(
+                            text = "↳ $setNote",
+                            color = colors.emeraldSubCaption,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(start = 10.dp),
+                        )
+                    }
                 }
             }
         }
@@ -2957,6 +3068,7 @@ private fun StrengthSessionDetailsSheetContent(
 @Composable
 private fun SportSessionDetailsSheetContent(
     entry: HistoryEntryItem.Sport,
+    onEdit: () -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -3019,6 +3131,13 @@ private fun SportSessionDetailsSheetContent(
             }
 
             Row {
+                IconButton(onClick = onEdit) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = "Редактировать",
+                        tint = colors.mintPrimary,
+                    )
+                }
                 IconButton(onClick = onDelete) {
                     Icon(
                         imageVector = Icons.Rounded.DeleteOutline,

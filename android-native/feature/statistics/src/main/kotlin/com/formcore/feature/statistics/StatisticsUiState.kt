@@ -12,7 +12,11 @@ import com.formcore.core.domain.StatisticsPeriod
 import com.formcore.core.domain.StrengthPeriodSummary
 import com.formcore.core.domain.WorkoutStatisticsSnapshot
 import com.formcore.core.model.AdaptiveRecommendationHistoryEntry
+import com.formcore.core.model.ExerciseLibraryItem
+import com.formcore.core.model.SportSession
 import com.formcore.core.model.SportType
+import com.formcore.core.model.UserProfile
+import com.formcore.core.model.WorkoutSession
 
 enum class StatisticsSubTab(val labelRu: String) {
     ANALYTICS("Аналитика"),
@@ -73,6 +77,12 @@ data class StatisticsUiState(
     val inspectingStrengthEntry: HistoryEntryItem.Strength? = null,
     val inspectingSportEntry: HistoryEntryItem.Sport? = null,
     val pendingDeleteEntry: HistoryEntryItem? = null,
+    val customExercises: List<ExerciseLibraryItem> = emptyList(),
+    val userProfile: UserProfile? = null,
+    val allWorkoutSessions: List<WorkoutSession> = emptyList(),
+    val editingStrengthSession: WorkoutSession? = null,
+    val editingSportSession: SportSession? = null,
+    val sessionEditError: String? = null,
     val statusMessage: String? = null,
     val isMotionReduced: Boolean = false,
 ) {

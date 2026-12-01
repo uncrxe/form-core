@@ -15,8 +15,11 @@ import com.formcore.core.domain.StatisticsPeriod
 import com.formcore.core.domain.UnifiedExerciseCatalog
 import com.formcore.core.model.AdaptiveRecommendation
 import com.formcore.core.model.AnimationMode
+import com.formcore.core.model.SportSession
 import com.formcore.core.model.SportSessionStatus
 import com.formcore.core.model.SportType
+import com.formcore.core.model.WorkoutSession
+import com.formcore.core.model.WorkoutSessionStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -47,6 +50,9 @@ private data class StatisticsControls(
     val inspectingStrengthId: String? = null,
     val inspectingSportId: String? = null,
     val pendingDeleteEntry: HistoryEntryItem? = null,
+    val editingStrengthSession: WorkoutSession? = null,
+    val editingSportSession: SportSession? = null,
+    val sessionEditError: String? = null,
     val statusMessage: String? = null,
 )
 
@@ -200,6 +206,12 @@ class StatisticsViewModel @Inject constructor(
             inspectingStrengthEntry = inspectingStrength,
             inspectingSportEntry = inspectingSport,
             pendingDeleteEntry = ctrl.pendingDeleteEntry,
+            customExercises = repoSnapshot.customExercises,
+            userProfile = repoSnapshot.userProfile,
+            allWorkoutSessions = repoSnapshot.workoutSessions,
+            editingStrengthSession = ctrl.editingStrengthSession,
+            editingSportSession = ctrl.editingSportSession,
+            sessionEditError = ctrl.sessionEditError,
             statusMessage = ctrl.statusMessage,
             isMotionReduced = isMotionReduced,
         )
@@ -336,6 +348,88 @@ class StatisticsViewModel @Inject constructor(
 
     fun onDismissSessionDetails() {
         controls.update { it.copy(inspectingStrengthId = null, inspectingSportId = null) }
+    }
+
+    fun onOpenEditStrengthSession(session: WorkoutSession) {
+        if (session.status != WorkoutSessionStatus.COMPLETED) {
+            controls.update {
+                it.copy(statusMessage = "Редактировать можно только завершённые тренировки.")
+            }
+            return
+        }
+        controls.update {
+            it.copy(
+                inspectingStrengthId = null,
+                inspectingSportId = null,
+                editingStrengthSession = session,
+                editingSportSession = null,
+                sessionEditError = null,
+            )
+        }
+    }
+
+    fun onDismissEditStrengthSession() {
+        controls.update { it.copy(editingStrengthSession = null, sessionEditError = null) }
+    }
+
+    fun onSaveEditedStrengthSession(session: WorkoutSession) {
+        viewModelScope.launch {
+            statisticsRepository.updateCompletedStrengthSession(session)
+                .onSuccess { updated ->
+                    controls.update {
+                        it.copy(
+                            editingStrengthSession = null,
+                            sessionEditError = null,
+                            statusMessage = "Тренировка «${updated.name}» обновлена.",
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    controls.update {
+                        it.copy(
+                            sessionEditError = err.message ?: "Не удалось сохранить изменения тренировки.",
+                        )
+                    }
+                }
+        }
+    }
+
+    fun onOpenEditSportSession(session: SportSession) {
+        controls.update {
+            it.copy(
+                inspectingStrengthId = null,
+                inspectingSportId = null,
+                editingStrengthSession = null,
+                editingSportSession = session,
+                sessionEditError = null,
+            )
+        }
+    }
+
+    fun onDismissEditSportSession() {
+        controls.update { it.copy(editingSportSession = null, sessionEditError = null) }
+    }
+
+    fun onSaveEditedSportSession(session: SportSession) {
+        viewModelScope.launch {
+            statisticsRepository.saveSportSession(session)
+                .onSuccess { updated ->
+                    controls.update {
+                        it.copy(
+                            editingSportSession = null,
+                            sessionEditError = null,
+                            statusMessage = "Занятие «${updated.title}» обновлено.",
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    controls.update {
+                        it.copy(
+                            sessionEditError = err.message ?: "Не удалось обновить спортивное занятие.",
+                        )
+                    }
+                }
+        }
     }
 
     fun onRequestDeleteEntry(entry: HistoryEntryItem) {

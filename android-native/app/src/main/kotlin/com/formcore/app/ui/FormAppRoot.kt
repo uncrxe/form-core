@@ -35,6 +35,7 @@ import com.formcore.feature.overview.OverviewScreen
 import com.formcore.feature.profile.ProfileScreen
 import com.formcore.feature.programs.ProgramsScreen
 import com.formcore.feature.statistics.StatisticsScreen
+import com.formcore.feature.statistics.StatisticsSubTab
 import com.formcore.feature.workouts.WorkoutsExternalRequest
 import com.formcore.feature.workouts.WorkoutsScreen
 
@@ -47,6 +48,7 @@ fun FormAppRoot(modifier: Modifier = Modifier) {
     var isWorkoutPlayerOpen by remember { mutableStateOf(false) }
     var nextExternalRequestId by remember { mutableLongStateOf(1L) }
     var pendingWorkoutsRequest by remember { mutableStateOf<WorkoutsExternalRequest?>(null) }
+    var pendingStatisticsSubTab by remember { mutableStateOf<StatisticsSubTab?>(null) }
 
     val isInProgramsEngine = currentDestination?.hasRoute<ProgramsRoute>() == true
     val activeTab: FormDestination = when {
@@ -122,6 +124,10 @@ fun FormAppRoot(modifier: Modifier = Modifier) {
                     onOpenProgramEngine = { programId ->
                         navController.navigate(ProgramsRoute(programId = programId))
                     },
+                    onGoToHistory = {
+                        pendingStatisticsSubTab = StatisticsSubTab.HISTORY
+                        navigateToTab(StatisticsRoute)
+                    },
                 )
             }
             composable<ProgramsRoute> {
@@ -143,7 +149,10 @@ fun FormAppRoot(modifier: Modifier = Modifier) {
                 AnatomyScreen()
             }
             composable<StatisticsRoute> {
-                StatisticsScreen()
+                StatisticsScreen(
+                    requestedSubTab = pendingStatisticsSubTab,
+                    onConsumeRequestedSubTab = { pendingStatisticsSubTab = null },
+                )
             }
             composable<ProfileRoute> {
                 ProfileScreen()

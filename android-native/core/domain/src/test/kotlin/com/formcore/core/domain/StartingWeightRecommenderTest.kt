@@ -144,7 +144,7 @@ class StartingWeightRecommenderTest {
                 requiredEquipment = EquipmentCategory.BARBELL.rawKey,
                 isBodyweight = false,
                 setsCount = 3,
-                targetReps = 10,
+                targetReps = 8,
                 experience = "Новичок",
                 priorSports = listOf(SportType.BOXING, SportType.RUNNING),
                 now = now,
@@ -153,7 +153,7 @@ class StartingWeightRecommenderTest {
                 profile = UserProfile(
                     name = "Boxer",
                     age = 24,
-                    weightKg = 75.0,
+                    weightKg = 90.0,
                     priorSports = listOf(SportType.BOXING, SportType.RUNNING),
                 ),
             ),

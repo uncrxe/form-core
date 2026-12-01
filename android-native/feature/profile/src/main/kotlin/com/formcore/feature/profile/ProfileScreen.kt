@@ -909,9 +909,10 @@ private fun LiftProgressionCard(
     val reducedMotion = LocalReducedMotion.current
     val unitLabel = ProfileEngine.weightUnitLabelRu(unit)
 
+    val bestWeightKg = progression.bestWeightKg
     val prBadgeText = when {
-        progression.bestWeightKg != null && progression.bestWeightKg > 0.0 -> {
-            val formatted = ProfileEngine.formatWeight(progression.bestWeightKg, unit)
+        bestWeightKg != null && bestWeightKg > 0.0 -> {
+            val formatted = ProfileEngine.formatWeight(bestWeightKg, unit)
             val prefix = if (selectedLift == ProfileLiftKey.PULLUPS) "+" else ""
             "$prefix$formatted $unitLabel (макс)"
         }

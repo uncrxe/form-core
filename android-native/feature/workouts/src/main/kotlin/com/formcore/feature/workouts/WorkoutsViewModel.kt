@@ -1848,6 +1848,19 @@ class WorkoutsViewModel internal constructor(
         onRepsInputChanged(exerciseIndex, setIndex, (currentReps + deltaReps).coerceIn(0, 999))
     }
 
+    fun onSetNoteChanged(exerciseIndex: Int, setIndex: Int, note: String) {
+        updateDraft(flushImmediately = false) { session ->
+            session.copy(
+                exercises = ActiveWorkoutEngine.updateSetNote(
+                    exercises = session.exercises,
+                    exerciseIndex = exerciseIndex,
+                    setIndex = setIndex,
+                    note = note.trim().takeIf { it.isNotEmpty() },
+                ),
+            )
+        }
+    }
+
     fun onToggleSetComplete(exerciseIndex: Int, setIndex: Int) {
         val draft = localDraft.value ?: return
         val targetEx = draft.exercises.getOrNull(exerciseIndex) ?: return

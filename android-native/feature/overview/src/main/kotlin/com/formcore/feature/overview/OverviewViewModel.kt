@@ -17,6 +17,8 @@ import com.formcore.core.model.ProgramStatus
 import com.formcore.core.model.SportSession
 import com.formcore.core.model.SportType
 import com.formcore.core.model.WeeklyScheduleDay
+import com.formcore.core.model.WorkoutSession
+import com.formcore.core.model.WorkoutSessionStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +36,7 @@ private data class OverviewLocalControls(
     val inspectingDateStr: String? = null,
     val activeSheet: OverviewSheetState? = null,
     val sportSheetError: String? = null,
+    val editStrengthError: String? = null,
     val statusMessage: String? = null,
 )
 
@@ -81,11 +84,11 @@ class OverviewViewModel @Inject constructor(
                 }
                 val adaptiveLoadAnalysis = AdaptiveLoadEngine.analyzeAdaptiveLoad(
                     AdaptiveLoadAnalysisInput(
-                        workoutSessions = snapshot.workoutSessions,
-                        sportSessions = snapshot.sportSessions,
-                        wellbeingCheckins = snapshot.wellbeingCheckins,
+                        workouts = snapshot.workoutSessions,
+                        sports = snapshot.sportSessions,
+                        checkins = snapshot.wellbeingCheckins,
                         programs = snapshot.programs,
-                        history = snapshot.adaptiveHistory,
+                        recommendationHistory = snapshot.adaptiveHistory,
                         now = today,
                     ),
                 )
@@ -105,12 +108,15 @@ class OverviewViewModel @Inject constructor(
                     weeklySchedule = snapshot.weeklySchedule,
                     workoutSessions = snapshot.workoutSessions,
                     sportSessions = snapshot.sportSessions,
+                    customExercises = snapshot.customExercises,
+                    userProfile = snapshot.userProfile,
                     adaptiveLoadAnalysis = adaptiveLoadAnalysis,
                     activeProgram = activeProgram,
                     nextWorkout = nextWorkout,
                     inspectingDay = inspectingSquare,
                     activeSheet = controls.activeSheet,
                     sportSheetError = controls.sportSheetError,
+                    editStrengthError = controls.editStrengthError,
                     statusMessage = controls.statusMessage,
                     isMotionReduced = settings.reducedMotion || settings.animationMode != AnimationMode.FULL,
                 )
@@ -173,7 +179,46 @@ class OverviewViewModel @Inject constructor(
             it.copy(
                 activeSheet = null,
                 sportSheetError = null,
+                editStrengthError = null,
             )
+        }
+    }
+
+    fun onOpenEditStrengthSession(session: WorkoutSession) {
+        if (session.status != WorkoutSessionStatus.COMPLETED) {
+            localControls.update {
+                it.copy(statusMessage = "Редактировать можно только завершённые тренировки.")
+            }
+            return
+        }
+        localControls.update {
+            it.copy(
+                activeSheet = OverviewSheetState.EditStrengthSessionSheet(session = session),
+                sportSheetError = null,
+                editStrengthError = null,
+            )
+        }
+    }
+
+    fun onSaveEditedStrengthSession(session: WorkoutSession) {
+        viewModelScope.launch {
+            overviewRepository.updateCompletedStrengthSession(session)
+                .onSuccess { updated ->
+                    localControls.update {
+                        it.copy(
+                            activeSheet = null,
+                            editStrengthError = null,
+                            statusMessage = "Тренировка «${updated.name}» обновлена.",
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    localControls.update {
+                        it.copy(
+                            editStrengthError = err.message ?: "Не удалось сохранить изменения тренировки.",
+                        )
+                    }
+                }
         }
     }
 

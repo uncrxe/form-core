@@ -1,5 +1,12 @@
 package com.formcore.feature.profile
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -37,6 +44,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Info
@@ -45,6 +53,7 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.ShowChart
@@ -53,6 +62,9 @@ import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -66,9 +78,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -85,12 +100,18 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.formcore.core.data.StorageHealthSummary
 import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormTheme
@@ -103,6 +124,7 @@ import com.formcore.core.domain.ExerciseProgressPoint
 import com.formcore.core.domain.HealthRestrictionPresets
 import com.formcore.core.domain.ProfileEngine
 import com.formcore.core.domain.ProfileLiftProgressionSummary
+import com.formcore.core.domain.ReminderScheduleCalculator
 import com.formcore.core.model.AccentColorMode
 import com.formcore.core.model.AppSettings
 import com.formcore.core.model.BodyMeasurement
@@ -893,6 +915,42 @@ fun SettingsSheet(
     onDismiss: () -> Unit,
 ) {
     val colors = FormTheme.colors
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    fun checkPostPermission(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+
+    var hasPostPermission by remember { mutableStateOf(checkPostPermission()) }
+    var osNotificationsEnabled by remember {
+        mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled())
+    }
+    var showCustomTimeDialog by remember { mutableStateOf(false) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasPostPermission = checkPostPermission()
+                osNotificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        hasPostPermission = granted
+        osNotificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1094,7 +1152,7 @@ fun SettingsSheet(
             // 3. Notifications
             if (ProfileEngine.matchesSettingsSearch(
                     searchQuery,
-                    "уведомления", "напоминания", "время",
+                    "уведомления", "напоминания", "время", "силовые", "спорт", "расписание",
                 )
             ) {
                 SectionLabel("Уведомления")
@@ -1108,27 +1166,121 @@ fun SettingsSheet(
                         SettingSwitchRow(
                             icon = Icons.Rounded.Notifications,
                             title = "Напоминания о тренировках",
-                            subtitle = "Настройки вечерних уведомлений",
+                            subtitle = "Локальные напоминания по расписанию",
                             checked = settings.notificationsEnabled,
                             onCheckedChange = { checked ->
                                 onUpdateSettings { it.copy(notificationsEnabled = checked) }
+                                if (checked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasPostPermission) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
                             },
                         )
 
+                        if (settings.notificationsEnabled && (!hasPostPermission || !osNotificationsEnabled)) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = colors.warning.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.45f)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.WarningAmber,
+                                        contentDescription = null,
+                                        tint = colors.warning,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = if (!hasPostPermission) {
+                                            "Разрешите отправку уведомлений для получения напоминаний."
+                                        } else {
+                                            "Уведомления для приложения отключены в системных настройках."
+                                        },
+                                        color = colors.textPrimary,
+                                        fontSize = 11.sp,
+                                        lineHeight = 15.sp,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TextButton(
+                                        onClick = {
+                                            if (!hasPostPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                            } else {
+                                                runCatching {
+                                                    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    }
+                                                    context.startActivity(intent)
+                                                }
+                                            }
+                                        },
+                                    ) {
+                                        Text(
+                                            text = if (!hasPostPermission) "Разрешить" else "Настройки",
+                                            color = colors.mintPrimary,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         AnimatedVisibility(visible = settings.notificationsEnabled) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val presetTimes = listOf("09:00", "13:00", "18:00", "20:00")
+                            val isCustomTime = settings.reminderTime !in presetTimes
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 HorizontalDivider(color = colors.borderSubtle)
-                                Text(
-                                    text = "Время напоминания",
-                                    color = colors.textSecondary,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
+                                SettingSwitchRow(
+                                    icon = Icons.Rounded.FitnessCenter,
+                                    title = "Силовые тренировки",
+                                    subtitle = "Напоминать о силовых сессиях из расписания",
+                                    checked = settings.workoutReminders,
+                                    onCheckedChange = { checked ->
+                                        onUpdateSettings { it.copy(workoutReminders = checked) }
+                                    },
                                 )
+                                HorizontalDivider(color = colors.borderSubtle)
+                                SettingSwitchRow(
+                                    icon = Icons.Rounded.DirectionsRun,
+                                    title = "Спорт и расписание",
+                                    subtitle = "Напоминать о кардио и спортивных занятиях",
+                                    checked = settings.scheduledActivityReminders,
+                                    onCheckedChange = { checked ->
+                                        onUpdateSettings { it.copy(scheduledActivityReminders = checked) }
+                                    },
+                                )
+                                HorizontalDivider(color = colors.borderSubtle)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "Время напоминания",
+                                        color = colors.textSecondary,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    Text(
+                                        text = settings.reminderTime,
+                                        color = colors.mintPrimary,
+                                        style = TabularMetricStyle.copy(
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                    )
+                                }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
-                                    listOf("09:00", "13:00", "18:00", "20:00").forEach { time ->
+                                    presetTimes.forEach { time ->
                                         SelectableChip(
                                             label = time,
                                             selected = settings.reminderTime == time,
@@ -1139,10 +1291,160 @@ fun SettingsSheet(
                                         )
                                     }
                                 }
+                                SelectableChip(
+                                    label = if (isCustomTime) {
+                                        "Своё время (${settings.reminderTime})"
+                                    } else {
+                                        "Выбрать другое время..."
+                                    },
+                                    selected = isCustomTime,
+                                    onClick = { showCustomTimeDialog = true },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
                             }
                         }
                     }
                 }
+            }
+
+            if (showCustomTimeDialog) {
+                val parsed = remember(settings.reminderTime) {
+                    ReminderScheduleCalculator.parseReminderTime(settings.reminderTime)
+                }
+                var hour by remember(settings.reminderTime) { mutableIntStateOf(parsed.hour) }
+                var minute by remember(settings.reminderTime) { mutableIntStateOf(parsed.minute) }
+
+                AlertDialog(
+                    onDismissRequest = { showCustomTimeDialog = false },
+                    containerColor = colors.surfaceCard,
+                    titleContentColor = colors.textPrimary,
+                    textContentColor = colors.textSecondary,
+                    title = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Schedule,
+                                contentDescription = null,
+                                tint = colors.mintPrimary,
+                            )
+                            Text(
+                                text = "Время напоминания",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    },
+                    text = {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = ReminderScheduleCalculator.formatReminderTime(hour, minute),
+                                color = colors.mintPrimary,
+                                style = TabularMetricStyle.copy(
+                                    fontSize = 32.sp,
+                                    fontWeight = FontWeight.Black,
+                                ),
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                // Hour stepper
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text("Часы", fontSize = 11.sp, color = colors.textSecondary)
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        SelectableChip(
+                                            label = "−",
+                                            selected = false,
+                                            onClick = { hour = (hour + 23) % 24 },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        SelectableChip(
+                                            label = "+",
+                                            selected = false,
+                                            onClick = { hour = (hour + 1) % 24 },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+                                // Minute stepper (5-min steps + 1-min fine adjust)
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text("Минуты", fontSize = 11.sp, color = colors.textSecondary)
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        SelectableChip(
+                                            label = "−5",
+                                            selected = false,
+                                            onClick = { minute = (minute + 55) % 60 },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        SelectableChip(
+                                            label = "+5",
+                                            selected = false,
+                                            onClick = { minute = (minute + 5) % 60 },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                SelectableChip(
+                                    label = "−1 мин",
+                                    selected = false,
+                                    onClick = { minute = (minute + 59) % 60 },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                SelectableChip(
+                                    label = "+1 мин",
+                                    selected = false,
+                                    onClick = { minute = (minute + 1) % 60 },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                val formatted = ReminderScheduleCalculator.formatReminderTime(hour, minute)
+                                onUpdateSettings { it.copy(reminderTime = formatted) }
+                                showCustomTimeDialog = false
+                            },
+                            colors = ButtonDefaults.textButtonColors(contentColor = colors.mintPrimary),
+                        ) {
+                            Text("Применить", fontWeight = FontWeight.Bold)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            onClick = { showCustomTimeDialog = false },
+                            colors = ButtonDefaults.textButtonColors(contentColor = colors.textSecondary),
+                        ) {
+                            Text("Отмена")
+                        }
+                    },
+                )
             }
 
             // 4. Data Diagnostics & Full Reset

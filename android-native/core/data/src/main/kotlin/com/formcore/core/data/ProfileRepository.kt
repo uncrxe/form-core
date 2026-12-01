@@ -107,6 +107,7 @@ class DefaultProfileRepository @Inject constructor(
     private val exerciseCatalogDao: ExerciseCatalogDao,
     private val preferencesGateway: ProfilePreferencesGateway,
     private val databaseResetGateway: DatabaseResetGateway,
+    private val reminderCoordinator: ReminderCoordinator = NoOpReminderCoordinator,
 ) : ProfileRepository {
 
     override fun observeProfileWorkspace(): Flow<ProfileWorkspaceSnapshot> {
@@ -252,6 +253,7 @@ class DefaultProfileRepository @Inject constructor(
 
     override suspend fun updateSettings(transform: (AppSettings) -> AppSettings): Result<Unit> = runCatching {
         preferencesGateway.updateSettings(transform)
+        reminderCoordinator.syncScheduledReminders()
     }
 
     override suspend fun saveBodyMeasurement(measurement: BodyMeasurement): Result<BodyMeasurement> = runCatching {
@@ -299,5 +301,6 @@ class DefaultProfileRepository @Inject constructor(
     override suspend fun resetAllData(): Result<Unit> = runCatching {
         databaseResetGateway.clearAllTables()
         preferencesGateway.resetAllPreferences()
+        reminderCoordinator.cancelAllReminders()
     }
 }

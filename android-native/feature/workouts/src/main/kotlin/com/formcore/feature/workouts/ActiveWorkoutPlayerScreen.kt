@@ -38,15 +38,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.FormatListNumbered
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -56,6 +59,8 @@ import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Undo
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -118,6 +123,7 @@ import com.formcore.core.model.AppSettings
 import com.formcore.core.model.ExerciseCategoryKey
 import com.formcore.core.model.ExerciseLibraryItem
 import com.formcore.core.model.ExerciseSet
+import com.formcore.core.model.MuscleDefinitions
 import com.formcore.core.model.POST_WORKOUT_WELLBEING_LABELS
 import com.formcore.core.model.WorkoutExercise
 import com.formcore.core.model.WorkoutSession
@@ -151,6 +157,7 @@ fun ActiveWorkoutPlayerScreen(
     onDismissPendingWeightJump: () -> Unit,
     onRepsChanged: (Int, Int, Int) -> Unit,
     onAdjustReps: (Int, Int, Int) -> Unit,
+    onSetNoteChanged: (Int, Int, String) -> Unit = { _, _, _ -> },
     onToggleSetComplete: (Int, Int) -> Unit,
     onAddSet: (Int) -> Unit,
     onDeleteSet: (Int, Int) -> Unit,
@@ -180,6 +187,8 @@ fun ActiveWorkoutPlayerScreen(
     onConfirmCancel: () -> Unit,
     onDismissCancel: () -> Unit,
     onFlushState: () -> Unit,
+    soundEnabled: Boolean = true,
+    onToggleSound: () -> Unit = {},
     modifier: Modifier = Modifier,
     storageWarning: String? = null,
 ) {
@@ -195,6 +204,7 @@ fun ActiveWorkoutPlayerScreen(
     var invalidSetPair by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var restPickerTarget by remember { mutableStateOf<RestPickerTarget?>(null) }
     var showTechnique by remember(currentExercise?.id) { mutableStateOf(false) }
+    var showAnatomyFocusDialog by remember(currentExercise?.id) { mutableStateOf(false) }
     var focusedSetKey by remember(currentExercise?.id) { mutableStateOf<String?>(null) }
 
     val collapseWithBlur = {
@@ -254,6 +264,8 @@ fun ActiveWorkoutPlayerScreen(
             totalSets = totalSetsAll,
             elapsedSeconds = playerState.elapsedSeconds,
             isPaused = playerState.isWorkoutTimerPaused,
+            soundEnabled = soundEnabled,
+            onToggleSound = onToggleSound,
             onCollapse = collapseWithBlur,
             onTogglePause = onToggleWorkoutPause,
             onCancel = {
@@ -696,6 +708,12 @@ fun ActiveWorkoutPlayerScreen(
                             accent = colors.mintPrimary,
                             onClick = { restPickerTarget = RestPickerTarget.EXERCISE },
                         )
+                        SmallExerciseActionChip(
+                            label = "Мышцы",
+                            icon = Icons.Rounded.AccessibilityNew,
+                            accent = colors.mintSoft,
+                            onClick = { showAnatomyFocusDialog = true },
+                        )
                         if (!techniqueText.isNullOrBlank()) {
                             SmallExerciseActionChip(
                                 label = if (showTechnique) "Скрыть технику" else "Техника",
@@ -834,6 +852,7 @@ fun ActiveWorkoutPlayerScreen(
                                 onAdjustWeight = { delta -> onAdjustWeight(currentIdx, setIdx, delta) },
                                 onRepsChanged = { r -> onRepsChanged(currentIdx, setIdx, r) },
                                 onAdjustReps = { delta -> onAdjustReps(currentIdx, setIdx, delta) },
+                                onSetNoteChanged = { note -> onSetNoteChanged(currentIdx, setIdx, note) },
                                 onToggleComplete = { onToggleSetComplete(currentIdx, setIdx) },
                                 onDeleteSet = {
                                     if (focusedSetKey == setStableKey) {
@@ -972,6 +991,17 @@ fun ActiveWorkoutPlayerScreen(
                                         fontWeight = FontWeight.Black,
                                     ),
                                 )
+                                IconButton(
+                                    onClick = onToggleSound,
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = if (soundEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
+                                        contentDescription = if (soundEnabled) "Отключить звук таймера" else "Включить звук таймера",
+                                        tint = if (soundEnabled) colors.mintPrimary else colors.textSecondary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
 
                             LinearProgressIndicator(
@@ -1270,6 +1300,129 @@ fun ActiveWorkoutPlayerScreen(
             },
         )
     }
+
+    if (showAnatomyFocusDialog && currentExercise != null) {
+        val primaryDef = MuscleDefinitions.ALL[currentExercise.targetMuscle]
+        val secondaryDefs = currentExercise.secondaryMuscles.mapNotNull { raw ->
+            val group = MuscleNormalizer.normalizeMuscleKeyPure(raw)
+            val label = MuscleNormalizer.displayNameRu(raw)
+            val def = group?.let { MuscleDefinitions.ALL[it] }
+            Triple(label, def?.locationRu, def?.functionRu)
+        }
+        AlertDialog(
+            onDismissRequest = { showAnatomyFocusDialog = false },
+            containerColor = colors.emeraldCanvas,
+            titleContentColor = colors.emeraldTextPrimary,
+            textContentColor = colors.emeraldTextSecondary,
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AccessibilityNew,
+                        contentDescription = null,
+                        tint = colors.mintPrimary,
+                    )
+                    Text(
+                        text = "Анатомический фокус",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = currentExercise.name,
+                        color = colors.emeraldTextPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.emeraldInset,
+                        border = BorderStroke(1.dp, colors.mintGlowBorder),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = "Основная мышца: ${primaryDef?.nameRu ?: MuscleNormalizer.displayNameRu(currentExercise.targetMuscle.rawKey)}",
+                                color = colors.mintPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            if (primaryDef != null) {
+                                Text(
+                                    text = primaryDef.locationRu,
+                                    color = colors.emeraldTextSecondary,
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                )
+                                Text(
+                                    text = "Функция: ${primaryDef.functionRu}",
+                                    color = colors.emeraldTextPrimary,
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                )
+                            }
+                        }
+                    }
+
+                    if (secondaryDefs.isNotEmpty()) {
+                        Text(
+                            text = "Вторичные / синергисты",
+                            color = colors.emeraldSubCaption,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        secondaryDefs.forEach { (label, _, fn) ->
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = colors.emeraldInset,
+                                border = BorderStroke(1.dp, colors.emeraldBorder),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = colors.emeraldTextPrimary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    if (!fn.isNullOrBlank()) {
+                                        Text(
+                                            text = fn,
+                                            color = colors.emeraldTextSecondary,
+                                            fontSize = 11.sp,
+                                            lineHeight = 15.sp,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { showAnatomyFocusDialog = false },
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.emeraldAccent),
+                ) {
+                    Text("Понятно", fontWeight = FontWeight.Bold)
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -1281,6 +1434,8 @@ private fun PlayerTopHeaderBar(
     totalSets: Int,
     elapsedSeconds: Int,
     isPaused: Boolean,
+    soundEnabled: Boolean,
+    onToggleSound: () -> Unit,
     onCollapse: () -> Unit,
     onTogglePause: () -> Unit,
     onCancel: () -> Unit,
@@ -1365,6 +1520,18 @@ private fun PlayerTopHeaderBar(
         }
 
         IconButton(
+            onClick = onToggleSound,
+            modifier = Modifier.size(36.dp),
+        ) {
+            Icon(
+                imageVector = if (soundEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
+                contentDescription = if (soundEnabled) "Звук таймера включён" else "Звук таймера выключен",
+                tint = if (soundEnabled) colors.mintPrimary else colors.textSecondary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+
+        IconButton(
             onClick = onCancel,
             modifier = Modifier.size(40.dp),
         ) {
@@ -1413,6 +1580,7 @@ private fun ActiveSetRowCard(
     onAdjustWeight: (Double) -> Unit,
     onRepsChanged: (Int) -> Unit,
     onAdjustReps: (Int) -> Unit,
+    onSetNoteChanged: (String) -> Unit,
     onToggleComplete: () -> Unit,
     onDeleteSet: () -> Unit,
 ) {
@@ -1431,6 +1599,18 @@ private fun ActiveSetRowCard(
     var weightFocused by remember(exerciseKey, setKey) { mutableStateOf(false) }
     var lastObservedWeightKg by remember(exerciseKey, setKey) { mutableStateOf(set.weightKg) }
     var isDeleting by remember(exerciseKey, setKey) { mutableStateOf(false) }
+    var noteText by remember(exerciseKey, setKey) { mutableStateOf(set.note.orEmpty()) }
+    var noteFocused by remember(exerciseKey, setKey) { mutableStateOf(false) }
+    var showNoteInput by remember(exerciseKey, setKey) { mutableStateOf(!set.note.isNullOrBlank()) }
+
+    LaunchedEffect(exerciseKey, setKey, set.note, noteFocused) {
+        if (!noteFocused && noteText != set.note.orEmpty()) {
+            noteText = set.note.orEmpty()
+        }
+        if (!set.note.isNullOrBlank() && !showNoteInput) {
+            showNoteInput = true
+        }
+    }
 
     LaunchedEffect(exerciseKey, setKey, set.weightKg, weightFocused, bodyweightOnly, allowExtraWeight) {
         val externalChange = set.weightKg != lastObservedWeightKg
@@ -1744,6 +1924,68 @@ private fun ActiveSetRowCard(
                         )
                     }
                 }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    onClick = { showNoteInput = !showNoteInput },
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color.Transparent,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.EditNote,
+                            contentDescription = null,
+                            tint = if (showNoteInput || !set.note.isNullOrBlank()) colors.mintPrimary else colors.textSecondary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = if (showNoteInput) "Скрыть заметку" else "Заметка к подходу",
+                            color = if (!set.note.isNullOrBlank()) colors.mintSoft else colors.textSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = showNoteInput) {
+                OutlinedTextField(
+                    value = noteText,
+                    onValueChange = { raw ->
+                        val next = raw.take(160)
+                        noteText = next
+                        onSetNoteChanged(next)
+                    },
+                    placeholder = {
+                        Text(
+                            text = "Техника, ощущения, пауза, запас...",
+                            color = colors.textMuted,
+                            fontSize = 11.sp,
+                        )
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = colors.mintPrimary,
+                        unfocusedBorderColor = colors.borderElevated,
+                        focusedContainerColor = colors.surfaceElevated,
+                        unfocusedContainerColor = colors.surfaceElevated,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { fs -> noteFocused = fs.isFocused },
+                )
             }
         }
     }
@@ -2485,6 +2727,7 @@ private fun SummaryStatItem(
 fun WorkoutCompletionDialog(
     session: WorkoutSession,
     onSelectWellbeing: (Int) -> Unit,
+    onGoToHistory: () -> Unit = {},
     onSkip: () -> Unit,
 ) {
     val colors = FormTheme.colors
@@ -2607,6 +2850,22 @@ fun WorkoutCompletionDialog(
 
                     FormPrimaryMintButton(onClick = { onSelectWellbeing(selectedRating) }) {
                         Text("Сохранить оценку", fontWeight = FontWeight.ExtraBold)
+                    }
+
+                    FormElevatedActionButton(onClick = onGoToHistory) {
+                        Icon(
+                            imageVector = Icons.Rounded.History,
+                            contentDescription = null,
+                            tint = colors.mintPrimary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "К истории тренировок",
+                            color = colors.emeraldTextPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
 
                     TextButton(onClick = onSkip) {

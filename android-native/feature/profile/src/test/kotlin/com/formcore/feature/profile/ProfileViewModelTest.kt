@@ -265,4 +265,32 @@ class ProfileViewModelTest {
 
         job.cancel()
     }
+
+    @Test
+    fun `notification toggles and custom reminderTime update settings cleanly`() = runTest {
+        val repo = FakeProfileRepository(sampleSnapshot())
+        val vm = ProfileViewModel(ProfileUseCases(repo)).apply {
+            nowProvider = { LocalDate.of(2026, 11, 25) }
+        }
+        val job = launch { vm.uiState.collect {} }
+        runCurrent()
+
+        vm.onUpdateSettings {
+            it.copy(
+                notificationsEnabled = true,
+                workoutReminders = false,
+                scheduledActivityReminders = true,
+                reminderTime = "07:45",
+            )
+        }
+        runCurrent()
+
+        val s = vm.uiState.value.settings
+        assertTrue(s.notificationsEnabled)
+        assertFalse(s.workoutReminders)
+        assertTrue(s.scheduledActivityReminders)
+        assertEquals("07:45", s.reminderTime)
+
+        job.cancel()
+    }
 }

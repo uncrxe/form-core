@@ -69,6 +69,7 @@ fun DayDetailsSheetContent(
     onStartWorkoutForDay: () -> Unit,
     onAddSportSession: (String) -> Unit,
     onEditSportSession: (SportSession) -> Unit,
+    onEditStrengthSession: (WorkoutSession) -> Unit,
     onDeleteSportSession: (String) -> Unit,
     onDeleteStrengthSession: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -400,16 +401,29 @@ fun DayDetailsSheetContent(
                                 }
                             }
 
-                            IconButton(
-                                onClick = { onDeleteStrengthSession(sess.id) },
-                                modifier = Modifier.size(28.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Delete,
-                                    contentDescription = "Удалить силовую сессию",
-                                    tint = colors.textSecondary,
-                                    modifier = Modifier.size(16.dp),
-                                )
+                            Row {
+                                IconButton(
+                                    onClick = { onEditStrengthSession(sess) },
+                                    modifier = Modifier.size(28.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = "Редактировать силовую сессию",
+                                        tint = colors.mintPrimary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onDeleteStrengthSession(sess.id) },
+                                    modifier = Modifier.size(28.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Delete,
+                                        contentDescription = "Удалить силовую сессию",
+                                        tint = colors.textSecondary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                             }
                         }
 

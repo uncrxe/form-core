@@ -76,6 +76,28 @@ class StatisticsViewModelTest {
 
         override fun observeStatisticsData(): Flow<StatisticsSnapshot> = flow
 
+        override suspend fun updateCompletedStrengthSession(session: WorkoutSession): Result<WorkoutSession> {
+            val current = flow.value.workoutSessions.firstOrNull { it.id == session.id }
+                ?: return Result.failure(IllegalStateException("Запись тренировки не найдена."))
+            if (current.status != WorkoutSessionStatus.COMPLETED) {
+                return Result.failure(IllegalStateException("Редактирование доступно только для завершённых тренировок."))
+            }
+            flow.value = flow.value.copy(
+                workoutSessions = flow.value.workoutSessions.map { if (it.id == session.id) session else it },
+            )
+            return Result.success(session)
+        }
+
+        override suspend fun saveSportSession(session: SportSession): Result<SportSession> {
+            if (session.title.isBlank()) {
+                return Result.failure(IllegalArgumentException("Укажите название активности."))
+            }
+            flow.value = flow.value.copy(
+                sportSessions = flow.value.sportSessions.filterNot { it.id == session.id } + session,
+            )
+            return Result.success(session)
+        }
+
         override suspend fun deleteStrengthSession(sessionId: String) {
             deletedStrengthIds.add(sessionId)
             flow.value = flow.value.copy(
@@ -343,6 +365,51 @@ class StatisticsViewModelTest {
 
         assertEquals(1, vm.uiState.value.adaptiveHistory.size)
         assertTrue(vm.uiState.value.statusMessage?.contains("Жим лёжа") == true)
+
+        job.cancel()
+    }
+
+    @Test
+    fun `editing completed strength and sport sessions updates state while rejecting in-progress drafts`() = runTest {
+        val repo = FakeStatisticsRepository(sampleSnapshot())
+        val vm = StatisticsViewModel(repo, FakeSettingsRepository()).apply {
+            nowProvider = { today }
+            nowMsProvider = { nowMs }
+        }
+        val job = launch { vm.uiState.collect {} }
+        runCurrent()
+
+        val draft = repo.flow.value.workoutSessions.first { it.id == "s_draft" }
+        vm.onOpenEditStrengthSession(draft)
+        runCurrent()
+        assertNull(vm.uiState.value.editingStrengthSession)
+        assertNotNull(vm.uiState.value.sessionEditError)
+
+        val completed = repo.flow.value.workoutSessions.first { it.id == "s_recent" }
+        vm.onOpenEditStrengthSession(completed)
+        runCurrent()
+        assertEquals("s_recent", vm.uiState.value.editingStrengthSession?.id)
+
+        vm.onSaveEditedStrengthSession(completed.copy(name = "Грудь и трицепс (обновлено)"))
+        runCurrent()
+        assertNull(vm.uiState.value.editingStrengthSession)
+        assertEquals(
+            "Грудь и трицепс (обновлено)",
+            repo.flow.value.workoutSessions.first { it.id == "s_recent" }.name,
+        )
+
+        val sport = repo.flow.value.sportSessions.first { it.id == "sp_run" }
+        vm.onOpenEditSportSession(sport)
+        runCurrent()
+        assertEquals("sp_run", vm.uiState.value.editingSportSession?.id)
+
+        vm.onSaveEditedSportSession(sport.copy(title = "Интервальный бег", actualDurationMinutes = 40))
+        runCurrent()
+        assertNull(vm.uiState.value.editingSportSession)
+        assertEquals(
+            "Интервальный бег",
+            repo.flow.value.sportSessions.first { it.id == "sp_run" }.title,
+        )
 
         job.cancel()
     }

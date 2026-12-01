@@ -267,6 +267,7 @@ class DefaultWorkoutsRepository(
     private val exerciseCatalogDao: ExerciseCatalogDao,
     private val preferencesDataStore: WorkoutsPreferencesGateway,
     persistenceDispatcher: CoroutineDispatcher,
+    private val reminderCoordinator: ReminderCoordinator = NoOpReminderCoordinator,
 ) : WorkoutsRepository {
 
     @Inject
@@ -279,6 +280,7 @@ class DefaultWorkoutsRepository(
         profileDetailsDao: ProfileDetailsDao,
         exerciseCatalogDao: ExerciseCatalogDao,
         preferencesDataStore: WorkoutsPreferencesGateway,
+        reminderCoordinator: ReminderCoordinator,
     ) : this(
         workoutProgramDao = workoutProgramDao,
         workoutSessionDao = workoutSessionDao,
@@ -289,6 +291,7 @@ class DefaultWorkoutsRepository(
         exerciseCatalogDao = exerciseCatalogDao,
         preferencesDataStore = preferencesDataStore,
         persistenceDispatcher = Dispatchers.IO,
+        reminderCoordinator = reminderCoordinator,
     )
 
     private val persistenceScope = CoroutineScope(SupervisorJob() + persistenceDispatcher)
@@ -616,6 +619,7 @@ class DefaultWorkoutsRepository(
         )
         weeklyScheduleDao.upsertSchedule(synced.map { it.toEntity() })
         saveProgram(program.copy(weeklySchedule = synced), makePrimaryActive = false)
+        reminderCoordinator.syncScheduledReminders()
     }
 
     override suspend fun generateLocalProgram(
@@ -1110,6 +1114,7 @@ class DefaultWorkoutsRepository(
                             lastStorageWarning.value =
                                 "Тренировка сохранена, но не удалось очистить локальный кэш черновика: ${dsErr.message ?: "ошибка DataStore"}"
                         }
+                        reminderCoordinator.syncScheduledReminders()
                     }
                     command.result.complete(finalizedResult)
                 } catch (t: Throwable) {

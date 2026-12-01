@@ -46,7 +46,8 @@ object RestTimerEngine {
 
     fun isExpired(state: RestTimerState?, nowMs: Long): Boolean {
         if (state == null) return false
-        if (state.pausedRemainingSeconds != null) return state.pausedRemainingSeconds <= 0
+        val paused = state.pausedRemainingSeconds
+        if (paused != null) return paused <= 0
         val endMs = state.endTimestampMs ?: return false
         return nowMs >= endMs
     }
@@ -255,6 +256,24 @@ object ActiveWorkoutEngine {
                 sets = ex.sets.mapIndexed { sIdx, st ->
                     if (sIdx != setIndex) st
                     else st.copy(reps = clamped, isAutoFilled = false)
+                },
+            )
+        }
+    }
+
+    fun updateSetNote(
+        exercises: List<WorkoutExercise>,
+        exerciseIndex: Int,
+        setIndex: Int,
+        note: String?,
+    ): List<WorkoutExercise> {
+        val targetEx = exercises.getOrNull(exerciseIndex) ?: return exercises
+        if (setIndex !in targetEx.sets.indices) return exercises
+        return exercises.mapIndexed { idx, ex ->
+            if (idx != exerciseIndex) ex
+            else ex.copy(
+                sets = ex.sets.mapIndexed { sIdx, st ->
+                    if (sIdx != setIndex) st else st.copy(note = note)
                 },
             )
         }

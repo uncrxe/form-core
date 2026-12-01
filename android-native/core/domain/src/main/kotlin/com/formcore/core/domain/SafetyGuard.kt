@@ -36,6 +36,7 @@ data class SafetyCheckInput(
     val proposedWeightKg: Double? = null,
     val previousBestWeightKg: Double? = null,
     val hasInvalidWellbeingInput: Boolean = false,
+    val minPlateStepKg: Double = 0.0,
 )
 
 data class SafetyEvaluation(
@@ -301,14 +302,20 @@ object SafetyGuard {
                     "Введён аномально высокий скачок веса (${input.previousBestWeightKg} → ${input.proposedWeightKg} кг) — требуется ручное подтверждение пользователя.",
                 )
             } else if (ratio - 1.0 > TrainingEngineConfig.Progression.MAX_WEIGHT_STEP_RATIO) {
-                val pct = ((ratio - 1.0) * 100.0).roundToInt()
-                vetoReasons.add(
-                    if (conservativeMode) {
-                        "Консервативный режим: повышение веса на $pct% превышает безопасный шаг (~5%) — автоматическое повышение заблокировано."
-                    } else {
-                        "Повышение веса на $pct% превышает безопасный шаг (~5%) — автоматическое повышение заблокировано."
-                    },
-                )
+                val deltaKg = input.proposedWeightKg - input.previousBestWeightKg
+                val isSingleMinimalStep = input.minPlateStepKg > 0.0 &&
+                    deltaKg <= input.minPlateStepKg + 1e-6 &&
+                    ratio - 1.0 <= 0.08
+                if (!isSingleMinimalStep) {
+                    val pct = ((ratio - 1.0) * 100.0).roundToInt()
+                    vetoReasons.add(
+                        if (conservativeMode) {
+                            "Консервативный режим: повышение веса на $pct% превышает безопасный шаг (~5%) — автоматическое повышение заблокировано."
+                        } else {
+                            "Повышение веса на $pct% превышает безопасный шаг (~5%) — автоматическое повышение заблокировано."
+                        },
+                    )
+                }
             }
         }
 
@@ -986,7 +993,8 @@ object SafetyGuard {
                 if (!matchesExerciseRecord(ex.exerciseId, ex.name, ex.targetMuscle.rawKey)) continue
 
                 val completedSets = ex.sets.filter {
-                    it.completed && it.weightKg != null && it.weightKg.isFinite() && it.weightKg >= 0.0
+                    val w = it.weightKg
+                    it.completed && w != null && w.isFinite() && w >= 0.0
                 }
                 if (completedSets.isEmpty()) continue
                 foundInSession = true
@@ -1249,6 +1257,19 @@ object SafetyGuard {
             ),
         )
 
+        val bwEquivalentKg = if (enriched.isBodyweight == true) {
+            CoreMath.getBodyweightEquivalentKg(data.profile?.weightKg).coerceAtLeast(0).toDouble()
+        } else {
+            0.0
+        }
+        val effectiveProposedForCheck = proposedWeightKg + bwEquivalentKg
+        val effectiveBaseForCheck = comparisonBase + bwEquivalentKg
+        val minPlateStep = if (bwEquivalentKg > 0.0) {
+            TrainingEngineConfig.Progression.DEFAULT_MIN_WEIGHT_STEP_KG
+        } else {
+            0.0
+        }
+
         val evaluation = if (isIncreasingAboveBaseline) {
             attachFreshness(
                 evaluateSafetyGuard(
@@ -1259,9 +1280,10 @@ object SafetyGuard {
                         generalPainLevel = context.generalPainLevel,
                         daysSinceLastSession = effectiveBreakDays,
                         hadRepDropRecently = effectiveRepDrop,
-                        proposedWeightKg = proposedWeightKg,
-                        previousBestWeightKg = comparisonBase,
+                        proposedWeightKg = effectiveProposedForCheck,
+                        previousBestWeightKg = effectiveBaseForCheck,
                         hasInvalidWellbeingInput = context.hasInvalidWellbeingInput,
+                        minPlateStepKg = minPlateStep,
                     ),
                 ),
             )

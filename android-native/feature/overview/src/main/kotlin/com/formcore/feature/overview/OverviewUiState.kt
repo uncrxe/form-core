@@ -5,9 +5,11 @@ import com.formcore.core.model.AnnualCalendarData
 import com.formcore.core.model.AnnualCalendarSquare
 import com.formcore.core.model.CalendarDayStatus
 import com.formcore.core.model.DayActivityItem
+import com.formcore.core.model.ExerciseLibraryItem
 import com.formcore.core.model.HeatmapDayStatus
 import com.formcore.core.model.ProgramWorkoutDay
 import com.formcore.core.model.SportSession
+import com.formcore.core.model.UserProfile
 import com.formcore.core.model.WeeklyScheduleDay
 import com.formcore.core.model.WorkoutProgram
 import com.formcore.core.model.WorkoutSession
@@ -23,6 +25,10 @@ sealed interface OverviewSheetState {
 
     data class DayDetailsSheet(
         val dateIso: String,
+    ) : OverviewSheetState
+
+    data class EditStrengthSessionSheet(
+        val session: WorkoutSession,
     ) : OverviewSheetState
 }
 
@@ -46,12 +52,15 @@ data class OverviewUiState(
     val weeklySchedule: List<WeeklyScheduleDay> = emptyList(),
     val workoutSessions: List<WorkoutSession> = emptyList(),
     val sportSessions: List<SportSession> = emptyList(),
+    val customExercises: List<ExerciseLibraryItem> = emptyList(),
+    val userProfile: UserProfile? = null,
     val adaptiveLoadAnalysis: AdaptiveLoadAnalysis? = null,
     val activeProgram: WorkoutProgram? = null,
     val nextWorkout: ProgramWorkoutDay? = null,
     val inspectingDay: AnnualCalendarSquare? = null,
     val activeSheet: OverviewSheetState? = null,
     val sportSheetError: String? = null,
+    val editStrengthError: String? = null,
     val statusMessage: String? = null,
     val isMotionReduced: Boolean = false,
 ) {

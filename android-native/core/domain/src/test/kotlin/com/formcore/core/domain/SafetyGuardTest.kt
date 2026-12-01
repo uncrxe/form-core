@@ -24,7 +24,7 @@ class SafetyGuardTest {
         assertTrue(eval.conservativeMode)
         assertFalse(eval.allowFailureSets)
         assertTrue(eval.allowWeightIncrease)
-        assertTrue(eval.advisories.any { it.contains("Консервативный режим") })
+        assertTrue(eval.advisories.any { it.contains("консервативный режим", ignoreCase = true) })
     }
 
     @Test

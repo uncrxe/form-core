@@ -158,6 +158,19 @@ class OverviewViewModelTest {
             snapshotFlow.value = snapshotFlow.value.copy(weeklySchedule = schedule)
         }
 
+        override suspend fun updateCompletedStrengthSession(session: WorkoutSession): Result<WorkoutSession> {
+            val cur = snapshotFlow.value
+            val existing = cur.workoutSessions.firstOrNull { it.id == session.id }
+                ?: return Result.failure(IllegalStateException("Запись тренировки не найдена."))
+            if (existing.status != WorkoutSessionStatus.COMPLETED) {
+                return Result.failure(IllegalStateException("Редактирование доступно только для завершённых тренировок."))
+            }
+            snapshotFlow.value = cur.copy(
+                workoutSessions = cur.workoutSessions.map { if (it.id == session.id) session else it },
+            )
+            return Result.success(session)
+        }
+
         override suspend fun deleteStrengthSession(sessionId: String) {
             val cur = snapshotFlow.value
             snapshotFlow.value = cur.copy(
@@ -448,6 +461,49 @@ class OverviewViewModelTest {
         assertNull(vm.uiState.value.activeSheet)
         assertNull(vm.uiState.value.sportSheetError)
         assertEquals(1, vm.uiState.value.sportSessions.size)
+        collector.cancel()
+    }
+
+    @Test
+    fun `editing completed strength session from overview updates state and rejects in-progress draft`() = runTest {
+        val todayIso = DateUtils.formatLocalIsoDate(LocalDate.now())
+        val completed = WorkoutSession(
+            id = "ws_done",
+            name = "Ноги",
+            date = todayIso,
+            startTime = "18:00",
+            durationMinutes = 50,
+            status = WorkoutSessionStatus.COMPLETED,
+        )
+        val inProgress = WorkoutSession(
+            id = "ws_draft",
+            name = "Черновик",
+            date = todayIso,
+            startTime = "19:00",
+            durationMinutes = 10,
+            status = WorkoutSessionStatus.IN_PROGRESS,
+        )
+        val repo = FakeOverviewRepository(
+            programs = emptyList(),
+            workoutSessions = listOf(completed, inProgress),
+        )
+        val vm = OverviewViewModel(repo, FakeSettingsRepository())
+        val collector = backgroundScope.launch { vm.uiState.collect {} }
+        runCurrent()
+
+        vm.onOpenEditStrengthSession(inProgress)
+        runCurrent()
+        assertTrue(vm.uiState.value.activeSheet !is OverviewSheetState.EditStrengthSessionSheet)
+        assertNotNull(vm.uiState.value.editStrengthError)
+
+        vm.onOpenEditStrengthSession(completed)
+        runCurrent()
+        assertTrue(vm.uiState.value.activeSheet is OverviewSheetState.EditStrengthSessionSheet)
+
+        vm.onSaveEditedStrengthSession(completed.copy(name = "Ноги и кор (ред.)"))
+        runCurrent()
+        assertNull(vm.uiState.value.activeSheet)
+        assertEquals("Ноги и кор (ред.)", repo.snapshotFlow.value.workoutSessions.first { it.id == "ws_done" }.name)
         collector.cancel()
     }
 }
