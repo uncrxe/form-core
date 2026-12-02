@@ -1,19 +1,17 @@
 # FORM Core (Native Android)
 
-Нативное Android-приложение **FORM Core** (`com.formcore.app`) для персонального трекинга силовых и спортивных тренировок, планирования программ, анализа мышечной нагрузки и статистики прогресса.
-
-> **Стратегия разработки:** Основной целевой платформой является нативное приложение на **Kotlin + Jetpack Compose** в каталоге `android-native/`. Веб-версия (`src/`, `server.ts`, Vite) временно сохранена в корне репозитория исключительно как среда визуального проектирования UI и интерактивного Preview.
+Нативное Android-приложение **FORM Core** (`com.formcore.app`) для персонального трекинга силовых и спортивных тренировок, планирования программ, анализа мышечной нагрузки и статистики прогресса на **Kotlin + Jetpack Compose**.
 
 ## Технологический стек
 
 - **Язык и UI:** Kotlin `2.1.0`, Jetpack Compose (Compose BOM `2025.02.00`), Material 3
 - **Архитектура:** Multi-module Clean Architecture + MVVM + UDF + Kotlin Coroutines / Flow
 - **DI:** Hilt `2.54` (`@HiltAndroidApp`, `@AndroidEntryPoint`, `@HiltViewModel`)
-- **Хранение данных:** Room `2.6.1` (`FormDatabase` v2 с `MIGRATION_1_2`) + Jetpack DataStore `1.1.2`
+- **Хранение данных:** Room `2.6.1` (`FormDatabase`) + Jetpack DataStore `1.1.2`
 - **Фоновые задачи и уведомления:** WorkManager `2.10.0` + `NotificationChannel` (`POST_NOTIFICATIONS` для Android 13+)
 - **Сборка:** Gradle `8.10.2`, Android Gradle Plugin `8.7.3`, JDK 17, `compileSdk = 35`, `targetSdk = 35`, `minSdk = 26`
 
-## Структура модулей (`android-native/`)
+## Структура модулей
 
 | Модуль | Назначение |
 | :--- | :--- |
@@ -35,7 +33,7 @@
 
 Требования: **JDK 17** и **Android SDK 35** (`ANDROID_HOME`).
 
-Из каталога `android-native/`:
+Из корневого каталога проекта:
 
 ```bash
 # Запустить все unit-тесты (JVM + Debug + Release)
@@ -49,9 +47,6 @@
 ```
 
 Готовые артефакты сборки:
-- `android-native/app/build/outputs/apk/debug/app-debug.apk`
-- `android-native/app/build/outputs/apk/release/app-release-unsigned.apk`
+- `app/build/outputs/apk/debug/app-debug.apk`
+- `app/build/outputs/apk/release/app-release-unsigned.apk`
 
-## CI / GitHub Actions
-
-Автоматическая сборка, прогон unit-тестов, Android Lint и загрузка артефакта `form-core-native-debug-apk` настроены в `.github/workflows/android-native.yml`.
