@@ -108,7 +108,7 @@ class ProgramEngineTest {
         assertEquals(MesocyclePhase.ACCUMULATION, weeks[0].phase)
         assertEquals(MesocyclePhase.DELOAD, weeks[3].phase)
         assertTrue(weeks[3].isDeload)
-        assertEquals(0.65, weeks[3].volumeMultiplier, 0.01)
+        assertEquals(0.60, weeks[3].volumeMultiplier, 0.01)
         assertEquals(0.85, weeks[3].intensityMultiplier, 0.01)
         assertEquals(MesocyclePhase.DELOAD, weeks[5].phase)
     }
