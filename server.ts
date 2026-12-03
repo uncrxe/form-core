@@ -1,10 +1,20 @@
 import express from 'express';
+import fs from 'fs';
 import path from 'path';
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = 3000;
+const RELEASE_APK_PATH = path.resolve(process.cwd(), 'app/build/outputs/apk/release/app-release.apk');
 
 app.use(express.json());
+
+app.get('/download/form-core-release.apk', (_req, res) => {
+  if (!fs.existsSync(RELEASE_APK_PATH)) {
+    res.status(404).send('Release APK not found. Run ./gradlew :app:assembleRelease first.');
+    return;
+  }
+  res.download(RELEASE_APK_PATH, 'form-core-release.apk');
+});
 
 // Serve static landing page for FORM Core Android
 app.get('/', (req, res) => {
@@ -77,6 +87,10 @@ app.get('/', (req, res) => {
                     Репозиторий FORM Core полностью переведен на нативную архитектуру Android. Приложение разработано с использованием Clean Architecture (Multi-module), MVVM, Jetpack Compose, Hilt, Room и Kotlin Flow.
                 </p>
                 <div class="flex flex-wrap gap-4 pt-2">
+                    <a href="/download/form-core-release.apk" class="inline-flex items-center space-x-2 px-5 py-3 rounded-xl bg-mint text-canvas font-bold text-sm hover:bg-mint-dark transition shadow-lg shadow-mint/20">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                        <span>Скачать Release APK</span>
+                    </a>
                     <div class="px-5 py-3 rounded-xl bg-card border border-gray-800/80 shadow-sm">
                         <div class="text-xs text-gray-400 font-medium">Архитектура</div>
                         <div class="text-sm font-bold text-white mt-0.5">Multi-Module UDF</div>
@@ -106,12 +120,12 @@ app.get('/', (req, res) => {
                     <div class="p-5 font-mono text-xs text-gray-300 space-y-2 overflow-x-auto">
                         <p class="text-mint">$ ./gradlew test --no-daemon</p>
                         <p class="text-gray-400">> Task :core:domain:test</p>
-                        <p class="text-gray-400">> Task :feature:workouts:test</p>
-                        <p class="text-mint font-semibold">BUILD SUCCESSFUL in 4.2s</p>
+                        <p class="text-gray-400">> Task :feature:programs:test</p>
+                        <p class="text-mint font-semibold">BUILD SUCCESSFUL</p>
                         <p class="text-mint mt-4">$ ./gradlew :app:assembleRelease --no-daemon</p>
                         <p class="text-gray-400">> Task :app:compileReleaseKotlin</p>
                         <p class="text-gray-400">> Task :app:minifyReleaseWithR8</p>
-                        <p class="text-mint font-bold">APK: app/build/outputs/apk/release/app-release-unsigned.apk</p>
+                        <p class="text-mint font-bold">APK: app/build/outputs/apk/release/app-release.apk</p>
                     </div>
                 </div>
             </div>
@@ -168,5 +182,5 @@ app.get('/', (req, res) => {
 });
 
 app.listen(Number(PORT), '0.0.0.0', () => {
-  console.log(\`FORM Core server running on port \${PORT}\`);
+  console.log(`FORM Core server running on port ${PORT}`);
 });

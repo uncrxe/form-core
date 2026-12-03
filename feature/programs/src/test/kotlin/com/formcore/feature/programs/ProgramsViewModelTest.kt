@@ -239,7 +239,7 @@ class ProgramsViewModelTest {
             applyPeriodizationAndProgressionUseCase = ApplyPeriodizationAndProgressionUseCase(repo),
             recommendExerciseStartingWeightUseCase = RecommendExerciseStartingWeightUseCase(),
             evaluateAutoCyclesUseCase = EvaluateAutoCyclesUseCase(repo),
-advanceProgramCycleUseCase = AdvanceProgramCycleUseCase(repo),
+            advanceProgramCycleUseCase = AdvanceProgramCycleUseCase(repo),
             savedStateHandle = SavedStateHandle(),
             computeDispatcher = mainDispatcherRule.testDispatcher,
             nowProvider = { LocalDate.of(2026, 4, 12) },
