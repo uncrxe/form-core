@@ -26,11 +26,16 @@ android {
     signingConfigs {
         create("release") {
             val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+                ?: System.getenv("KEYSTORE_PATH")
             if (!keystorePath.isNullOrBlank() && file(keystorePath).exists()) {
                 storeFile = file(keystorePath)
                 storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                    ?: System.getenv("KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                    ?: System.getenv("KEY_ALIAS")
                 keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+                    ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                    ?: System.getenv("KEYSTORE_PASSWORD")
             }
         }
     }
@@ -38,6 +43,7 @@ android {
     buildTypes {
         release {
             val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+                ?: System.getenv("KEYSTORE_PATH")
             val hasReleaseKeystore = !keystorePath.isNullOrBlank() && file(keystorePath).exists()
             signingConfig = if (hasReleaseKeystore) {
                 signingConfigs.getByName("release")
