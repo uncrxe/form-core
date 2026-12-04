@@ -73,7 +73,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.formcore.core.designsystem.AnimatedCountText
 import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
@@ -324,44 +323,12 @@ fun AnatomyScreen(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
-
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF0A1012))
-                            .border(1.dp, Color(0xFF1C2628), RoundedCornerShape(10.dp))
-                            .padding(2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        AnatomyAtlasViewMode.entries.forEach { mode ->
-                            val isActive = state.viewMode == mode
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (isActive) Color(0xFF11241C) else Color.Transparent)
-                                    .border(
-                                        width = if (isActive) 1.dp else 0.dp,
-                                        color = if (isActive) Color(0xFF2A5943) else Color.Transparent,
-                                        shape = RoundedCornerShape(8.dp),
-                                    )
-                                    .clickable { viewModel.onSelectViewMode(mode) }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                            ) {
-                                Text(
-                                    text = mode.labelRu,
-                                    color = if (isActive) colors.mintPrimary else colors.textSecondary,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-                        }
-                    }
                 }
 
                 Spacer(modifier = Modifier.height(6.dp))
 
                 AnatomyMapCanvas(
-                    viewMode = state.viewMode,
+                    viewMode = AnatomyAtlasViewMode.DUAL,
                     effectivePercentByRawKey = state.effectivePercentByRawKey,
                     selectedMuscleData = state.selectedMuscleData,
                     activeAnchor = state.activeAnchor,
@@ -374,26 +341,7 @@ fun AnatomyScreen(
             }
         }
 
-        // 3. Two Top Loaded Muscle Cards in Horizontal Row
-        item(key = "top_two_muscles") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                state.topTwoMuscles.forEachIndexed { idx, muscle ->
-                    TopMuscleCard(
-                        rank = idx + 1,
-                        muscle = muscle,
-                        isSelected = state.selectedMuscle == muscle.key,
-                        isMotionReduced = state.isMotionReduced,
-                        onClick = { viewModel.onSelectMuscle(muscle.key, cachedMapping) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
-
-        // 4. Muscle Cards Entrance Button
+        // 3. Muscle Cards Entrance Button (at the bottom of the Anatomy section)
         item(key = "muscle_cards_entrance") {
             MuscleDirectoryEntranceButton(
                 count = state.musclesList.size,
@@ -568,137 +516,6 @@ private fun PeriodSegmentedSelector(
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun TopMuscleCard(
-    rank: Int,
-    muscle: AnatomyMuscleItemUi,
-    isSelected: Boolean,
-    isMotionReduced: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val loadColors = loadColorsForLevel(muscle.loadLevel)
-    val toneColors = badgeColorsForTone(muscle.stateTone)
-    val targetProgress = (muscle.percent.coerceIn(0, 100).let {
-        if (muscle.percent > 0) maxOf(6, it) else 0
-    }) / 100f
-    val progress by animateFloatAsState(
-        targetValue = targetProgress,
-        animationSpec = if (isMotionReduced) FormMotion.enterTween(0) else FormMotion.enterTween(260),
-        label = "topMuscleBar",
-    )
-
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        color = if (isSelected) Color(0xFF142B23) else Color(0xFF0E1A18),
-        border = BorderStroke(
-            width = if (isSelected) 1.5.dp else 1.dp,
-            color = if (isSelected) Color(0xFF58C995) else Color(0xFF224436),
-        ),
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFF0A1613))
-                            .border(1.dp, Color(0xFF1B4334), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                    ) {
-                        Text(
-                            text = "Топ #$rank",
-                            color = Color(0xFF58C995),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                        )
-                    }
-                    Text(
-                        text = muscle.nameRu,
-                        color = if (isSelected) Color(0xFF58C995) else Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(loadColors.badgeBg)
-                        .border(1.dp, loadColors.badgeBorder, RoundedCornerShape(10.dp))
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                ) {
-                    AnimatedCountText(
-                        value = muscle.percent,
-                        suffix = "%",
-                        color = loadColors.textColor,
-                        style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Black),
-                    )
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(7.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(Color(0xFF182823)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(progress)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(loadColors.barBrush),
-                )
-            }
-
-            HorizontalDivider(color = Color(0xFF1A3328), thickness = 1.dp)
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = muscle.displayStatus,
-                    color = toneColors.textColor,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 4.dp),
-                )
-                Text(
-                    text = muscle.recoveryTime,
-                    color = Color(0xFF9CA3AF),
-                    fontSize = 11.sp,
-                    maxLines = 1,
                 )
             }
         }

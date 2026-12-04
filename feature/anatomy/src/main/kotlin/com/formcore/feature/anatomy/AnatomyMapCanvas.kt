@@ -374,24 +374,6 @@ fun AnatomyMapCanvas(
                         }
                     }
 
-                    // Corner orientation labels
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        horizontalArrangement = if (viewMode == AnatomyAtlasViewMode.DUAL) {
-                            Arrangement.SpaceBetween
-                        } else {
-                            Arrangement.Start
-                        },
-                    ) {
-                        if (viewMode == AnatomyAtlasViewMode.DUAL || viewMode == AnatomyAtlasViewMode.FRONT) {
-                            ProjectionBadge("СПЕРЕДИ")
-                        }
-                        if (viewMode == AnatomyAtlasViewMode.DUAL || viewMode == AnatomyAtlasViewMode.BACK) {
-                            ProjectionBadge("СЗАДИ")
-                        }
-                    }
                 }
             }
         }
@@ -434,23 +416,5 @@ fun AnatomyMapCanvas(
                 fontWeight = FontWeight.Bold,
             )
         }
-    }
-}
-
-@Composable
-private fun ProjectionBadge(text: String) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xB3080D0E))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-    ) {
-        Text(
-            text = text,
-            color = Color(0xFF9AA3A5),
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.8.sp,
-        )
     }
 }
