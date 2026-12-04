@@ -219,63 +219,37 @@ fun AnatomyScreen(
                     }
                 }
 
-                // Controls Row: Period Filter + Directory + Reset
+                // Controls Row: Reset + Active Reset Status
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Surface(
-                            modifier = Modifier.clickable(onClick = viewModel::onOpenDirectory),
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFF122822),
-                            border = BorderStroke(1.dp, Color(0xFF1F563E)),
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClick = viewModel::onOpenResetDialog),
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFF261315),
+                        border = BorderStroke(1.dp, Color(0xFF522023)),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Layers,
-                                    contentDescription = "Все мышцы",
-                                    tint = colors.mintPrimary,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Text(
-                                    text = "Все (${state.musclesList.size})",
-                                    color = colors.mintPrimary,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-                        }
-
-                        Surface(
-                            modifier = Modifier.clickable(onClick = viewModel::onOpenResetDialog),
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFF261315),
-                            border = BorderStroke(1.dp, Color(0xFF522023)),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Refresh,
-                                    contentDescription = "Сбросить тепловую карту",
-                                    tint = Color(0xFFE04848),
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Text(
-                                    text = "Сбросить",
-                                    color = Color(0xFFE04848),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "Сбросить тепловую карту",
+                                tint = Color(0xFFE04848),
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = "Сбросить",
+                                color = Color(0xFFE04848),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
                         }
                     }
 
@@ -341,7 +315,20 @@ fun AnatomyScreen(
             }
         }
 
-        // 3. Muscle Cards Entrance Button (at the bottom of the Anatomy section)
+        // 3. Top Two Loaded Muscle Cards
+        items(
+            items = state.topTwoMuscles,
+            key = { "top_muscle_${it.key.rawKey}" },
+        ) { muscle ->
+            TopMuscleCard(
+                muscle = muscle,
+                isSelected = state.selectedMuscle == muscle.key,
+                isMotionReduced = state.isMotionReduced,
+                onClick = { viewModel.onSelectMuscle(muscle.key, cachedMapping) },
+            )
+        }
+
+        // 4. Muscle Cards Entrance Button (single card at the bottom of the Anatomy section)
         item(key = "muscle_cards_entrance") {
             MuscleDirectoryEntranceButton(
                 count = state.musclesList.size,
@@ -517,6 +504,148 @@ private fun PeriodSegmentedSelector(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopMuscleCard(
+    muscle: AnatomyMuscleItemUi,
+    isSelected: Boolean,
+    isMotionReduced: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = FormTheme.colors
+    val loadColors = loadColorsForLevel(muscle.loadLevel)
+    val toneColors = badgeColorsForTone(muscle.stateTone)
+    val progress by animateFloatAsState(
+        targetValue = (muscle.percent.coerceIn(0, 100).let {
+            if (muscle.percent > 0) maxOf(5, it) else 0
+        }) / 100f,
+        animationSpec = if (isMotionReduced) FormMotion.enterTween(0) else FormMotion.enterTween(240),
+        label = "topMuscleBar",
+    )
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        color = if (isSelected) Color(0xFF122822) else Color(0xFF0D1517),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isSelected) Color(0xFF58C995) else Color(0xFF1B2B24),
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = muscle.nameRu,
+                        color = if (isSelected) colors.mintPrimary else Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = muscle.categoryName,
+                        color = Color(0xFF9CA3AF),
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(loadColors.badgeBg)
+                        .border(1.dp, loadColors.badgeBorder, RoundedCornerShape(9.dp))
+                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = "${muscle.percent}%",
+                        color = loadColors.textColor,
+                        style = TabularMetricStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Black),
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0xFF162320)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(loadColors.barBrush),
+                )
+            }
+
+            HorizontalDivider(color = Color(0xFF162320), thickness = 1.dp)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = muscle.displayStatus,
+                    color = toneColors.textColor,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .padding(end = 8.dp),
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (muscle.setsCount > 0) {
+                        Text(
+                            text = "${muscle.setsCount} подх.",
+                            color = Color(0xFF9CA3AF),
+                            style = TabularMetricStyle.copy(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                        )
+                        Text(
+                            text = "•",
+                            color = Color(0xFF606E6B),
+                            fontSize = 11.sp,
+                        )
+                    }
+                    Text(
+                        text = muscle.recoveryTime,
+                        color = Color(0xFF9CA3AF),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
             }
         }
     }
