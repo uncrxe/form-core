@@ -364,8 +364,8 @@ internal fun ProgramEditorSheet(
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable { pickerTargetDayIndex = dayIdx },
                             shape = RoundedCornerShape(12.dp),
-                            color = colors.emeraldAccent.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, colors.emeraldAccent.copy(alpha = 0.45f)),
+                            color = colors.surfaceElevatedHover,
+                            border = BorderStroke(1.dp, colors.borderElevated),
                         ) {
                             Row(
                                 modifier = Modifier.padding(vertical = 10.dp),
@@ -381,7 +381,7 @@ internal fun ProgramEditorSheet(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "Добавить упражнение из каталога",
-                                    color = colors.emeraldAccent,
+                                    color = colors.emeraldTextPrimary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                 )

@@ -244,10 +244,10 @@ fun SharedSportSessionSheetContent(
                                             title = "${def.nameRu}: тренировка"
                                         },
                                     shape = RoundedCornerShape(12.dp),
-                                    color = if (selected) colors.sportActionBg else colors.canvasBg,
+                                    color = if (selected) colors.surfaceElevatedHover else colors.surfaceCard,
                                     border = BorderStroke(
                                         width = 1.dp,
-                                        color = if (selected) colors.mintPrimary else colors.borderElevated,
+                                        color = if (selected) colors.mintPrimary else colors.borderSubtle,
                                     ),
                                 ) {
                                     Column(
@@ -382,10 +382,10 @@ fun SharedSportSessionSheetContent(
                                         rpe = CoreMath.mapLegacySportIntensityToRpe(itemIntensity)
                                     },
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (selected) accent.copy(alpha = 0.14f) else colors.canvasBg,
+                                color = if (selected) colors.surfaceElevatedHover else colors.surfaceCard,
                                 border = BorderStroke(
                                     1.dp,
-                                    if (selected) accent else colors.borderElevated,
+                                    if (selected) accent else colors.borderSubtle,
                                 ),
                             ) {
                                 Text(
@@ -403,55 +403,67 @@ fun SharedSportSessionSheetContent(
                     }
                 }
 
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .background(colors.emeraldInset)
                         .border(1.dp, colors.emeraldBorder, RoundedCornerShape(14.dp))
                         .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Тяжесть (RPE 1–10)",
-                            color = colors.emeraldTextPrimary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = "Нагрузка = длительность × RPE",
-                            color = colors.emeraldSubCaption,
-                            fontSize = 10.sp,
-                        )
-                    }
-
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        SharedSportStepButton(
-                            icon = Icons.Rounded.Remove,
-                            contentDescription = "Уменьшить RPE",
-                            onClick = { rpe = (rpe - 1).coerceAtLeast(1) },
-                        )
-                        Box(
-                            modifier = Modifier.width(28.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            AnimatedCountText(
-                                value = rpe,
-                                color = colors.mintPrimary,
-                                style = TabularMetricStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold),
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Тяжесть (RPE 1–10)",
+                                color = colors.emeraldTextPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "Нагрузка = длительность × RPE",
+                                color = colors.emeraldSubCaption,
+                                fontSize = 10.sp,
                             )
                         }
-                        SharedSportStepButton(
-                            icon = Icons.Rounded.Add,
-                            contentDescription = "Увеличить RPE",
-                            onClick = { rpe = (rpe + 1).coerceAtMost(10) },
-                        )
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            SharedSportStepButton(
+                                icon = Icons.Rounded.Remove,
+                                contentDescription = "Уменьшить RPE",
+                                onClick = { rpe = (rpe - 1).coerceAtLeast(1) },
+                            )
+                            Box(
+                                modifier = Modifier.width(28.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                AnimatedCountText(
+                                    value = rpe,
+                                    color = colors.mintPrimary,
+                                    style = TabularMetricStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold),
+                                )
+                            }
+                            SharedSportStepButton(
+                                icon = Icons.Rounded.Add,
+                                contentDescription = "Увеличить RPE",
+                                onClick = { rpe = (rpe + 1).coerceAtMost(10) },
+                            )
+                        }
                     }
+
+                    FormMiuixSlider(
+                        value = rpe.toFloat(),
+                        onValueChange = { rpe = it.toInt().coerceIn(1, 10) },
+                        valueRange = 1f..10f,
+                        step = 1f,
+                    )
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -477,7 +489,7 @@ fun SharedSportSessionSheetContent(
                             label = "План",
                             icon = Icons.Rounded.Schedule,
                             selected = status == SportSessionStatus.PLANNED,
-                            accent = Color(0xFF4EA5D9),
+                            accent = colors.mintSoft,
                             modifier = Modifier.weight(1f),
                             onClick = { status = SportSessionStatus.PLANNED },
                         )
@@ -764,8 +776,8 @@ private fun SharedSportStatusChip(
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(12.dp),
-        color = if (selected) accent.copy(alpha = 0.14f) else colors.canvasBg,
-        border = BorderStroke(1.dp, if (selected) accent else colors.borderElevated),
+        color = if (selected) colors.surfaceElevatedHover else colors.surfaceCard,
+        border = BorderStroke(1.dp, if (selected) accent else colors.borderSubtle),
     ) {
         Row(
             modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp),

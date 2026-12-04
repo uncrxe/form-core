@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -42,8 +43,6 @@ import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
@@ -328,26 +327,25 @@ fun EditWorkoutSessionModalSheet(
                     )
                     Surface(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(CircleShape)
                             .clickable { showCatalogPicker = true },
-                        shape = RoundedCornerShape(12.dp),
-                        color = colors.sportActionBg,
-                        border = BorderStroke(1.dp, colors.sportActionBorder),
+                        shape = CircleShape,
+                        color = colors.mintPrimary,
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Add,
                                 contentDescription = null,
-                                tint = colors.mintPrimary,
+                                tint = Color.White,
                                 modifier = Modifier.size(16.dp),
                             )
                             Text(
                                 text = "Добавить упражнение",
-                                color = colors.mintPrimary,
+                                color = Color.White,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -415,13 +413,13 @@ fun EditWorkoutSessionModalSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFF2B1414))
-                            .border(1.dp, Color(0xFF5C2626), RoundedCornerShape(12.dp))
+                            .background(colors.surfaceElevated)
+                            .border(1.dp, colors.danger, RoundedCornerShape(12.dp))
                             .padding(10.dp),
                     ) {
                         Text(
                             text = msg,
-                            color = Color(0xFFFCA5A5),
+                            color = colors.danger,
                             fontSize = 12.sp,
                         )
                     }
@@ -814,7 +812,7 @@ private fun EditSetRowCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(if (set.completed) colors.inspectorCompletedBg.copy(alpha = 0.55f) else colors.canvasBg)
+            .background(if (set.completed) colors.inspectorCompletedBg else colors.canvasBg)
             .border(
                 width = 1.dp,
                 color = if (set.completed) colors.inspectorCompletedBorder else colors.borderSubtle,
@@ -834,8 +832,8 @@ private fun EditSetRowCard(
                     .clip(RoundedCornerShape(8.dp))
                     .clickable(onClick = onToggleWarmup),
                 shape = RoundedCornerShape(8.dp),
-                color = if (isWarmup) colors.warning.copy(alpha = 0.16f) else colors.surfaceElevated,
-                border = BorderStroke(1.dp, if (isWarmup) colors.warning.copy(alpha = 0.5f) else colors.borderElevated),
+                color = if (isWarmup) colors.surfaceElevatedHover else colors.surfaceElevated,
+                border = BorderStroke(1.dp, if (isWarmup) colors.warning else colors.borderElevated),
             ) {
                 Text(
                     text = if (isWarmup) "#${setIndex + 1} Разм." else "#${setIndex + 1}",
@@ -1078,17 +1076,22 @@ private fun EditSessionExerciseCatalogPicker(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             categories.forEach { cat ->
-                FilterChip(
-                    selected = selectedCategory == cat,
-                    onClick = { selectedCategory = cat },
-                    label = { Text(cat, fontSize = 11.sp) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = colors.sportActionBg,
-                        selectedLabelColor = colors.mintPrimary,
-                        containerColor = colors.surfaceElevated,
-                        labelColor = colors.textSecondary,
-                    ),
-                )
+                val isSelected = selectedCategory == cat
+                Surface(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable { selectedCategory = cat },
+                    shape = CircleShape,
+                    color = if (isSelected) colors.surfaceElevatedHover else colors.surfaceElevated,
+                ) {
+                    Text(
+                        text = cat,
+                        color = if (isSelected) colors.textPrimary else colors.textSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    )
+                }
             }
         }
 

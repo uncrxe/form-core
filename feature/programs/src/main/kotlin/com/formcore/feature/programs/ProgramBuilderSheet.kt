@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -35,8 +36,6 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +59,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.formcore.core.designsystem.FormMiuixSwitch
 import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.domain.MuscleNormalizer
@@ -202,10 +203,10 @@ internal fun ProgramBuilderSheet(
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable { onToggleWeekday(idx) },
                             shape = RoundedCornerShape(10.dp),
-                            color = if (active) colors.emeraldAccent.copy(alpha = 0.22f) else colors.emeraldInset,
+                            color = if (active) colors.mintPrimary else colors.emeraldInset,
                             border = BorderStroke(
                                 1.dp,
-                                if (active) colors.emeraldAccent else colors.emeraldBorder,
+                                if (active) colors.mintPrimary else colors.emeraldBorder,
                             ),
                         ) {
                             Box(
@@ -214,7 +215,7 @@ internal fun ProgramBuilderSheet(
                             ) {
                                 Text(
                                     text = label,
-                                    color = if (active) colors.emeraldAccent else colors.emeraldTextSecondary,
+                                    color = if (active) Color.White else colors.emeraldTextSecondary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                 )
@@ -243,14 +244,14 @@ internal fun ProgramBuilderSheet(
                     }
                     Surface(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(CircleShape)
                             .clickable(onClick = onAddDay),
-                        shape = RoundedCornerShape(10.dp),
-                        color = colors.emeraldAccent.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, colors.emeraldAccent.copy(alpha = 0.45f)),
+                        shape = CircleShape,
+                        color = colors.surfaceElevatedHover,
+                        border = BorderStroke(1.dp, colors.borderElevated),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
@@ -262,7 +263,7 @@ internal fun ProgramBuilderSheet(
                             )
                             Text(
                                 text = "День",
-                                color = colors.emeraldAccent,
+                                color = colors.emeraldTextPrimary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -347,8 +348,8 @@ internal fun ProgramBuilderSheet(
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable { pickerDayIndex = currentDayIndex },
                                 shape = RoundedCornerShape(12.dp),
-                                color = colors.emeraldAccent.copy(alpha = 0.14f),
-                                border = BorderStroke(1.dp, colors.emeraldAccent.copy(alpha = 0.45f)),
+                                color = colors.surfaceElevatedHover,
+                                border = BorderStroke(1.dp, colors.borderElevated),
                             ) {
                                 Row(
                                     modifier = Modifier.padding(vertical = 10.dp),
@@ -364,7 +365,7 @@ internal fun ProgramBuilderSheet(
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = "Добавить упражнение из каталога",
-                                        color = colors.emeraldAccent,
+                                        color = colors.emeraldTextPrimary,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
                                     )
@@ -375,24 +376,17 @@ internal fun ProgramBuilderSheet(
                 }
             }
 
-            // Options checkboxes
+            // Options switches
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .clickable { onUpdateMeta(null, null, null, !draft.syncToSchedule, null) }
-                    .padding(vertical = 4.dp),
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Checkbox(
-                    checked = draft.syncToSchedule,
-                    onCheckedChange = { onUpdateMeta(null, null, null, it, null) },
-                    colors = CheckboxDefaults.colors(
-                        checkedColor = colors.emeraldAccent,
-                        checkmarkColor = colors.canvasBg,
-                    ),
-                )
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                     Text(
                         text = "Синхронизировать с недельным расписанием",
                         color = colors.emeraldTextPrimary,
@@ -405,6 +399,10 @@ internal fun ProgramBuilderSheet(
                         fontSize = 11.sp,
                     )
                 }
+                FormMiuixSwitch(
+                    checked = draft.syncToSchedule,
+                    onCheckedChange = { onUpdateMeta(null, null, null, it, null) },
+                )
             }
 
             Row(
@@ -412,29 +410,27 @@ internal fun ProgramBuilderSheet(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .clickable { onUpdateMeta(null, null, null, null, !draft.makePrimaryActive) }
-                    .padding(vertical = 4.dp),
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Checkbox(
-                    checked = draft.makePrimaryActive,
-                    onCheckedChange = { onUpdateMeta(null, null, null, null, it) },
-                    colors = CheckboxDefaults.colors(
-                        checkedColor = colors.emeraldAccent,
-                        checkmarkColor = colors.canvasBg,
-                    ),
-                )
                 Text(
                     text = "Сделать основной активной программой",
                     color = colors.emeraldTextPrimary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f).padding(end = 12.dp),
+                )
+                FormMiuixSwitch(
+                    checked = draft.makePrimaryActive,
+                    onCheckedChange = { onUpdateMeta(null, null, null, null, it) },
                 )
             }
 
             draft.validationError?.let { err ->
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = colors.danger.copy(alpha = 0.14f),
+                    color = colors.inspectorSkippedBg,
                     border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.5f)),
                 ) {
                     Text(
@@ -965,22 +961,22 @@ internal fun BuilderChoiceChip(
     Box(
         modifier = Modifier
             .defaultMinSize(minHeight = 32.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) colors.emeraldAccent.copy(alpha = 0.22f) else colors.emeraldInset)
+            .clip(CircleShape)
+            .background(if (selected) colors.surfaceElevatedHover else colors.emeraldInset)
             .border(
                 width = 1.dp,
-                color = if (selected) colors.emeraldAccent else colors.emeraldBorder,
-                shape = RoundedCornerShape(10.dp),
+                color = if (selected) colors.mintPrimary else colors.emeraldBorder,
+                shape = CircleShape,
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
-            color = if (selected) colors.emeraldAccent else colors.emeraldTextSecondary,
+            color = if (selected) Color.White else colors.emeraldTextSecondary,
             fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

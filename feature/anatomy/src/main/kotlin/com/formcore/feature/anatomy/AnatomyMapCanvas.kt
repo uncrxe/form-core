@@ -140,8 +140,8 @@ fun AnatomyMapCanvas(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(Color(0xFF0A1012)),
+                .clip(RoundedCornerShape(FormTheme.tokens.cardRadius))
+                .background(colors.surfaceCard),
             contentAlignment = Alignment.Center,
         ) {
             if (loadError != null) {
@@ -268,7 +268,7 @@ fun AnatomyMapCanvas(
                             val lineStartX = layout.lineStartX
                             val lineStartY = layout.lineStartY
                             val elbowX = layout.elbowX
-                            val mintColor = Color(0xFF58C995)
+                            val mintColor = colors.mintPrimary
 
                             // Soft halo + dashed outer ring + solid anchor dot
                             drawCircle(
@@ -326,7 +326,7 @@ fun AnatomyMapCanvas(
 
                             // Callout box
                             drawRoundRect(
-                                color = Color(0xEB0A1814),
+                                color = colors.surfaceElevated.copy(alpha = 0.94f),
                                 topLeft = Offset(calloutX, calloutY),
                                 size = Size(calloutWidthPx, calloutHeightPx),
                                 cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx()),

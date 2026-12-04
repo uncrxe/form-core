@@ -28,10 +28,10 @@ import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.SportsBasketball
 import androidx.compose.material.icons.rounded.SportsMma
+import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -232,12 +232,7 @@ fun WeeklyScheduleSheetContent(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(11.dp))
-                        .background(if (isSelected) colors.sportActionBg else Color.Transparent)
-                        .border(
-                            width = if (isSelected) 1.dp else 0.dp,
-                            color = if (isSelected) colors.sportActionBorder else Color.Transparent,
-                            shape = RoundedCornerShape(11.dp),
-                        )
+                        .background(if (isSelected) colors.surfaceElevatedHover else Color.Transparent)
                         .clickable { selectedDayIdx = idx }
                         .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -245,7 +240,7 @@ fun WeeklyScheduleSheetContent(
                 ) {
                     Text(
                         text = day.dayName,
-                        color = if (isSelected) colors.mintPrimary else colors.textSecondary,
+                        color = if (isSelected) Color.White else colors.textSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -294,7 +289,7 @@ fun WeeklyScheduleSheetContent(
 
                     Surface(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(CircleShape)
                             .clickable {
                                 updateDayActivities(selectedDayIdx) { list ->
                                     list + DayActivityItem(
@@ -308,24 +303,23 @@ fun WeeklyScheduleSheetContent(
                                     )
                                 }
                             },
-                        shape = RoundedCornerShape(12.dp),
-                        color = colors.sportActionBg,
-                        border = BorderStroke(1.dp, colors.sportActionBorder),
+                        shape = CircleShape,
+                        color = colors.mintPrimary,
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Add,
                                 contentDescription = null,
-                                tint = colors.mintPrimary,
+                                tint = Color.White,
                                 modifier = Modifier.size(14.dp),
                             )
                             Text(
                                 text = "Добавить",
-                                color = colors.mintPrimary,
+                                color = Color.White,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -555,7 +549,7 @@ private fun ScheduleActivityEditorCard(
                             modifier = Modifier.weight(1f),
                         )
                         Icon(
-                            imageVector = Icons.Rounded.ExpandMore,
+                            imageVector = Icons.Rounded.UnfoldMore,
                             contentDescription = null,
                             tint = colors.textSecondary,
                             modifier = Modifier.size(16.dp),
@@ -566,7 +560,7 @@ private fun ScheduleActivityEditorCard(
                 DropdownMenu(
                     expanded = sportMenuOpen,
                     onDismissRequest = { sportMenuOpen = false },
-                    containerColor = colors.surfaceCard,
+                    containerColor = colors.surfaceElevated,
                 ) {
                     SportType.entries.forEach { sType ->
                         val sDef = SportDefinitions.of(sType)
@@ -716,7 +710,7 @@ private fun ScheduleActivityEditorCard(
                             maxLines = 1,
                         )
                         Icon(
-                            imageVector = Icons.Rounded.ExpandMore,
+                            imageVector = Icons.Rounded.UnfoldMore,
                             contentDescription = null,
                             tint = colors.textSecondary,
                             modifier = Modifier.size(16.dp),
@@ -727,7 +721,7 @@ private fun ScheduleActivityEditorCard(
                 DropdownMenu(
                     expanded = intensityMenuOpen,
                     onDismissRequest = { intensityMenuOpen = false },
-                    containerColor = colors.surfaceCard,
+                    containerColor = colors.surfaceElevated,
                 ) {
                     listOf(
                         ActivityIntensity.LOW to "Лёгкая",

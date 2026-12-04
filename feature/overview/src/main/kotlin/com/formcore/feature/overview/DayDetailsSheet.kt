@@ -307,7 +307,7 @@ fun DayDetailsSheetContent(
                                 ) {
                                     Text(
                                         text = "Начать",
-                                        color = colors.canvasBg,
+                                        color = Color.White,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -319,12 +319,11 @@ fun DayDetailsSheetContent(
                                         .clip(RoundedCornerShape(10.dp))
                                         .clickable { onAddSportSession(dateStr) },
                                     shape = RoundedCornerShape(10.dp),
-                                    color = colors.sportActionBg,
-                                    border = BorderStroke(1.dp, colors.sportActionBorder),
+                                    color = colors.surfaceElevatedHover,
                                 ) {
                                     Text(
                                         text = "Записать",
-                                        color = colors.mintPrimary,
+                                        color = Color.White,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -371,8 +370,8 @@ fun DayDetailsSheetContent(
                                     modifier = Modifier
                                         .size(30.dp)
                                         .clip(RoundedCornerShape(9.dp))
-                                        .background(colors.sportActionBg)
-                                        .border(1.dp, colors.sportActionBorder, RoundedCornerShape(9.dp)),
+                                        .background(colors.surfaceElevated)
+                                        .border(1.dp, colors.borderElevated, RoundedCornerShape(9.dp)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
@@ -557,7 +556,8 @@ fun DayDetailsSheetContent(
                                         )
                                         Surface(
                                             shape = RoundedCornerShape(6.dp),
-                                            color = intensityBadgeColor.copy(alpha = 0.14f),
+                                            color = colors.surfaceElevated,
+                                            border = BorderStroke(1.dp, colors.borderElevated),
                                         ) {
                                             Text(
                                                 text = intensityLabel,
@@ -711,7 +711,7 @@ fun DayDetailsSheetContent(
                 Icon(
                     imageVector = Icons.Rounded.PlayArrow,
                     contentDescription = null,
-                    tint = colors.canvasBg,
+                    tint = Color.White,
                     modifier = Modifier.size(16.dp),
                 )
                 Spacer(modifier = Modifier.width(4.dp))

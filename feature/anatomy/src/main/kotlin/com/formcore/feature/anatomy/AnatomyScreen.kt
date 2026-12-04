@@ -1,7 +1,6 @@
 package com.formcore.feature.anatomy
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,7 +20,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -55,7 +52,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -74,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.formcore.core.designsystem.FormMotion
+import com.formcore.core.designsystem.FormSegmentedControl
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.TabularMetricStyle
@@ -227,11 +224,11 @@ fun AnatomyScreen(
                 ) {
                     Surface(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .clickable(onClick = viewModel::onOpenResetDialog),
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF261315),
-                        border = BorderStroke(1.dp, Color(0xFF522023)),
+                        shape = RoundedCornerShape(10.dp),
+                        color = colors.surfaceElevated,
+                        border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.45f)),
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
@@ -241,12 +238,12 @@ fun AnatomyScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Refresh,
                                 contentDescription = "Сбросить тепловую карту",
-                                tint = Color(0xFFE04848),
+                                tint = colors.danger,
                                 modifier = Modifier.size(14.dp),
                             )
                             Text(
                                 text = "Сбросить",
-                                color = Color(0xFFE04848),
+                                color = colors.danger,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -256,8 +253,8 @@ fun AnatomyScreen(
                     if (state.hasActiveReset) {
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFF12221D),
-                            border = BorderStroke(1.dp, Color(0xFF1B4334)),
+                            color = colors.surfaceElevated,
+                            border = BorderStroke(1.dp, colors.borderElevated),
                         ) {
                             Text(
                                 text = "Сброс активен",
@@ -282,7 +279,7 @@ fun AnatomyScreen(
         item(key = "anatomy_atlas") {
             FormSurfaceCard(
                 contentPadding = 10.dp,
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(FormTheme.tokens.cardRadius),
             ) {
                 Row(
                     modifier = Modifier
@@ -343,7 +340,7 @@ fun AnatomyScreen(
         ModalBottomSheet(
             onDismissRequest = viewModel::onClearSelection,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Color(0xFF091311),
+            containerColor = colors.emeraldCanvas,
             contentColor = Color.White,
         ) {
             SelectedMuscleDetailSheetContent(
@@ -362,7 +359,7 @@ fun AnatomyScreen(
         ModalBottomSheet(
             onDismissRequest = viewModel::onCloseDirectory,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Color(0xFF081012),
+            containerColor = colors.emeraldCanvas,
             contentColor = Color.White,
         ) {
             MuscleDirectorySheetContent(
@@ -379,23 +376,23 @@ fun AnatomyScreen(
     if (state.showResetDialog) {
         AlertDialog(
             onDismissRequest = viewModel::onDismissResetDialog,
-            containerColor = Color(0xFF11171A),
-            titleContentColor = Color.White,
-            textContentColor = Color(0xFFC5C8C6),
-            shape = RoundedCornerShape(28.dp),
+            containerColor = colors.surfaceCard,
+            titleContentColor = colors.textPrimary,
+            textContentColor = colors.textSecondary,
+            shape = RoundedCornerShape(FormTheme.tokens.sheetRadius),
             icon = {
                 Box(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF2A1215))
-                        .border(1.dp, Color(0xFF521B20), RoundedCornerShape(12.dp)),
+                        .background(colors.surfaceElevated)
+                        .border(1.dp, colors.danger.copy(alpha = 0.5f), RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.WarningAmber,
                         contentDescription = null,
-                        tint = Color(0xFFEF4444),
+                        tint = colors.danger,
                     )
                 }
             },
@@ -415,11 +412,11 @@ fun AnatomyScreen(
                     )
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF122822),
-                        border = BorderStroke(1.dp, Color(0xFF1B4334)),
+                        color = colors.surfaceElevated,
+                        border = BorderStroke(1.dp, colors.borderElevated),
                     ) {
                         Text(
-                            text = "✓ История ваших тренировок, выполненные упражнения и программы сохранятся в полной сохранности.",
+                            text = "История ваших тренировок, выполненные упражнения и программы сохранятся в полной сохранности.",
                             color = colors.mintPrimary,
                             fontSize = 11.sp,
                             lineHeight = 15.sp,
@@ -432,7 +429,7 @@ fun AnatomyScreen(
                 Button(
                     onClick = viewModel::onConfirmResetHeatmap,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFEF4444),
+                        containerColor = colors.danger,
                         contentColor = Color.White,
                     ),
                     shape = RoundedCornerShape(12.dp),
@@ -442,7 +439,7 @@ fun AnatomyScreen(
             },
             dismissButton = {
                 TextButton(onClick = viewModel::onDismissResetDialog) {
-                    Text("Отмена", color = Color(0xFF9CA3AF), fontWeight = FontWeight.SemiBold)
+                    Text("Отмена", color = colors.textSecondary, fontWeight = FontWeight.SemiBold)
                 }
             },
         )
@@ -454,7 +451,6 @@ private fun PeriodSegmentedSelector(
     selectedPeriod: MusclePeriod,
     onSelectPeriod: (MusclePeriod) -> Unit,
 ) {
-    val colors = FormTheme.colors
     val periods = remember {
         listOf(
             MusclePeriod.SESSION to "Сессия",
@@ -464,49 +460,11 @@ private fun PeriodSegmentedSelector(
         )
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF0A1012))
-            .border(1.dp, Color(0xFF1C2628), RoundedCornerShape(14.dp))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        periods.forEach { (period, label) ->
-            val isActive = selectedPeriod == period
-            val bgColor by animateColorAsState(
-                targetValue = if (isActive) Color(0xFF11241C) else Color.Transparent,
-                animationSpec = FormMotion.enterTween(160),
-                label = "periodPillBg",
-            )
-            val borderColor by animateColorAsState(
-                targetValue = if (isActive) Color(0xFF2A5943) else Color.Transparent,
-                animationSpec = FormMotion.enterTween(160),
-                label = "periodPillBorder",
-            )
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(bgColor)
-                    .border(1.dp, borderColor, RoundedCornerShape(10.dp))
-                    .clickable { onSelectPeriod(period) }
-                    .padding(horizontal = 6.dp, vertical = 7.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    color = if (isActive) colors.mintPrimary else Color(0xFF9AA3A5),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
+    FormSegmentedControl(
+        options = periods,
+        selected = selectedPeriod,
+        onSelect = onSelectPeriod,
+    )
 }
 
 @Composable
@@ -530,17 +488,17 @@ private fun TopMuscleCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(FormTheme.tokens.cardRadius))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        color = if (isSelected) Color(0xFF122822) else Color(0xFF0D1517),
+        shape = RoundedCornerShape(FormTheme.tokens.cardRadius),
+        color = if (isSelected) colors.surfaceElevatedHover else colors.surfaceCard,
         border = BorderStroke(
             width = 1.dp,
-            color = if (isSelected) Color(0xFF58C995) else Color(0xFF1B2B24),
+            color = if (isSelected) colors.mintPrimary else colors.borderSubtle,
         ),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(FormTheme.tokens.cardPadding),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
@@ -564,7 +522,7 @@ private fun TopMuscleCard(
                     )
                     Text(
                         text = muscle.categoryName,
-                        color = Color(0xFF9CA3AF),
+                        color = colors.textSecondary,
                         fontSize = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -591,7 +549,7 @@ private fun TopMuscleCard(
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(Color(0xFF162320)),
+                    .background(colors.surfaceElevated),
             ) {
                 Box(
                     modifier = Modifier
@@ -602,7 +560,7 @@ private fun TopMuscleCard(
                 )
             }
 
-            HorizontalDivider(color = Color(0xFF162320), thickness = 1.dp)
+            HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -627,7 +585,7 @@ private fun TopMuscleCard(
                     if (muscle.setsCount > 0) {
                         Text(
                             text = "${muscle.setsCount} подх.",
-                            color = Color(0xFF9CA3AF),
+                            color = colors.textSecondary,
                             style = TabularMetricStyle.copy(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium,
@@ -635,13 +593,13 @@ private fun TopMuscleCard(
                         )
                         Text(
                             text = "•",
-                            color = Color(0xFF606E6B),
+                            color = colors.textMuted,
                             fontSize = 11.sp,
                         )
                     }
                     Text(
                         text = muscle.recoveryTime,
-                        color = Color(0xFF9CA3AF),
+                        color = colors.textSecondary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
                     )
@@ -660,16 +618,16 @@ private fun MuscleDirectoryEntranceButton(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(FormTheme.tokens.cardRadius))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        color = Color(0xFF0D1517),
-        border = BorderStroke(1.dp, Color(0xFF1B2B24)),
+        shape = RoundedCornerShape(FormTheme.tokens.cardRadius),
+        color = colors.surfaceCard,
+        border = BorderStroke(1.dp, colors.borderSubtle),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(FormTheme.tokens.cardPadding),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -681,8 +639,8 @@ private fun MuscleDirectoryEntranceButton(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF122822))
-                        .border(1.dp, Color(0xFF1F563E), RoundedCornerShape(12.dp)),
+                        .background(colors.surfaceElevated)
+                        .border(1.dp, colors.borderElevated, RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -701,7 +659,7 @@ private fun MuscleDirectoryEntranceButton(
                     )
                     Text(
                         text = "Все мышцы анатомического атласа ($count)",
-                        color = Color(0xFF9CA3AF),
+                        color = colors.textSecondary,
                         fontSize = 12.sp,
                     )
                 }
@@ -726,6 +684,7 @@ private fun SelectedMuscleDetailSheetContent(
     onToggleExpand: () -> Unit,
     onClose: () -> Unit,
 ) {
+    val colors = FormTheme.colors
     val loadColors = loadColorsForLevel(muscle.loadLevel)
     val toneColors = badgeColorsForTone(muscle.stateTone)
     val numberFmt = remember { NumberFormat.getIntegerInstance(Locale("ru", "RU")) }
@@ -759,13 +718,13 @@ private fun SelectedMuscleDetailSheetContent(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF122822))
-                        .border(1.dp, Color(0xFF1B4334), RoundedCornerShape(8.dp))
+                        .background(colors.surfaceElevated)
+                        .border(1.dp, colors.borderElevated, RoundedCornerShape(8.dp))
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 ) {
                     Text(
                         text = muscle.categoryName.uppercase(),
-                        color = Color(0xFF58C995),
+                        color = colors.mintPrimary,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -811,19 +770,19 @@ private fun SelectedMuscleDetailSheetContent(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF141F22)),
+                        .background(colors.surfaceElevated),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = "Закрыть карточку мышцы",
-                        tint = Color(0xFF9CA3AF),
+                        tint = colors.textSecondary,
                         modifier = Modifier.size(16.dp),
                     )
                 }
             }
         }
 
-        HorizontalDivider(color = Color(0xFF1B2B24))
+        HorizontalDivider(color = colors.borderSubtle)
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
@@ -838,7 +797,7 @@ private fun SelectedMuscleDetailSheetContent(
             ) {
                 Text(
                     text = "Восстановление: ",
-                    color = Color(0xFF9CA3AF),
+                    color = colors.textSecondary,
                     fontSize = 12.sp,
                 )
                 Text(
@@ -847,7 +806,7 @@ private fun SelectedMuscleDetailSheetContent(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
-                Text(text = "•", color = Color(0xFF9CA3AF), fontSize = 12.sp)
+                Text(text = "•", color = colors.textSecondary, fontSize = 12.sp)
                 Text(
                     text = muscle.displayStatus,
                     color = toneColors.textColor,
@@ -857,13 +816,13 @@ private fun SelectedMuscleDetailSheetContent(
             }
         }
 
-        // Load Progress Bar
+        // Load Progress Bar (keeps green muscle load brush)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(8.dp)
                 .clip(RoundedCornerShape(999.dp))
-                .background(Color(0xFF141C1E)),
+                .background(colors.surfaceElevated),
         ) {
             Box(
                 modifier = Modifier
@@ -877,8 +836,8 @@ private fun SelectedMuscleDetailSheetContent(
         // Trainer Recommendation Box
         Surface(
             shape = RoundedCornerShape(14.dp),
-            color = Color(0xFF0B1B14),
-            border = BorderStroke(1.dp, Color(0xFF1E4A38)),
+            color = colors.surfaceCard,
+            border = BorderStroke(1.dp, colors.borderElevated),
         ) {
             Row(
                 modifier = Modifier
@@ -890,7 +849,7 @@ private fun SelectedMuscleDetailSheetContent(
                 Icon(
                     imageVector = Icons.Rounded.AutoAwesome,
                     contentDescription = null,
-                    tint = Color(0xFF58C995),
+                    tint = colors.mintPrimary,
                     modifier = Modifier
                         .size(16.dp)
                         .padding(top = 1.dp),
@@ -898,14 +857,14 @@ private fun SelectedMuscleDetailSheetContent(
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
                         text = "РЕКОМЕНДАЦИЯ ТРЕНЕРА",
-                        color = Color(0xFF58C995),
+                        color = colors.mintPrimary,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.7.sp,
                     )
                     Text(
                         text = muscle.recommendation,
-                        color = Color(0xFFD1D5DB),
+                        color = colors.textBodyAlt,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
                     )
@@ -920,8 +879,8 @@ private fun SelectedMuscleDetailSheetContent(
                 .clip(RoundedCornerShape(12.dp))
                 .clickable(onClick = onToggleExpand),
             shape = RoundedCornerShape(12.dp),
-            color = Color(0xFF0C1915),
-            border = BorderStroke(1.dp, Color(0xFF1E4033)),
+            color = colors.surfaceElevated,
+            border = BorderStroke(1.dp, colors.borderElevated),
         ) {
             Row(
                 modifier = Modifier
@@ -937,7 +896,7 @@ private fun SelectedMuscleDetailSheetContent(
                     Icon(
                         imageVector = Icons.Rounded.Info,
                         contentDescription = null,
-                        tint = Color(0xFF58C995),
+                        tint = colors.mintPrimary,
                         modifier = Modifier.size(15.dp),
                     )
                     Text(
@@ -946,7 +905,7 @@ private fun SelectedMuscleDetailSheetContent(
                         } else {
                             "Подробные показатели нагрузки"
                         },
-                        color = Color(0xFF58C995),
+                        color = colors.mintPrimary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -954,7 +913,7 @@ private fun SelectedMuscleDetailSheetContent(
                 Icon(
                     imageVector = if (isDetailsExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                     contentDescription = null,
-                    tint = Color(0xFF58C995),
+                    tint = colors.mintPrimary,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -997,7 +956,7 @@ private fun SelectedMuscleDetailSheetContent(
                         } else {
                             "—"
                         },
-                        valueColor = Color(0xFF58C995),
+                        valueColor = colors.mintPrimary,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -1005,7 +964,7 @@ private fun SelectedMuscleDetailSheetContent(
                 // Period History
                 Text(
                     text = "ИСТОРИЯ НАГРУЗКИ ЗА ПЕРИОД",
-                    color = Color(0xFF9CA3AF),
+                    color = colors.textSecondary,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 0.6.sp,
@@ -1016,8 +975,8 @@ private fun SelectedMuscleDetailSheetContent(
                         muscle.history.forEach { item ->
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = Color(0xFF070D0E),
-                                border = BorderStroke(1.dp, Color(0xFF182224)),
+                                color = colors.surfaceCard,
+                                border = BorderStroke(1.dp, colors.borderSubtle),
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -1043,12 +1002,12 @@ private fun SelectedMuscleDetailSheetContent(
                                     ) {
                                         Text(
                                             text = MuscleLoadEngine.formatRussianRelativeDate(item.date),
-                                            color = Color(0xFF9CA3AF),
+                                            color = colors.textSecondary,
                                             fontSize = 11.sp,
                                         )
                                         Text(
                                             text = "${item.sets} подх.",
-                                            color = Color(0xFF34D399),
+                                            color = colors.mintPrimary,
                                             style = TabularMetricStyle.copy(
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.SemiBold,
@@ -1062,11 +1021,11 @@ private fun SelectedMuscleDetailSheetContent(
                 } else {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF070D0E),
+                        color = colors.surfaceCard,
                     ) {
                         Text(
                             text = "За выбранный период нагрузка не зафиксирована.",
-                            color = Color(0xFF9CA3AF),
+                            color = colors.textSecondary,
                             fontSize = 12.sp,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1078,8 +1037,8 @@ private fun SelectedMuscleDetailSheetContent(
                 // Location & Function reference card
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFF070D0E),
-                    border = BorderStroke(1.dp, Color(0xFF182224)),
+                    color = colors.surfaceCard,
+                    border = BorderStroke(1.dp, colors.borderSubtle),
                 ) {
                     Column(
                         modifier = Modifier
@@ -1089,13 +1048,13 @@ private fun SelectedMuscleDetailSheetContent(
                     ) {
                         Text(
                             text = "Локация: ${muscle.locationRu}",
-                            color = Color(0xFF9CA3AF),
+                            color = colors.textSecondary,
                             fontSize = 12.sp,
                             lineHeight = 16.sp,
                         )
                         Text(
                             text = "Функция: ${muscle.functionRu}",
-                            color = Color(0xFF9CA3AF),
+                            color = colors.textSecondary,
                             fontSize = 11.sp,
                             lineHeight = 15.sp,
                         )
@@ -1113,11 +1072,12 @@ private fun DetailMetricTile(
     valueColor: Color,
     modifier: Modifier = Modifier,
 ) {
+    val colors = FormTheme.colors
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(12.dp),
-        color = Color(0xFF070D0E),
-        border = BorderStroke(1.dp, Color(0xFF1B2528)),
+        color = colors.surfaceCard,
+        border = BorderStroke(1.dp, colors.borderSubtle),
     ) {
         Column(
             modifier = Modifier.padding(10.dp),
@@ -1125,7 +1085,7 @@ private fun DetailMetricTile(
         ) {
             Text(
                 text = label,
-                color = Color(0xFF9CA3AF),
+                color = colors.textSecondary,
                 fontSize = 10.sp,
             )
             Text(
@@ -1159,7 +1119,7 @@ private fun MuscleDirectorySheetContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF0C1815))
+                .background(colors.emeraldCanvas)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -1176,8 +1136,8 @@ private fun MuscleDirectorySheetContent(
                         modifier = Modifier
                             .size(34.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF122822))
-                            .border(1.dp, Color(0xFF1F563E), RoundedCornerShape(10.dp)),
+                            .background(colors.surfaceElevated)
+                            .border(1.dp, colors.borderElevated, RoundedCornerShape(10.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -1196,7 +1156,7 @@ private fun MuscleDirectorySheetContent(
                         )
                         Text(
                             text = "Сортировка по убыванию нагрузки (${state.periodShortLabelRu})",
-                            color = Color(0xFF9CA3AF),
+                            color = colors.textSecondary,
                             fontSize = 11.sp,
                         )
                     }
@@ -1207,12 +1167,12 @@ private fun MuscleDirectorySheetContent(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF14231F)),
+                        .background(colors.surfaceElevated),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = "Закрыть панель",
-                        tint = Color(0xFF9CA3AF),
+                        tint = colors.textSecondary,
                         modifier = Modifier.size(16.dp),
                     )
                 }
@@ -1223,8 +1183,8 @@ private fun MuscleDirectorySheetContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF050B0C))
-                    .border(1.dp, Color(0xFF1B2826), RoundedCornerShape(12.dp))
+                    .background(colors.canvasBg)
+                    .border(1.dp, colors.borderSubtle, RoundedCornerShape(12.dp))
                     .padding(horizontal = 10.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1232,14 +1192,14 @@ private fun MuscleDirectorySheetContent(
                 Icon(
                     imageVector = Icons.Rounded.Search,
                     contentDescription = null,
-                    tint = Color(0xFF9CA3AF),
+                    tint = colors.textSecondary,
                     modifier = Modifier.size(16.dp),
                 )
                 Box(modifier = Modifier.weight(1f)) {
                     if (state.directorySearchQuery.isEmpty()) {
                         Text(
                             text = "Поиск мышцы (грудь, бицепс, квадрицепс)...",
-                            color = Color(0xFF606E6B),
+                            color = colors.textMuted,
                             fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1258,7 +1218,7 @@ private fun MuscleDirectorySheetContent(
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = "Очистить поиск",
-                        tint = Color(0xFF9CA3AF),
+                        tint = colors.textSecondary,
                         modifier = Modifier
                             .size(15.dp)
                             .clickable { onSearchChange("") },
@@ -1267,7 +1227,7 @@ private fun MuscleDirectorySheetContent(
             }
         }
 
-        HorizontalDivider(color = Color(0xFF1B2B24))
+        HorizontalDivider(color = colors.borderSubtle)
 
         if (state.filteredDirectoryMuscles.isEmpty()) {
             Column(
@@ -1281,8 +1241,8 @@ private fun MuscleDirectorySheetContent(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF12221E))
-                        .border(1.dp, Color(0xFF1F4033), RoundedCornerShape(14.dp)),
+                        .background(colors.surfaceElevated)
+                        .border(1.dp, colors.borderElevated, RoundedCornerShape(14.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -1299,18 +1259,18 @@ private fun MuscleDirectorySheetContent(
                 )
                 Text(
                     text = "По запросу «${state.directorySearchQuery}» ничего не найдено.",
-                    color = Color(0xFF9CA3AF),
+                    color = colors.textSecondary,
                     fontSize = 12.sp,
                 )
                 Surface(
                     modifier = Modifier.clickable { onSearchChange("") },
                     shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFF122822),
-                    border = BorderStroke(1.dp, Color(0xFF235742)),
+                    color = colors.surfaceElevatedHover,
+                    border = BorderStroke(1.dp, colors.borderElevated),
                 ) {
                     Text(
                         text = "Очистить поиск",
-                        color = colors.mintPrimary,
+                        color = Color.White,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -1329,7 +1289,7 @@ private fun MuscleDirectorySheetContent(
                     ) {
                         Text(
                             text = "Результаты поиска (${state.filteredDirectoryMuscles.size})",
-                            color = Color(0xFF9CA3AF),
+                            color = colors.textSecondary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                         )
@@ -1374,12 +1334,12 @@ private fun MuscleDirectorySheetContent(
                             )
                             Text(
                                 text = formatMusclesCountRu(groupMuscles.size),
-                                color = Color(0xFF9CA3AF),
+                                color = colors.textSecondary,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
-                        HorizontalDivider(color = Color(0xFF152721))
+                        HorizontalDivider(color = colors.borderSubtle)
                     }
 
                     items(groupMuscles, key = { it.key.rawKey }) { muscle ->
@@ -1405,6 +1365,7 @@ private fun DirectoryMuscleCard(
     isMotionReduced: Boolean,
     onClick: () -> Unit,
 ) {
+    val colors = FormTheme.colors
     val loadColors = loadColorsForLevel(muscle.loadLevel)
     val toneColors = badgeColorsForTone(muscle.stateTone)
     val progress by animateFloatAsState(
@@ -1418,13 +1379,13 @@ private fun DirectoryMuscleCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(FormTheme.tokens.compactCardRadius))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        color = if (isSelected) Color(0xFF122822) else Color(0xFF0B1315),
+        shape = RoundedCornerShape(FormTheme.tokens.compactCardRadius),
+        color = if (isSelected) colors.surfaceElevatedHover else colors.surfaceCard,
         border = BorderStroke(
             width = 1.dp,
-            color = if (isSelected) Color(0xFF58C995) else Color(0xFF1C2C28),
+            color = if (isSelected) colors.mintPrimary else colors.borderSubtle,
         ),
     ) {
         Column(
@@ -1439,7 +1400,7 @@ private fun DirectoryMuscleCard(
                 Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
                         text = muscle.nameRu,
-                        color = if (isSelected) Color(0xFF58C995) else Color.White,
+                        color = if (isSelected) colors.mintPrimary else Color.White,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -1448,7 +1409,7 @@ private fun DirectoryMuscleCard(
                     if (subtitle != null) {
                         Text(
                             text = subtitle,
-                            color = Color(0xFF9CA3AF),
+                            color = colors.textSecondary,
                             fontSize = 10.sp,
                         )
                     }
@@ -1474,7 +1435,7 @@ private fun DirectoryMuscleCard(
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(Color(0xFF162320)),
+                    .background(colors.surfaceElevated),
             ) {
                 Box(
                     modifier = Modifier
@@ -1485,7 +1446,7 @@ private fun DirectoryMuscleCard(
                 )
             }
 
-            HorizontalDivider(color = Color(0xFF162320), thickness = 1.dp)
+            HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1499,7 +1460,7 @@ private fun DirectoryMuscleCard(
                 )
                 Text(
                     text = muscle.recoveryTime,
-                    color = Color(0xFF9CA3AF),
+                    color = colors.textSecondary,
                     fontSize = 11.sp,
                 )
             }

@@ -54,23 +54,19 @@ fun AdaptiveLoadBanner(
     val isWarning = recommendation.severity == AdaptiveRecommendationSeverity.WARNING
 
     val borderColor = when {
-        isCritical -> Color(0xFF5C2626)
-        isWarning -> Color(0xFF4A3B18)
+        isCritical -> colors.danger
+        isWarning -> colors.warning
         else -> colors.borderElevated
     }
-    val iconBgColor = when {
-        isCritical -> Color(0xFF2B1414)
-        isWarning -> Color(0xFF1F1A10)
-        else -> Color(0xFF13201C)
-    }
+    val iconBgColor = colors.surfaceElevated
     val iconBorderColor = when {
-        isCritical -> Color(0xFF5C2626)
-        isWarning -> Color(0xFF4A3B18)
-        else -> Color(0xFF243D32)
+        isCritical -> colors.danger
+        isWarning -> colors.warning
+        else -> colors.borderElevated
     }
     val accentTint = when {
-        isCritical -> Color(0xFFFCA5A5)
-        isWarning -> Color(0xFFFCD34D)
+        isCritical -> colors.danger
+        isWarning -> colors.warning
         else -> colors.mintPrimary
     }
     val labelText = when {
@@ -85,15 +81,8 @@ fun AdaptiveLoadBanner(
     }
 
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .shadow(
-                elevation = 8.dp,
-                shape = RoundedCornerShape(24.dp),
-                ambientColor = Color.Black.copy(alpha = 0.45f),
-                spotColor = Color.Black.copy(alpha = 0.45f),
-            ),
-        shape = RoundedCornerShape(24.dp),
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(FormTheme.tokens.cardRadius),
         color = colors.surfaceCard,
         border = BorderStroke(1.dp, borderColor),
     ) {
@@ -183,9 +172,9 @@ fun AdaptiveLoadBanner(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xFF131D20))
-                    .border(1.dp, colors.borderElevated, RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.surfaceElevated)
+                    .border(1.dp, colors.borderElevated, RoundedCornerShape(14.dp))
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -246,14 +235,14 @@ fun AdaptiveLoadBanner(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF2B1414).copy(alpha = 0.65f))
-                        .border(1.dp, Color(0xFF5C2626), RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.surfaceElevated)
+                        .border(1.dp, colors.danger, RoundedCornerShape(14.dp))
                         .padding(12.dp),
                 ) {
                     Text(
                         text = notice,
-                        color = Color(0xFFFCA5A5),
+                        color = colors.danger,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
                     )
@@ -266,7 +255,7 @@ fun AdaptiveLoadBanner(
                     Icon(
                         imageVector = Icons.Rounded.Check,
                         contentDescription = null,
-                        tint = colors.canvasBg,
+                        tint = Color.White,
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))

@@ -119,10 +119,10 @@ internal fun DirectionsCatalogSheet(
                                 .clip(RoundedCornerShape(16.dp))
                                 .clickable { activeDirection = meta.id },
                             shape = RoundedCornerShape(16.dp),
-                            color = if (isSelected) metaAccent.copy(alpha = 0.16f) else colors.emeraldInset,
+                            color = if (isSelected) colors.surfaceElevatedHover else colors.emeraldInset,
                             border = BorderStroke(
                                 1.dp,
-                                if (isSelected) metaAccent else colors.emeraldBorder,
+                                if (isSelected) colors.mintPrimary else colors.emeraldBorder,
                             ),
                         ) {
                             Column(
@@ -131,7 +131,7 @@ internal fun DirectionsCatalogSheet(
                             ) {
                                 Text(
                                     text = meta.name,
-                                    color = if (isSelected) metaAccent else colors.emeraldTextPrimary,
+                                    color = if (isSelected) Color.White else colors.emeraldTextPrimary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Black,
                                     maxLines = 1,

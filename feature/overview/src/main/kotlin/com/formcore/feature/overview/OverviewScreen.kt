@@ -41,7 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -92,9 +92,9 @@ fun OverviewScreen(
                 AnimatedVisibility(visible = state.statusMessage != null) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(FormTheme.tokens.compactCardRadius),
                         color = colors.surfaceCard,
-                        border = BorderStroke(1.dp, colors.mintGlowBorder),
+                        border = BorderStroke(1.dp, colors.borderElevated),
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -285,19 +285,13 @@ private fun OverviewHeader(dateText: String) {
             Text(
                 text = "FORM",
                 color = colors.textPrimary,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = (-0.4).sp,
+                fontSize = FormTheme.tokens.screenTitleSize,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.3).sp,
             )
             Box(
                 modifier = Modifier
-                    .size(8.dp)
-                    .shadow(
-                        elevation = 6.dp,
-                        shape = CircleShape,
-                        ambientColor = colors.mintPrimary,
-                        spotColor = colors.mintPrimary,
-                    )
+                    .size(7.dp)
                     .clip(CircleShape)
                     .background(colors.mintPrimary),
             )
@@ -321,7 +315,7 @@ private fun OverviewStatsSummaryCard(
     streakDays: Int,
 ) {
     val colors = FormTheme.colors
-    FormSurfaceCard(contentPadding = 16.dp) {
+    FormSurfaceCard(contentPadding = 14.dp) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -336,9 +330,9 @@ private fun OverviewStatsSummaryCard(
                     value = completedSessionsTotal,
                     color = if (completedSessionsTotal > 0) colors.mintPrimary else colors.textPrimary,
                     style = TabularMetricStyle.copy(
-                        fontSize = 22.sp,
-                        lineHeight = 24.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 20.sp,
+                        lineHeight = 22.sp,
+                        fontWeight = FontWeight.Bold,
                     ),
                 )
             }
@@ -381,9 +375,9 @@ private fun OverviewStatsSummaryCard(
                     suffix = " дн.",
                     color = if (streakDays > 0) colors.mintPrimary else colors.textPrimary,
                     style = TabularMetricStyle.copy(
-                        fontSize = 22.sp,
-                        lineHeight = 24.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 20.sp,
+                        lineHeight = 22.sp,
+                        fontWeight = FontWeight.Bold,
                     ),
                 )
             }
@@ -429,7 +423,7 @@ private fun TodayPlanCard(
     val activeProgram = state.activeProgram
     val nextWorkout = state.nextWorkout
 
-    FormSurfaceCard(contentPadding = 18.dp) {
+    FormSurfaceCard(contentPadding = 14.dp) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -631,7 +625,7 @@ private fun QuickStartCard(
     onQuickStart: () -> Unit,
 ) {
     val colors = FormTheme.colors
-    FormSurfaceCard(contentPadding = 20.dp) {
+    FormSurfaceCard(contentPadding = 14.dp) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -644,7 +638,7 @@ private fun QuickStartCard(
                 Text(
                     text = "Быстрый старт",
                     color = colors.textPrimary,
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
@@ -658,33 +652,33 @@ private fun QuickStartCard(
 
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .clickable(onClick = onOpenSportModal)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
             ) {
                 Text(
                     text = "+ Спорт",
-                    color = colors.textSecondary,
+                    color = colors.mintPrimary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         FormPrimaryMintButton(onClick = onQuickStart) {
             Icon(
                 imageVector = Icons.Rounded.PlayArrow,
                 contentDescription = null,
-                tint = colors.canvasBg,
+                tint = Color.White,
                 modifier = Modifier.size(18.dp),
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = "Быстрый старт",
                 fontSize = 14.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.2).sp,
             )
         }

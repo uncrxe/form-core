@@ -1,7 +1,6 @@
 package com.formcore.feature.profile
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -63,6 +62,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.formcore.core.designsystem.AnimatedCountText
 import com.formcore.core.designsystem.FormMotion
+import com.formcore.core.designsystem.FormSegmentedControl
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.LocalReducedMotion
@@ -113,9 +113,9 @@ fun ProfileScreen(
                     Text(
                         text = "Профиль",
                         color = colors.textPrimary,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = (-0.4).sp,
+                        fontSize = FormTheme.tokens.screenTitleSize,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.2).sp,
                     )
 
                     Surface(
@@ -488,7 +488,7 @@ fun ProfileScreen(
                                     fontWeight = FontWeight.Bold,
                                 )
                                 Text(
-                                    text = "Внешний вид, таймер отдыха, вибрация, данные",
+                                    text = "Шрифт, единицы, таймер отдыха, данные",
                                     color = colors.textSecondary,
                                     fontSize = 11.sp,
                                     maxLines = 1,
@@ -838,52 +838,12 @@ private fun LiftProgressionCard(
         Spacer(modifier = Modifier.height(12.dp))
 
         // Lift Selector Tabs
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = colors.surfaceElevated,
-            border = BorderStroke(1.dp, colors.borderElevated),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                ProfileLiftKey.entries.forEach { lift ->
-                    val isSelected = selectedLift == lift
-                    val pillBg by animateColorAsState(
-                        targetValue = if (isSelected) colors.surfaceElevatedHover else colors.surfaceElevated,
-                        animationSpec = FormMotion.enterTween(if (reducedMotion) 0 else 160),
-                        label = "liftPill_${lift.name}",
-                    )
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(pillBg)
-                            .then(
-                                if (isSelected) {
-                                    Modifier.border(1.dp, colors.borderElevated, RoundedCornerShape(10.dp))
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .clickable { onSelectLift(lift) }
-                            .padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = lift.shortLabelRu,
-                            color = if (isSelected) colors.mintPrimary else colors.textSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
-        }
+        FormSegmentedControl(
+            options = ProfileLiftKey.entries,
+            selectedOption = selectedLift,
+            labelSelector = { it.shortLabelRu },
+            onSelectOption = onSelectLift,
+        )
 
         Spacer(modifier = Modifier.height(12.dp))
 

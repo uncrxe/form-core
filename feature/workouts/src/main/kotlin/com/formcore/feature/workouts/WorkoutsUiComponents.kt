@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -30,8 +29,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -43,6 +40,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.formcore.core.designsystem.FormMiuixSwitch
 import com.formcore.core.designsystem.FormTheme
 
 internal val WORKOUT_GOALS_PRESETS: List<String> = listOf(
@@ -102,8 +100,8 @@ internal fun EmeraldModalHeader(
                 Text(
                     text = title,
                     color = colors.emeraldTextPrimary,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Black,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -210,18 +208,21 @@ internal fun EmeraldSelectChip(
     inModalSheet: Boolean = true,
 ) {
     val colors = FormTheme.colors
+    val isWarningAccent = accentColor == colors.warning || accentColor == colors.danger
     val container = when {
-        selected -> accentColor.copy(alpha = 0.18f)
+        selected && isWarningAccent -> colors.surfaceElevatedHover
+        selected -> colors.surfaceElevatedHover
         inModalSheet -> colors.emeraldInset
-        else -> colors.surfaceElevated
+        else -> colors.surfaceCard
     }
     val border = when {
         selected -> accentColor
         inModalSheet -> colors.emeraldBorder
-        else -> colors.borderElevated
+        else -> colors.borderSubtle
     }
     val textColor = when {
-        selected -> accentColor
+        selected && isWarningAccent -> accentColor
+        selected -> Color.White
         inModalSheet -> colors.emeraldTextSecondary
         else -> colors.textSecondary
     }
@@ -229,30 +230,21 @@ internal fun EmeraldSelectChip(
     Surface(
         modifier = modifier
             .defaultMinSize(minHeight = 36.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(CircleShape)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
+        shape = CircleShape,
         color = container,
         border = BorderStroke(1.dp, border),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        Box(
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            if (selected) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(14.dp),
-                )
-            }
             Text(
                 text = label,
                 color = textColor,
                 fontSize = 12.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -277,10 +269,10 @@ internal fun WeekdayIndicesSelector(
                     .weight(1f)
                     .defaultMinSize(minHeight = 38.dp)
                     .clip(RoundedCornerShape(11.dp))
-                    .background(if (selected) colors.emeraldAccent.copy(alpha = 0.22f) else colors.emeraldInset)
+                    .background(if (selected) colors.mintPrimary else colors.emeraldInset)
                     .border(
                         width = 1.dp,
-                        color = if (selected) colors.emeraldAccent else colors.emeraldBorder,
+                        color = if (selected) colors.mintPrimary else colors.emeraldBorder,
                         shape = RoundedCornerShape(11.dp),
                     )
                     .clickable { onToggleDayIndex(idx) },
@@ -288,7 +280,7 @@ internal fun WeekdayIndicesSelector(
             ) {
                 Text(
                     text = label,
-                    color = if (selected) colors.emeraldAccent else colors.emeraldTextSecondary,
+                    color = if (selected) Color.White else colors.emeraldTextSecondary,
                     fontSize = 12.sp,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 )
@@ -314,10 +306,10 @@ internal fun WeekdayNamesSelector(
                     .weight(1f)
                     .defaultMinSize(minHeight = 38.dp)
                     .clip(RoundedCornerShape(11.dp))
-                    .background(if (selected) colors.emeraldAccent.copy(alpha = 0.22f) else colors.emeraldInset)
+                    .background(if (selected) colors.mintPrimary else colors.emeraldInset)
                     .border(
                         width = 1.dp,
-                        color = if (selected) colors.emeraldAccent else colors.emeraldBorder,
+                        color = if (selected) colors.mintPrimary else colors.emeraldBorder,
                         shape = RoundedCornerShape(11.dp),
                     )
                     .clickable { onToggleDayName(dayName) },
@@ -325,7 +317,7 @@ internal fun WeekdayNamesSelector(
             ) {
                 Text(
                     text = dayName,
-                    color = if (selected) colors.emeraldAccent else colors.emeraldTextSecondary,
+                    color = if (selected) Color.White else colors.emeraldTextSecondary,
                     fontSize = 12.sp,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 )
@@ -369,7 +361,7 @@ internal fun EmeraldSwitchRow(
             .clickable { onCheckedChange(!checked) },
         shape = RoundedCornerShape(14.dp),
         color = colors.emeraldInset,
-        border = BorderStroke(1.dp, if (checked) colors.emeraldAccent.copy(alpha = 0.55f) else colors.emeraldBorder),
+        border = BorderStroke(1.dp, colors.emeraldBorder),
     ) {
         Row(
             modifier = Modifier
@@ -399,16 +391,9 @@ internal fun EmeraldSwitchRow(
                     )
                 }
             }
-            Switch(
+            FormMiuixSwitch(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = colors.emeraldCanvas,
-                    checkedTrackColor = colors.emeraldAccent,
-                    uncheckedThumbColor = colors.emeraldTextSecondary,
-                    uncheckedTrackColor = colors.emeraldCardBottom,
-                    uncheckedBorderColor = colors.emeraldBorder,
-                ),
             )
         }
     }
@@ -524,13 +509,14 @@ internal fun SafetyNoticeCard(
 internal fun StatusBadgePill(
     label: String,
     accentColor: Color,
-    backgroundColor: Color = accentColor.copy(alpha = 0.14f),
+    backgroundColor: Color = FormTheme.colors.surfaceElevated,
 ) {
+    val colors = FormTheme.colors
     Box(
         modifier = Modifier
             .clip(CircleShape)
             .background(backgroundColor)
-            .border(1.dp, accentColor.copy(alpha = 0.45f), CircleShape)
+            .border(1.dp, colors.borderElevated, CircleShape)
             .padding(horizontal = 9.dp, vertical = 3.dp),
     ) {
         Text(

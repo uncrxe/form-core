@@ -101,7 +101,7 @@ fun WeeklyFrequencyBarChart(
                 val barColor = when {
                     isSelected -> colors.mintSoft
                     bar.isCurrentWeek -> colors.mintPrimary
-                    bar.workoutsCount > 0 -> Color(0xFF2E5E4B)
+                    bar.workoutsCount > 0 -> colors.mintPrimary.copy(alpha = 0.45f)
                     else -> colors.surfaceElevated
                 }
 
@@ -119,7 +119,7 @@ fun WeeklyFrequencyBarChart(
                         color = when {
                             isSelected || bar.isCurrentWeek -> colors.mintPrimary
                             bar.workoutsCount > 0 -> colors.textPrimary
-                            else -> Color(0xFF4A5558)
+                            else -> colors.textMuted
                         },
                         fontSize = 10.sp,
                         style = TabularMetricStyle.copy(fontWeight = FontWeight.Bold),
@@ -256,7 +256,7 @@ fun MonthlyVolumeBarChart(
                 val barColor = when {
                     isSelected -> colors.mintSoft
                     bar.isCurrentMonth -> colors.mintPrimary
-                    bar.volumeKg > 0 -> Color(0xFF2E5E4B)
+                    bar.volumeKg > 0 -> colors.mintPrimary.copy(alpha = 0.45f)
                     else -> colors.surfaceElevated
                 }
 
@@ -275,7 +275,7 @@ fun MonthlyVolumeBarChart(
                             bar.volumeKg > 0 -> "${bar.volumeKg}"
                             else -> "—"
                         },
-                        color = if (bar.volumeKg > 0) colors.mintPrimary else Color(0xFF4A5558),
+                        color = if (bar.volumeKg > 0) colors.mintPrimary else colors.textMuted,
                         fontSize = 10.sp,
                         style = TabularMetricStyle.copy(fontWeight = FontWeight.SemiBold),
                         maxLines = 1,
@@ -558,7 +558,7 @@ fun ExerciseProgressionLineChart(
 
     val mintColor = colors.mintPrimary
     val surfaceBg = colors.surfaceCard
-    val gridLineColor = Color(0xFF233035)
+    val gridLineColor = colors.borderSubtle
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(

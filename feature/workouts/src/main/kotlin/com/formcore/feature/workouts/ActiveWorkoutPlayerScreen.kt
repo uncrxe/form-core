@@ -413,18 +413,18 @@ fun ActiveWorkoutPlayerScreen(
                 val isSkipped = ex.skipped == true
                 val allDone = !isSkipped && ex.sets.isNotEmpty() && ex.sets.all { it.completed }
                 val bgColor = when {
-                    isSelected -> colors.navActivePill
-                    allDone -> colors.inspectorCompletedBg
+                    isSelected -> colors.surfaceElevatedHover
+                    allDone -> colors.surfaceElevated
                     isSkipped -> colors.inspectorSkippedBg
                     else -> colors.surfaceCard
                 }
                 val borderColor = when {
                     isSelected -> colors.mintPrimary
-                    allDone -> colors.inspectorCompletedBorder
+                    allDone -> colors.borderElevated
                     else -> colors.borderSubtle
                 }
                 val labelColor = when {
-                    isSelected -> colors.mintPrimary
+                    isSelected -> Color.White
                     allDone -> colors.mintSoft
                     isSkipped -> colors.textSecondary
                     else -> colors.textPrimary
@@ -586,7 +586,7 @@ fun ActiveWorkoutPlayerScreen(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     FormPrimaryMintButton(onClick = onOpenAddExerciseSheet) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, tint = colors.canvasBg)
+                        Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White)
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Добавить упражнение", fontWeight = FontWeight.ExtraBold)
                     }
@@ -1076,8 +1076,8 @@ fun ActiveWorkoutPlayerScreen(
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable { onStartRestTimer(currentIdx) },
                             shape = RoundedCornerShape(14.dp),
-                            color = colors.navActivePill,
-                            border = BorderStroke(1.dp, colors.mintGlowBorder),
+                            color = colors.surfaceElevatedHover,
+                            border = BorderStroke(1.dp, colors.borderElevated),
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -1549,7 +1549,7 @@ private fun PlayerTopHeaderBar(
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = colors.mintPrimary,
-                contentColor = colors.canvasBg,
+                contentColor = Color.White,
             ),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         ) {
@@ -1672,12 +1672,12 @@ private fun ActiveSetRowCard(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(CircleShape)
-                        .background(if (set.completed) colors.mintPrimary.copy(alpha = 0.2f) else colors.surfaceElevated),
+                        .background(if (set.completed) colors.mintPrimary else colors.surfaceElevated),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = "${setIndex + 1}",
-                        color = if (set.completed) colors.mintPrimary else colors.textPrimary,
+                        color = if (set.completed) Color.White else colors.textPrimary,
                         style = TabularMetricStyle.copy(
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
@@ -1865,7 +1865,7 @@ private fun ActiveSetRowCard(
                     Icon(
                         imageVector = Icons.Rounded.Check,
                         contentDescription = if (set.completed) "Снять отметку подхода" else "Отметить подход выполненным",
-                        tint = if (set.completed) colors.canvasBg else colors.textSecondary,
+                        tint = if (set.completed) Color.White else colors.textSecondary,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -2117,7 +2117,7 @@ private fun FooterNavButton(
         else -> colors.surfaceElevated
     }
     val content = when {
-        highlighted -> colors.canvasBg
+        highlighted -> Color.White
         enabled -> colors.textPrimary
         else -> colors.textSecondary.copy(alpha = 0.45f)
     }
@@ -2300,10 +2300,10 @@ private fun ExerciseJumpBottomSheet(
                             .clip(RoundedCornerShape(14.dp))
                             .clickable { onSelectIndex(idx) },
                         shape = RoundedCornerShape(14.dp),
-                        color = if (isCurrent) colors.navActivePill else colors.emeraldInset,
+                        color = if (isCurrent) colors.surfaceElevatedHover else colors.emeraldInset,
                         border = BorderStroke(
                             1.dp,
-                            if (isCurrent) colors.emeraldAccent else colors.emeraldBorder,
+                            if (isCurrent) colors.mintPrimary else colors.emeraldBorder,
                         ),
                     ) {
                         Row(
@@ -2352,7 +2352,7 @@ private fun ExerciseJumpBottomSheet(
             }
 
             FormPrimaryMintButton(onClick = onOpenAddExercise) {
-                Icon(Icons.Rounded.Add, contentDescription = null, tint = colors.canvasBg)
+                Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White)
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("Добавить упражнение из каталога", fontWeight = FontWeight.ExtraBold)
             }
@@ -2753,7 +2753,8 @@ fun WorkoutCompletionDialog(
                         modifier = Modifier
                             .size(56.dp)
                             .clip(CircleShape)
-                            .background(colors.mintPrimary.copy(alpha = 0.16f)),
+                            .background(colors.surfaceElevated)
+                            .border(1.dp, colors.borderElevated, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -2833,7 +2834,7 @@ fun WorkoutCompletionDialog(
                                     Box(contentAlignment = Alignment.Center) {
                                         Text(
                                             text = "$score",
-                                            color = if (active) colors.canvasBg else colors.emeraldTextPrimary,
+                                            color = if (active) Color.White else colors.emeraldTextPrimary,
                                             fontSize = 16.sp,
                                             fontWeight = FontWeight.ExtraBold,
                                         )

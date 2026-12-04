@@ -86,6 +86,7 @@ import com.formcore.core.designsystem.AnimatedCountText
 import com.formcore.core.designsystem.FormElevatedActionButton
 import com.formcore.core.designsystem.FormEmeraldSheetCard
 import com.formcore.core.designsystem.FormPrimaryMintButton
+import com.formcore.core.designsystem.FormSegmentedControl
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.TabularMetricStyle
@@ -229,9 +230,9 @@ fun WorkoutsScreen(
                     Text(
                         text = "Тренировки",
                         color = colors.textPrimary,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = (-0.4).sp,
+                        fontSize = FormTheme.tokens.screenTitleSize,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.2).sp,
                     )
                     Text(
                         text = "Программы, генератор и каталог (${state.allCatalogExercises.size})",
@@ -256,9 +257,11 @@ fun WorkoutsScreen(
             }
 
             // Segmented Main Tabs
-            WorkoutsSegmentedTabBar(
-                activeTab = state.activeSubTab,
-                onSelectTab = viewModel::onSelectSubTab,
+            FormSegmentedControl(
+                options = WorkoutsMainSubTab.entries,
+                selectedOption = state.activeSubTab,
+                labelSelector = { it.labelRu },
+                onSelectOption = viewModel::onSelectSubTab,
             )
 
             AnimatedVisibility(visible = !state.noticeBanner.isNullOrBlank()) {
@@ -617,53 +620,6 @@ private fun HeaderIconPill(
 }
 
 @Composable
-private fun WorkoutsSegmentedTabBar(
-    activeTab: WorkoutsMainSubTab,
-    onSelectTab: (WorkoutsMainSubTab) -> Unit,
-) {
-    val colors = FormTheme.colors
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = colors.surfaceCard,
-        border = BorderStroke(1.dp, colors.borderSubtle),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            WorkoutsMainSubTab.entries.forEach { tab ->
-                val selected = tab == activeTab
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) colors.navActivePill else Color.Transparent)
-                        .border(
-                            width = 1.dp,
-                            color = if (selected) colors.mintGlowBorder else Color.Transparent,
-                            shape = RoundedCornerShape(12.dp),
-                        )
-                        .clickable { onSelectTab(tab) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = tab.labelRu,
-                        color = if (selected) colors.mintPrimary else colors.textSecondary,
-                        fontSize = 13.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun ProgramsSubTabContent(
     state: WorkoutsUiState,
     computeLiveStats: (WorkoutProgram) -> ProgramCompletionStats,
@@ -750,7 +706,7 @@ private fun ProgramsSubTabContent(
                     title = "Генератор",
                     subtitle = "Авто-сплит",
                     icon = Icons.Rounded.Bolt,
-                    accent = Color(0xFF5EA2EF),
+                    accent = colors.mintSoft,
                     onClick = onOpenGenerator,
                     modifier = Modifier.weight(1f),
                 )
@@ -769,16 +725,16 @@ private fun ProgramsSubTabContent(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(FormTheme.tokens.cardRadius))
                     .clickable(onClick = onOpenProgramEngine),
-                shape = RoundedCornerShape(16.dp),
-                color = colors.navActivePill,
-                border = BorderStroke(1.dp, colors.mintGlowBorder),
+                shape = RoundedCornerShape(FormTheme.tokens.cardRadius),
+                color = colors.surfaceCard,
+                border = BorderStroke(1.dp, colors.borderElevated),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -788,8 +744,8 @@ private fun ProgramsSubTabContent(
                     ) {
                         Text(
                             text = "Движок программ и периодизация",
-                            color = colors.mintPrimary,
-                            fontSize = 13.sp,
+                            color = colors.textPrimary,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
@@ -886,7 +842,7 @@ private fun ProgramsSubTabContent(
                         Icon(
                             imageVector = Icons.Rounded.PlayArrow,
                             contentDescription = null,
-                            tint = colors.canvasBg,
+                            tint = Color.White,
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -1078,7 +1034,7 @@ private fun QuickCreationToolCard(
                 modifier = Modifier
                     .size(28.dp)
                     .clip(CircleShape)
-                    .background(accent.copy(alpha = 0.14f)),
+                    .background(colors.surfaceElevated),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -1156,7 +1112,7 @@ private fun TodayProgramLaunchCard(
             Icon(
                 imageVector = Icons.Rounded.PlayArrow,
                 contentDescription = null,
-                tint = colors.canvasBg,
+                tint = Color.White,
                 modifier = Modifier.size(18.dp),
             )
             Spacer(modifier = Modifier.width(6.dp))
@@ -1199,7 +1155,7 @@ private fun SelectedProgramDetailCard(
                     if (program.direction != null) {
                         StatusBadgePill(
                             label = if (program.direction == ActiveDirection.MOBILITY) "Мобильность" else "Программы",
-                            accentColor = if (program.direction == ActiveDirection.MOBILITY) Color(0xFF5EA2EF) else colors.mintSoft,
+                            accentColor = if (program.direction == ActiveDirection.MOBILITY) colors.mintPrimary else colors.mintSoft,
                         )
                     }
                 }
@@ -1455,7 +1411,7 @@ private fun ProgramDayCard(
                     Icon(
                         imageVector = Icons.Rounded.PlayArrow,
                         contentDescription = null,
-                        tint = colors.canvasBg,
+                        tint = Color.White,
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -1856,7 +1812,7 @@ private fun WorkoutLaunchPreviewSheet(
                 Icon(
                     imageVector = Icons.Rounded.PlayArrow,
                     contentDescription = null,
-                    tint = colors.canvasBg,
+                    tint = Color.White,
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))

@@ -117,10 +117,10 @@ internal fun EquipmentSheet(
                 val isSelected = item.selected || item.owned == true
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = if (isSelected) colors.emeraldCardTop else colors.emeraldInset,
+                    color = if (isSelected) colors.surfaceElevatedHover else colors.emeraldInset,
                     border = BorderStroke(
                         1.dp,
-                        if (isSelected) colors.emeraldAccent.copy(alpha = 0.65f) else colors.emeraldBorder,
+                        if (isSelected) colors.mintPrimary else colors.emeraldBorder,
                     ),
                 ) {
                     Column(

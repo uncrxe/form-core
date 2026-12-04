@@ -91,7 +91,7 @@ fun AnnualHeatmapCalendar(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        FormSurfaceCard(contentPadding = 18.dp) {
+        FormSurfaceCard(contentPadding = 14.dp) {
             // Header: Year left, real completed workouts count right
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -101,10 +101,10 @@ fun AnnualHeatmapCalendar(
                 Text(
                     text = calendarData.year.toString(),
                     color = colors.textPrimary,
-                    fontSize = 30.sp,
-                    lineHeight = 34.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = (-0.5).sp,
+                    fontSize = 24.sp,
+                    lineHeight = 28.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.4).sp,
                 )
 
                 Row(
@@ -115,23 +115,23 @@ fun AnnualHeatmapCalendar(
                         value = completedCount,
                         color = colors.mintPrimary,
                         style = TabularMetricStyle.copy(
-                            fontSize = 26.sp,
-                            lineHeight = 28.sp,
-                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 22.sp,
+                            lineHeight = 24.sp,
+                            fontWeight = FontWeight.Bold,
                         ),
                     )
                     Text(
                         text = CalendarCalculator.getWorkoutsPluralRu(completedCount).uppercase(),
                         color = colors.textSecondary,
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.8.sp,
+                        letterSpacing = 0.6.sp,
                         modifier = Modifier.padding(bottom = 2.dp),
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Month Labels + Heatmap Grid rendered cleanly without layout overflow
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -359,11 +359,11 @@ private fun DayInspectorCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(FormTheme.tokens.cardRadius))
             .clickable(onClick = onOpenDetails),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(FormTheme.tokens.cardRadius),
         color = colors.surfaceCard,
-        border = BorderStroke(1.dp, colors.sportActionBorder),
+        border = BorderStroke(1.dp, colors.borderElevated),
     ) {
         Row(
             modifier = Modifier
@@ -436,17 +436,16 @@ private fun DayInspectorCard(
 
             Surface(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .clickable(onClick = onOpenDetails),
-                shape = RoundedCornerShape(12.dp),
-                color = colors.sportActionBg,
-                border = BorderStroke(1.dp, colors.sportActionBorder),
+                shape = RoundedCornerShape(10.dp),
+                color = colors.surfaceElevatedHover,
             ) {
                 Text(
                     text = "Детали",
-                    color = colors.mintPrimary,
+                    color = Color.White,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                 )
             }

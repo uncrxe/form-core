@@ -173,23 +173,22 @@ internal fun ExerciseCatalogContent(
                             .clip(RoundedCornerShape(12.dp))
                             .clickable(onClick = onOpenCreateCustom),
                         shape = RoundedCornerShape(12.dp),
-                        color = colors.mintPrimary.copy(alpha = 0.14f),
-                        border = BorderStroke(1.dp, colors.mintPrimary.copy(alpha = 0.45f)),
+                        color = colors.mintPrimary,
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Add,
                                 contentDescription = null,
-                                tint = colors.mintPrimary,
+                                tint = Color.White,
                                 modifier = Modifier.size(16.dp),
                             )
                             Text(
                                 text = "Своё",
-                                color = colors.mintPrimary,
+                                color = Color.White,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -515,7 +514,7 @@ private fun CatalogExerciseCard(
             if (item.isCustom) {
                 StatusBadgePill(
                     label = "Своё",
-                    accentColor = Color(0xFF5EA2EF),
+                    accentColor = colors.mintPrimary,
                 )
             }
         }

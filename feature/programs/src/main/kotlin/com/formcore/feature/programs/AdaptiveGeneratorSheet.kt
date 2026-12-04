@@ -22,8 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FitnessCenter
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -36,9 +34,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.formcore.core.designsystem.FormMiuixSwitch
 import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.domain.HealthRestrictionPresets
@@ -321,10 +321,10 @@ internal fun AdaptiveGeneratorSheet(
                                     }
                                 },
                             shape = RoundedCornerShape(10.dp),
-                            color = if (active) colors.emeraldAccent.copy(alpha = 0.22f) else colors.emeraldInset,
+                            color = if (active) colors.mintPrimary else colors.emeraldInset,
                             border = BorderStroke(
                                 1.dp,
-                                if (active) colors.emeraldAccent else colors.emeraldBorder,
+                                if (active) colors.mintPrimary else colors.emeraldBorder,
                             ),
                         ) {
                             Box(
@@ -333,7 +333,7 @@ internal fun AdaptiveGeneratorSheet(
                             ) {
                                 Text(
                                     text = label,
-                                    color = if (active) colors.emeraldAccent else colors.emeraldTextSecondary,
+                                    color = if (active) Color.White else colors.emeraldTextSecondary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                 )
@@ -464,29 +464,27 @@ internal fun AdaptiveGeneratorSheet(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .clickable { onUpdateDraft { it.copy(syncToSchedule = !it.syncToSchedule) } }
-                    .padding(vertical = 4.dp),
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Checkbox(
-                    checked = draft.syncToSchedule,
-                    onCheckedChange = { checked -> onUpdateDraft { it.copy(syncToSchedule = checked) } },
-                    colors = CheckboxDefaults.colors(
-                        checkedColor = colors.emeraldAccent,
-                        checkmarkColor = colors.canvasBg,
-                    ),
-                )
                 Text(
                     text = "Синхронизировать дни в расписание Обзора",
                     color = colors.emeraldTextPrimary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f).padding(end = 12.dp),
+                )
+                FormMiuixSwitch(
+                    checked = draft.syncToSchedule,
+                    onCheckedChange = { checked -> onUpdateDraft { it.copy(syncToSchedule = checked) } },
                 )
             }
 
             errorMessage?.let { err ->
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = colors.danger.copy(alpha = 0.14f),
+                    color = colors.inspectorSkippedBg,
                     border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.5f)),
                 ) {
                     Text(
@@ -506,7 +504,7 @@ internal fun AdaptiveGeneratorSheet(
             ) {
                 if (isGenerating) {
                     CircularProgressIndicator(
-                        color = colors.canvasBg,
+                        color = Color.White,
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(18.dp),
                     )
