@@ -12,18 +12,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -33,7 +28,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -41,17 +35,15 @@ import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,14 +53,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.formcore.core.domain.ActiveWorkoutEngine
-import com.formcore.core.domain.EditWorkoutSessionDraft
 import com.formcore.core.domain.EditWorkoutSessionEngine
 import com.formcore.core.domain.StartingWeightSnapshot
 import com.formcore.core.domain.UnifiedExerciseCatalog
@@ -81,7 +71,6 @@ import com.formcore.core.model.WorkoutExercise
 import com.formcore.core.model.WorkoutSession
 import kotlin.math.round
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditWorkoutSessionModalSheet(
     session: WorkoutSession,
@@ -93,7 +82,6 @@ fun EditWorkoutSessionModalSheet(
     onDismiss: () -> Unit,
 ) {
     val colors = FormTheme.colors
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val initialDraftResult = remember(session.id) {
         EditWorkoutSessionEngine.createDraft(
@@ -127,379 +115,375 @@ fun EditWorkoutSessionModalSheet(
         }
     }
 
-    ModalBottomSheet(
+    val currentDraft = draft
+
+    FormCardSheet(
         onDismissRequest = attemptDismiss,
-        sheetState = sheetState,
-        containerColor = colors.emeraldCanvas,
-        contentColor = colors.emeraldTextPrimary,
-    ) {
-        BackHandler(enabled = true, onBack = attemptDismiss)
-
-        val currentDraft = draft
-        if (currentDraft == null) {
-            InvalidCompletedSessionContent(
-                errorMessage = localError ?: externalError ?: "Редактировать можно только завершённые тренировки.",
-                onDismiss = onDismiss,
-            )
-        } else if (showCatalogPicker) {
-            EditSessionExerciseCatalogPicker(
-                customExercises = customExercises,
-                onSelectItem = { item ->
-                    val snapshot = StartingWeightSnapshot(
-                        profile = userProfile,
-                        sessions = historicalSessions,
-                        customExercises = customExercises,
+        size = if (currentDraft == null) FormCardSheetSize.SMALL else FormCardSheetSize.LARGE,
+        header = {
+            when {
+                currentDraft == null -> {
+                    FormSheetHeader(
+                        title = "Редактирование недоступно",
+                        leadingIcon = Icons.Rounded.WarningAmber,
+                        leadingIconTint = colors.warning,
+                        onDismiss = onDismiss,
                     )
-                    draft = EditWorkoutSessionEngine.addExerciseFromCatalog(
-                        draft = currentDraft,
-                        item = item,
-                        snapshot = snapshot,
+                }
+                showCatalogPicker -> {
+                    FormSheetHeader(
+                        title = "Добавить упражнение",
+                        leadingAction = {
+                            IconButton(onClick = { showCatalogPicker = false }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "Назад",
+                                    tint = colors.textPrimary,
+                                )
+                            }
+                        },
+                        onDismiss = attemptDismiss,
                     )
-                    localError = null
-                    showCatalogPicker = false
-                },
-                onBack = { showCatalogPicker = false },
-            )
-        } else {
-            val metrics = remember(currentDraft, session.id, userProfile?.weightKg) {
-                EditWorkoutSessionEngine.previewMetrics(
-                    draft = currentDraft,
-                    original = session,
-                    fallbackUserBodyWeightKg = userProfile?.weightKg,
-                )
+                }
+                else -> {
+                    FormSheetHeader(
+                        title = "Редактировать тренировку",
+                        subtitle = "Завершённая силовая сессия",
+                        leadingIcon = Icons.Rounded.Edit,
+                        onDismiss = attemptDismiss,
+                    )
+                }
             }
-            val effectiveError = localError ?: externalError
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .miuixOverscroll(allowTop = false)
-                    .verticalScroll(rememberScrollState())
-                    .navigationBarsPadding()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+        },
+        footer = when {
+            currentDraft == null -> {
+                {
+                    FormPrimaryMintButton(onClick = onDismiss) {
+                        Text("Закрыть", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            showCatalogPicker -> null
+            else -> {
+                {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(colors.emeraldInset)
-                                .border(1.dp, colors.emeraldBorder, RoundedCornerShape(11.dp)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Edit,
-                                contentDescription = null,
-                                tint = colors.mintPrimary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = "Редактировать тренировку",
-                                color = colors.emeraldTextPrimary,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = "Завершённая силовая сессия",
-                                color = colors.emeraldSubCaption,
-                                fontSize = 11.sp,
-                            )
-                        }
-                    }
-
-                    IconButton(onClick = attemptDismiss) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Закрыть",
-                            tint = colors.emeraldTextSecondary,
-                        )
-                    }
-                }
-
-                // Live Metrics Summary Strip
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(colors.emeraldInset)
-                        .border(1.dp, colors.emeraldBorder, RoundedCornerShape(16.dp))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    MetricPreviewBadge(
-                        label = "Объём",
-                        value = "${metrics.totalVolumeKg} кг",
-                        modifier = Modifier.weight(1f),
-                    )
-                    MetricPreviewBadge(
-                        label = "Подходов",
-                        value = metrics.completedSets.toString(),
-                        modifier = Modifier.weight(1f),
-                    )
-                    MetricPreviewBadge(
-                        label = "Повторов",
-                        value = metrics.totalReps.toString(),
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-
-                // Session General Metadata Card
-                FormEmeraldSheetCard {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        EditSheetInputField(
-                            value = currentDraft.name,
-                            onValueChange = {
-                                draft = EditWorkoutSessionEngine.updateName(currentDraft, it)
-                                localError = null
-                            },
-                            label = "Название тренировки",
-                            placeholder = "Например: Грудь и трицепс",
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            EditSheetInputField(
-                                value = currentDraft.date,
-                                onValueChange = {
-                                    draft = EditWorkoutSessionEngine.updateDate(currentDraft, it)
-                                    localError = null
-                                },
-                                label = "Дата (ГГГГ-ММ-ДД)",
-                                placeholder = "2026-11-30",
-                                modifier = Modifier.weight(1.3f),
-                            )
-                            EditSheetInputField(
-                                value = durationInput,
-                                onValueChange = { next ->
-                                    if (next.length <= 3 && next.all { it.isDigit() }) {
-                                        durationInput = next
-                                        val parsed = next.toIntOrNull() ?: 0
-                                        draft = EditWorkoutSessionEngine.updateDurationMinutes(currentDraft, parsed)
-                                        localError = null
-                                    }
-                                },
-                                label = "Минут (1–600)",
-                                placeholder = "45",
-                                keyboardType = KeyboardType.Number,
-                                modifier = Modifier.weight(0.9f),
-                            )
-                        }
-
-                        EditSheetInputField(
-                            value = currentDraft.notes,
-                            onValueChange = {
-                                draft = EditWorkoutSessionEngine.updateNotes(currentDraft, it)
-                            },
-                            label = "Заметки к тренировке",
-                            placeholder = "Самочувствие, техника, акценты...",
-                            singleLine = false,
-                        )
-                    }
-                }
-
-                // Exercises Header + Add Exercise button
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "Упражнения (${currentDraft.exercises.size})",
-                        color = colors.emeraldTextPrimary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                    Surface(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable { showCatalogPicker = true },
-                        shape = CircleShape,
-                        color = colors.mintPrimary,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = null,
-                                tint = colors.canvasBg,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                text = "Добавить упражнение",
-                                color = colors.canvasBg,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                    }
-                }
-
-                // Exercises List
-                currentDraft.exercises.forEachIndexed { exIdx, exercise ->
-                    EditExerciseCard(
-                        exercise = exercise,
-                        exerciseIndex = exIdx,
-                        totalExercises = currentDraft.exercises.size,
-                        customExercises = customExercises,
-                        onRename = { newName ->
-                            draft = EditWorkoutSessionEngine.renameExercise(currentDraft, exIdx, newName)
-                            localError = null
-                        },
-                        onMoveUp = {
-                            draft = EditWorkoutSessionEngine.moveExercise(currentDraft, exIdx, -1)
-                        },
-                        onMoveDown = {
-                            draft = EditWorkoutSessionEngine.moveExercise(currentDraft, exIdx, +1)
-                        },
-                        onRequestDelete = { exerciseIndexPendingDelete = exIdx },
-                        onAddSet = {
-                            draft = EditWorkoutSessionEngine.addSet(currentDraft, exIdx, customExercises)
-                            localError = null
-                        },
-                        onDeleteSet = { setIdx ->
-                            draft = EditWorkoutSessionEngine.deleteSet(currentDraft, exIdx, setIdx)
-                            localError = null
-                        },
-                        onUpdateWeight = { setIdx, weight ->
-                            draft = EditWorkoutSessionEngine.updateSetWeight(
-                                draft = currentDraft,
-                                exerciseIndex = exIdx,
-                                setIndex = setIdx,
-                                weightKg = weight,
-                                customExercises = customExercises,
-                            )
-                            localError = null
-                        },
-                        onUpdateReps = { setIdx, reps ->
-                            draft = EditWorkoutSessionEngine.updateSetReps(currentDraft, exIdx, setIdx, reps)
-                            localError = null
-                        },
-                        onToggleCompleted = { setIdx ->
-                            draft = EditWorkoutSessionEngine.toggleSetCompleted(currentDraft, exIdx, setIdx)
-                            localError = null
-                        },
-                        onToggleWarmup = { setIdx ->
-                            draft = EditWorkoutSessionEngine.toggleSetWarmup(currentDraft, exIdx, setIdx)
-                            localError = null
-                        },
-                        onUpdateSetNote = { setIdx, note ->
-                            draft = EditWorkoutSessionEngine.updateSetNote(currentDraft, exIdx, setIdx, note)
-                        },
-                    )
-                }
-
-                // Error banner
-                effectiveError?.let { msg ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(colors.surfaceElevated)
-                            .border(1.dp, colors.danger, RoundedCornerShape(12.dp))
-                            .padding(10.dp),
-                    ) {
-                        Text(
-                            text = msg,
-                            color = colors.danger,
-                            fontSize = 12.sp,
-                        )
-                    }
-                }
-
-                // Footer Actions
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable(onClick = attemptDismiss),
-                        shape = RoundedCornerShape(16.dp),
-                        color = colors.surfaceElevated,
-                        border = BorderStroke(1.dp, colors.borderElevated),
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(vertical = 12.dp),
-                            contentAlignment = Alignment.Center,
+                        FormSecondaryButton(
+                            onClick = attemptDismiss,
+                            modifier = Modifier.weight(1f),
                         ) {
                             Text(
                                 text = "Отмена",
-                                color = colors.textSecondary,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                             )
                         }
+
+                        FormPrimaryMintButton(
+                            onClick = {
+                                val parsedDuration = durationInput.trim().toIntOrNull() ?: 0
+                                val updatedDraft = EditWorkoutSessionEngine.updateDurationMinutes(
+                                    draft = currentDraft,
+                                    minutes = parsedDuration,
+                                )
+                                val finalized = EditWorkoutSessionEngine.finalizeEditedSession(
+                                    original = session,
+                                    draft = updatedDraft,
+                                    historicalSessions = historicalSessions,
+                                    fallbackUserBodyWeightKg = userProfile?.weightKg,
+                                    customExercises = customExercises,
+                                )
+                                finalized.onSuccess { updated ->
+                                    onSave(updated)
+                                }.onFailure { err ->
+                                    localError = err.message ?: "Не удалось сохранить изменения."
+                                }
+                            },
+                            modifier = Modifier.weight(1.4f),
+                        ) {
+                            Text(
+                                text = "Сохранить изменения",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+    ) {
+        BackHandler(enabled = true, onBack = attemptDismiss)
+
+        when {
+            currentDraft == null -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = FormTokens.sheetContentPaddingHorizontal,
+                            vertical = FormTokens.sheetBodyPaddingVertical,
+                        ),
+                ) {
+                    Text(
+                        text = localError ?: externalError ?: "Редактировать можно только завершённые тренировки.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary,
+                    )
+                }
+            }
+
+            showCatalogPicker -> {
+                EditSessionExerciseCatalogPicker(
+                    customExercises = customExercises,
+                    onSelectItem = { item ->
+                        val snapshot = StartingWeightSnapshot(
+                            profile = userProfile,
+                            sessions = historicalSessions,
+                            customExercises = customExercises,
+                        )
+                        draft = EditWorkoutSessionEngine.addExerciseFromCatalog(
+                            draft = currentDraft,
+                            item = item,
+                            snapshot = snapshot,
+                        )
+                        localError = null
+                        showCatalogPicker = false
+                    },
+                )
+            }
+
+            else -> {
+                val metrics = remember(currentDraft, session.id, userProfile?.weightKg) {
+                    EditWorkoutSessionEngine.previewMetrics(
+                        draft = currentDraft,
+                        original = session,
+                        fallbackUserBodyWeightKg = userProfile?.weightKg,
+                    )
+                }
+                val effectiveError = localError ?: externalError
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .miuixOverscroll()
+                        .verticalScroll(rememberScrollState())
+                        .padding(
+                            horizontal = FormTokens.sheetContentPaddingHorizontal,
+                            vertical = FormTokens.sheetBodyPaddingVertical,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(FormTokens.sectionSpacing),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(FormTokens.cardCornerRadius))
+                            .background(colors.surfaceElevated)
+                            .border(1.dp, colors.borderSubtle, RoundedCornerShape(FormTokens.cardCornerRadius))
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        MetricPreviewBadge(
+                            label = "Объём",
+                            value = "${metrics.totalVolumeKg} кг",
+                            modifier = Modifier.weight(1f),
+                        )
+                        MetricPreviewBadge(
+                            label = "Подходов",
+                            value = metrics.completedSets.toString(),
+                            modifier = Modifier.weight(1f),
+                        )
+                        MetricPreviewBadge(
+                            label = "Повторов",
+                            value = metrics.totalReps.toString(),
+                            modifier = Modifier.weight(1f),
+                        )
                     }
 
-                    FormPrimaryMintButton(
-                        onClick = {
-                            val parsedDuration = durationInput.trim().toIntOrNull() ?: 0
-                            val updatedDraft = EditWorkoutSessionEngine.updateDurationMinutes(
-                                draft = currentDraft,
-                                minutes = parsedDuration,
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(FormTokens.cardCornerRadius),
+                        color = colors.surfaceElevated,
+                        border = BorderStroke(1.dp, colors.borderSubtle),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            FormSheetTextField(
+                                value = currentDraft.name,
+                                onValueChange = {
+                                    draft = EditWorkoutSessionEngine.updateName(currentDraft, it)
+                                    localError = null
+                                },
+                                label = "Название тренировки",
+                                placeholder = "Например: Грудь и трицепс",
                             )
-                            val finalized = EditWorkoutSessionEngine.finalizeEditedSession(
-                                original = session,
-                                draft = updatedDraft,
-                                historicalSessions = historicalSessions,
-                                fallbackUserBodyWeightKg = userProfile?.weightKg,
-                                customExercises = customExercises,
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                FormSheetTextField(
+                                    value = currentDraft.date,
+                                    onValueChange = {
+                                        draft = EditWorkoutSessionEngine.updateDate(currentDraft, it)
+                                        localError = null
+                                    },
+                                    label = "Дата (ГГГГ-ММ-ДД)",
+                                    placeholder = "2026-11-30",
+                                    modifier = Modifier.weight(1.3f),
+                                )
+                                FormSheetTextField(
+                                    value = durationInput,
+                                    onValueChange = { next ->
+                                        if (next.length <= 3 && next.all { it.isDigit() }) {
+                                            durationInput = next
+                                            val parsed = next.toIntOrNull() ?: 0
+                                            draft = EditWorkoutSessionEngine.updateDurationMinutes(currentDraft, parsed)
+                                            localError = null
+                                        }
+                                    },
+                                    label = "Минут (1–600)",
+                                    placeholder = "45",
+                                    keyboardType = KeyboardType.Number,
+                                    modifier = Modifier.weight(0.9f),
+                                )
+                            }
+
+                            FormSheetTextField(
+                                value = currentDraft.notes,
+                                onValueChange = {
+                                    draft = EditWorkoutSessionEngine.updateNotes(currentDraft, it)
+                                },
+                                label = "Заметки к тренировке",
+                                placeholder = "Самочувствие, техника, акценты...",
+                                singleLine = false,
+                                maxLines = 3,
                             )
-                            finalized.onSuccess { updated ->
-                                onSave(updated)
-                            }.onFailure { err ->
-                                localError = err.message ?: "Не удалось сохранить изменения."
+                        }
+                    }
+
+                    FormSection(
+                        title = "Упражнения (${currentDraft.exercises.size})",
+                        trailing = {
+                            Surface(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(FormTokens.chipCornerRadius))
+                                    .clickable { showCatalogPicker = true },
+                                shape = RoundedCornerShape(FormTokens.chipCornerRadius),
+                                color = colors.mintPrimary,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = null,
+                                        tint = colors.canvasBg,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                    Text(
+                                        text = "Добавить",
+                                        color = colors.canvasBg,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
                             }
                         },
-                        modifier = Modifier.weight(1.4f),
                     ) {
-                        Text(
-                            text = "Сохранить изменения",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                        )
+                        currentDraft.exercises.forEachIndexed { exIdx, exercise ->
+                            EditExerciseCard(
+                                exercise = exercise,
+                                exerciseIndex = exIdx,
+                                totalExercises = currentDraft.exercises.size,
+                                customExercises = customExercises,
+                                onRename = { newName ->
+                                    draft = EditWorkoutSessionEngine.renameExercise(currentDraft, exIdx, newName)
+                                    localError = null
+                                },
+                                onMoveUp = {
+                                    draft = EditWorkoutSessionEngine.moveExercise(currentDraft, exIdx, -1)
+                                },
+                                onMoveDown = {
+                                    draft = EditWorkoutSessionEngine.moveExercise(currentDraft, exIdx, +1)
+                                },
+                                onRequestDelete = { exerciseIndexPendingDelete = exIdx },
+                                onAddSet = {
+                                    draft = EditWorkoutSessionEngine.addSet(currentDraft, exIdx, customExercises)
+                                    localError = null
+                                },
+                                onDeleteSet = { setIdx ->
+                                    draft = EditWorkoutSessionEngine.deleteSet(currentDraft, exIdx, setIdx)
+                                    localError = null
+                                },
+                                onUpdateWeight = { setIdx, weight ->
+                                    draft = EditWorkoutSessionEngine.updateSetWeight(
+                                        draft = currentDraft,
+                                        exerciseIndex = exIdx,
+                                        setIndex = setIdx,
+                                        weightKg = weight,
+                                        customExercises = customExercises,
+                                    )
+                                    localError = null
+                                },
+                                onUpdateReps = { setIdx, reps ->
+                                    draft = EditWorkoutSessionEngine.updateSetReps(currentDraft, exIdx, setIdx, reps)
+                                    localError = null
+                                },
+                                onToggleCompleted = { setIdx ->
+                                    draft = EditWorkoutSessionEngine.toggleSetCompleted(currentDraft, exIdx, setIdx)
+                                    localError = null
+                                },
+                                onToggleWarmup = { setIdx ->
+                                    draft = EditWorkoutSessionEngine.toggleSetWarmup(currentDraft, exIdx, setIdx)
+                                    localError = null
+                                },
+                                onUpdateSetNote = { setIdx, note ->
+                                    draft = EditWorkoutSessionEngine.updateSetNote(currentDraft, exIdx, setIdx, note)
+                                },
+                            )
+                        }
+                    }
+
+                    effectiveError?.let { msg ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(FormTokens.controlCornerRadius))
+                                .background(colors.inspectorSkippedBg)
+                                .border(1.dp, colors.inspectorSkippedBorder, RoundedCornerShape(FormTokens.controlCornerRadius))
+                                .padding(10.dp),
+                        ) {
+                            Text(
+                                text = msg,
+                                color = colors.inspectorSkippedText,
+                                fontSize = 12.sp,
+                            )
+                        }
                     }
                 }
             }
         }
     }
 
-    // Exercise delete confirmation
     val pendingExIdx = exerciseIndexPendingDelete
     if (pendingExIdx != null && draft != null && pendingExIdx in draft!!.exercises.indices) {
         val targetName = draft!!.exercises[pendingExIdx].name
-        AlertDialog(
+        FormCompactDialog(
             onDismissRequest = { exerciseIndexPendingDelete = null },
-            containerColor = colors.surfaceCard,
-            titleContentColor = colors.textPrimary,
-            textContentColor = colors.textSecondary,
-            title = { Text("Удалить упражнение?", fontWeight = FontWeight.ExtraBold) },
-            text = { Text("«$targetName» и все его подходы будут удалены из этой тренировки.") },
-            confirmButton = {
+            title = "Удалить упражнение?",
+            icon = Icons.Rounded.Delete,
+            iconTint = colors.danger,
+            buttons = {
+                TextButton(onClick = { exerciseIndexPendingDelete = null }) {
+                    Text("Отмена", color = colors.textSecondary)
+                }
                 TextButton(
                     onClick = {
                         draft?.let { d ->
@@ -511,24 +495,25 @@ fun EditWorkoutSessionModalSheet(
                     Text("Удалить", color = colors.danger, fontWeight = FontWeight.Bold)
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { exerciseIndexPendingDelete = null }) {
-                    Text("Отмена", color = colors.textSecondary)
-                }
-            },
-        )
+        ) {
+            Text(
+                text = "«$targetName» и все его подходы будут удалены из этой тренировки.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+            )
+        }
     }
 
-    // Dirty-state discard confirmation
     if (showDiscardDialog) {
-        AlertDialog(
+        FormCompactDialog(
             onDismissRequest = { showDiscardDialog = false },
-            containerColor = colors.surfaceCard,
-            titleContentColor = colors.textPrimary,
-            textContentColor = colors.textSecondary,
-            title = { Text("Отменить изменения?", fontWeight = FontWeight.ExtraBold) },
-            text = { Text("Несохранённые изменения в тренировке будут потеряны.") },
-            confirmButton = {
+            title = "Отменить изменения?",
+            icon = Icons.Rounded.WarningAmber,
+            iconTint = colors.warning,
+            buttons = {
+                TextButton(onClick = { showDiscardDialog = false }) {
+                    Text("Продолжить", color = colors.mintPrimary, fontWeight = FontWeight.Bold)
+                }
                 TextButton(
                     onClick = {
                         showDiscardDialog = false
@@ -538,41 +523,12 @@ fun EditWorkoutSessionModalSheet(
                     Text("Отменить и выйти", color = colors.danger, fontWeight = FontWeight.Bold)
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { showDiscardDialog = false }) {
-                    Text("Продолжить", color = colors.mintPrimary, fontWeight = FontWeight.Bold)
-                }
-            },
-        )
-    }
-}
-
-@Composable
-private fun InvalidCompletedSessionContent(
-    errorMessage: String,
-    onDismiss: () -> Unit,
-) {
-    val colors = FormTheme.colors
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            text = "Редактирование недоступно",
-            color = colors.emeraldTextPrimary,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.ExtraBold,
-        )
-        Text(
-            text = errorMessage,
-            color = colors.emeraldTextSecondary,
-            fontSize = 13.sp,
-        )
-        FormPrimaryMintButton(onClick = onDismiss) {
-            Text("Закрыть", fontWeight = FontWeight.Bold)
+        ) {
+            Text(
+                text = "Несохранённые изменения в тренировке будут потеряны.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+            )
         }
     }
 }
@@ -586,15 +542,15 @@ private fun MetricPreviewBadge(
     val colors = FormTheme.colors
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(colors.canvasBg)
-            .border(1.dp, colors.borderSubtle, RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(FormTokens.controlCornerRadius))
+            .background(colors.surfaceCard)
+            .border(1.dp, colors.borderSubtle, RoundedCornerShape(FormTokens.controlCornerRadius))
             .padding(horizontal = 8.dp, vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             text = label,
-            color = colors.textMuted,
+            color = colors.textSecondary,
             fontSize = 10.sp,
             fontWeight = FontWeight.Medium,
         )
@@ -632,8 +588,16 @@ private fun EditExerciseCard(
     }
     val muscleName = MuscleDefinitions.ALL[exercise.targetMuscle]?.nameRu ?: exercise.targetMuscle.rawKey
 
-    FormSurfaceCard(contentPadding = 14.dp) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(FormTokens.cardCornerRadius),
+        color = colors.surfaceElevated,
+        border = BorderStroke(1.dp, colors.borderSubtle),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -697,24 +661,23 @@ private fun EditExerciseCard(
                 placeholder = {
                     Text(
                         text = "Название упражнения",
-                        color = colors.textSecondary.copy(alpha = 0.7f),
+                        color = colors.textMuted,
                         fontSize = 13.sp,
                     )
                 },
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(FormTokens.controlCornerRadius),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = colors.emeraldInset,
-                    unfocusedContainerColor = colors.emeraldInset,
+                    focusedContainerColor = colors.surfaceCard,
+                    unfocusedContainerColor = colors.surfaceCard,
                     focusedBorderColor = colors.mintPrimary,
-                    unfocusedBorderColor = colors.emeraldBorder,
-                    focusedTextColor = colors.emeraldTextPrimary,
-                    unfocusedTextColor = colors.emeraldTextPrimary,
+                    unfocusedBorderColor = colors.borderElevated,
+                    focusedTextColor = colors.textPrimary,
+                    unfocusedTextColor = colors.textPrimary,
                     cursorColor = colors.mintPrimary,
                 ),
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            // Sets
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 exercise.sets.forEachIndexed { setIdx, set ->
                     EditSetRowCard(
@@ -735,10 +698,10 @@ private fun EditExerciseCard(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(FormTokens.controlCornerRadius))
                     .clickable(onClick = onAddSet),
-                shape = RoundedCornerShape(12.dp),
-                color = colors.surfaceElevated,
+                shape = RoundedCornerShape(FormTokens.controlCornerRadius),
+                color = colors.surfaceCard,
                 border = BorderStroke(1.dp, colors.borderElevated),
             ) {
                 Row(
@@ -812,12 +775,12 @@ private fun EditSetRowCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (set.completed) colors.inspectorCompletedBg else colors.canvasBg)
+            .clip(RoundedCornerShape(FormTokens.controlCornerRadius))
+            .background(if (set.completed) colors.inspectorCompletedBg else colors.surfaceCard)
             .border(
                 width = 1.dp,
                 color = if (set.completed) colors.inspectorCompletedBorder else colors.borderSubtle,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(FormTokens.controlCornerRadius),
             )
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -827,7 +790,6 @@ private fun EditSetRowCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            // Set Number + Warmup/Working toggle
             Surface(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
@@ -845,7 +807,6 @@ private fun EditSetRowCard(
                 )
             }
 
-            // Weight input or Bodyweight locked pill
             if (isBodyweightOnly) {
                 Box(
                     modifier = Modifier
@@ -885,10 +846,10 @@ private fun EditSetRowCard(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = colors.emeraldInset,
-                        unfocusedContainerColor = colors.emeraldInset,
+                        focusedContainerColor = colors.surfaceElevated,
+                        unfocusedContainerColor = colors.surfaceElevated,
                         focusedBorderColor = colors.mintPrimary,
-                        unfocusedBorderColor = colors.emeraldBorder,
+                        unfocusedBorderColor = colors.borderElevated,
                         focusedTextColor = colors.textPrimary,
                         unfocusedTextColor = colors.textPrimary,
                     ),
@@ -896,7 +857,6 @@ private fun EditSetRowCard(
                 )
             }
 
-            // Reps input
             OutlinedTextField(
                 value = repsText,
                 onValueChange = { raw ->
@@ -911,17 +871,16 @@ private fun EditSetRowCard(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = RoundedCornerShape(10.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = colors.emeraldInset,
-                    unfocusedContainerColor = colors.emeraldInset,
+                    focusedContainerColor = colors.surfaceElevated,
+                    unfocusedContainerColor = colors.surfaceElevated,
                     focusedBorderColor = colors.mintPrimary,
-                    unfocusedBorderColor = colors.emeraldBorder,
+                    unfocusedBorderColor = colors.borderElevated,
                     focusedTextColor = colors.textPrimary,
                     unfocusedTextColor = colors.textPrimary,
                 ),
                 modifier = Modifier.weight(0.85f),
             )
 
-            // Note toggle
             IconButton(
                 onClick = { showNoteField = !showNoteField },
                 modifier = Modifier.size(30.dp),
@@ -934,7 +893,6 @@ private fun EditSetRowCard(
                 )
             }
 
-            // Completed toggle
             IconButton(
                 onClick = onToggleCompleted,
                 modifier = Modifier.size(30.dp),
@@ -947,7 +905,6 @@ private fun EditSetRowCard(
                 )
             }
 
-            // Delete set
             IconButton(
                 onClick = onDeleteSet,
                 enabled = canDeleteSet,
@@ -976,10 +933,10 @@ private fun EditSetRowCard(
                 },
                 shape = RoundedCornerShape(10.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = colors.emeraldInset,
-                    unfocusedContainerColor = colors.emeraldInset,
+                    focusedContainerColor = colors.surfaceElevated,
+                    unfocusedContainerColor = colors.surfaceElevated,
                     focusedBorderColor = colors.mintPrimary,
-                    unfocusedBorderColor = colors.emeraldBorder,
+                    unfocusedBorderColor = colors.borderElevated,
                     focusedTextColor = colors.textPrimary,
                     unfocusedTextColor = colors.textPrimary,
                 ),
@@ -993,7 +950,6 @@ private fun EditSetRowCard(
 private fun EditSessionExerciseCatalogPicker(
     customExercises: List<ExerciseLibraryItem>,
     onSelectItem: (ExerciseLibraryItem) -> Unit,
-    onBack: () -> Unit,
 ) {
     val colors = FormTheme.colors
     val allItems = remember(customExercises) {
@@ -1019,36 +975,16 @@ private fun EditSessionExerciseCatalogPicker(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .miuixOverscroll(allowTop = false)
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(
+                horizontal = FormTokens.sheetContentPaddingHorizontal,
+                vertical = FormTokens.sheetBodyPaddingVertical,
+            ),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Назад",
-                    tint = colors.emeraldTextPrimary,
-                )
-            }
-            Text(
-                text = "Добавить упражнение",
-                color = colors.emeraldTextPrimary,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.ExtraBold,
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        OutlinedTextField(
+        FormSheetTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            singleLine = true,
+            placeholder = "Поиск упражнения...",
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Rounded.Search,
@@ -1056,19 +992,6 @@ private fun EditSessionExerciseCatalogPicker(
                     tint = colors.textMuted,
                 )
             },
-            placeholder = {
-                Text("Поиск упражнения...", color = colors.textMuted, fontSize = 13.sp)
-            },
-            shape = RoundedCornerShape(14.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = colors.emeraldInset,
-                unfocusedContainerColor = colors.emeraldInset,
-                focusedBorderColor = colors.mintPrimary,
-                unfocusedBorderColor = colors.emeraldBorder,
-                focusedTextColor = colors.emeraldTextPrimary,
-                unfocusedTextColor = colors.emeraldTextPrimary,
-            ),
-            modifier = Modifier.fillMaxWidth(),
         )
 
         Row(
@@ -1078,136 +1001,73 @@ private fun EditSessionExerciseCatalogPicker(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             categories.forEach { cat ->
-                val isSelected = selectedCategory == cat
-                Surface(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable { selectedCategory = cat },
-                    shape = CircleShape,
-                    color = if (isSelected) colors.surfaceElevatedHover else colors.surfaceElevated,
-                ) {
-                    Text(
-                        text = cat,
-                        color = if (isSelected) colors.textPrimary else colors.textSecondary,
-                        fontSize = 11.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                FormChoiceChip(
+                    label = cat,
+                    selected = selectedCategory == cat,
+                    onClick = { selectedCategory = cat },
+                )
+            }
+        }
+
+        if (filtered.isEmpty()) {
+            FormInlineEmptyState(
+                title = "Упражнения не найдены",
+                subtitle = "Попробуйте изменить запрос или фильтр группы мышц.",
+                actionLabel = "Сбросить",
+                onAction = {
+                    searchQuery = ""
+                    selectedCategory = "Все"
+                },
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .miuixOverscroll(),
+                contentPadding = PaddingValues(bottom = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(FormTokens.itemSpacing),
+            ) {
+                items(filtered, key = { it.id }) { item ->
+                    val muscleLabel = MuscleDefinitions.ALL[item.primaryMuscle]?.nameRu ?: item.primaryMuscle.rawKey
+                    val equipLabel = if (item.isBodyweight) {
+                        "Свой вес"
+                    } else {
+                        item.equipmentNameRu.ifBlank { item.requiredEquipment.rawKey }
+                    }
+                    FormListRow(
+                        title = item.name,
+                        subtitle = "$muscleLabel · $equipLabel",
+                        onClick = { onSelectItem(item) },
+                        leadingContent = {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(colors.surfaceCard)
+                                    .border(1.dp, colors.borderSubtle, RoundedCornerShape(10.dp)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.FitnessCenter,
+                                    contentDescription = null,
+                                    tint = colors.mintPrimary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        },
+                        trailingContent = {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Добавить",
+                                tint = colors.mintPrimary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        },
                     )
                 }
             }
         }
-
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 240.dp, max = 440.dp),
-            contentPadding = PaddingValues(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(filtered, key = { it.id }) { item ->
-                val muscleLabel = MuscleDefinitions.ALL[item.primaryMuscle]?.nameRu ?: item.primaryMuscle.rawKey
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { onSelectItem(item) },
-                    shape = RoundedCornerShape(14.dp),
-                    color = colors.surfaceCard,
-                    border = BorderStroke(1.dp, colors.borderSubtle),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(colors.sportActionBg),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.FitnessCenter,
-                                contentDescription = null,
-                                tint = colors.mintPrimary,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = item.name,
-                                color = colors.textPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = "$muscleLabel · ${if (item.isBodyweight) "Свой вес" else item.equipmentNameRu.ifBlank { item.requiredEquipment.rawKey }}",
-                                color = colors.textMuted,
-                                fontSize = 11.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = "Добавить",
-                            tint = colors.mintPrimary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun EditSheetInputField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    label: String,
-    placeholder: String,
-    modifier: Modifier = Modifier,
-    singleLine: Boolean = true,
-    keyboardType: KeyboardType = KeyboardType.Text,
-) {
-    val colors = FormTheme.colors
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = label,
-            color = colors.emeraldTextSecondary,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
-            placeholder = {
-                Text(
-                    text = placeholder,
-                    color = colors.textSecondary.copy(alpha = 0.7f),
-                    fontSize = 12.sp,
-                )
-            },
-            singleLine = singleLine,
-            minLines = if (singleLine) 1 else 2,
-            maxLines = if (singleLine) 1 else 3,
-            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-            shape = RoundedCornerShape(14.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = colors.emeraldInset,
-                unfocusedContainerColor = colors.emeraldInset,
-                focusedBorderColor = colors.mintPrimary,
-                unfocusedBorderColor = colors.emeraldBorder,
-                focusedTextColor = colors.emeraldTextPrimary,
-                unfocusedTextColor = colors.emeraldTextPrimary,
-                cursorColor = colors.mintPrimary,
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }
 

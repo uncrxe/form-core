@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -50,16 +49,12 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -83,11 +78,17 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.formcore.core.designsystem.AnimatedCountText
+import com.formcore.core.designsystem.FormCardSheet
+import com.formcore.core.designsystem.FormCardSheetSize
+import com.formcore.core.designsystem.FormCompactDialog
 import com.formcore.core.designsystem.FormElevatedActionButton
-import com.formcore.core.designsystem.FormEmeraldSheetCard
+import com.formcore.core.designsystem.FormListRow
 import com.formcore.core.designsystem.FormPrimaryMintButton
+import com.formcore.core.designsystem.FormSection
+import com.formcore.core.designsystem.FormSheetTextField
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
+import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.TabularMetricStyle
 import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.MuscleNormalizer
@@ -516,97 +517,75 @@ fun WorkoutsScreen(
     }
 
     state.pendingReplaceDraftRequest?.let { (_, newDay) ->
-        AlertDialog(
+        FormCompactDialog(
             onDismissRequest = viewModel::onDismissReplaceDraftDialog,
-            containerColor = colors.emeraldCanvas,
-            titleContentColor = colors.emeraldTextPrimary,
-            textContentColor = colors.emeraldTextSecondary,
-            title = {
-                Text(
-                    text = "Есть незавершённая тренировка",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-            text = {
-                Text(
-                    text = "Сейчас активен черновик «${state.activeDraft?.name.orEmpty()}». Продолжить его или начать «${newDay.dayName}» заново?",
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                )
-            },
-            confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TextButton(
-                        onClick = viewModel::onConfirmReplaceDraftAndStartNew,
-                        colors = ButtonDefaults.textButtonColors(contentColor = colors.warning),
-                    ) {
-                        Text("Начать новую", fontWeight = FontWeight.Bold)
-                    }
-                    TextButton(
-                        onClick = viewModel::onContinueExistingDraftInsteadOfReplace,
-                        colors = ButtonDefaults.textButtonColors(contentColor = colors.emeraldAccent),
-                    ) {
-                        Text("Продолжить", fontWeight = FontWeight.Bold)
-                    }
-                }
-            },
-            dismissButton = {
+            title = "Есть незавершённая тренировка",
+            icon = Icons.Rounded.WarningAmber,
+            iconTint = colors.warning,
+            buttons = {
                 TextButton(
                     onClick = viewModel::onDismissReplaceDraftDialog,
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.emeraldTextSecondary),
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.textSecondary),
                 ) {
                     Text("Отмена")
                 }
+                TextButton(
+                    onClick = viewModel::onConfirmReplaceDraftAndStartNew,
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.warning),
+                ) {
+                    Text("Начать новую", fontWeight = FontWeight.Bold)
+                }
+                TextButton(
+                    onClick = viewModel::onContinueExistingDraftInsteadOfReplace,
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.mintPrimary),
+                ) {
+                    Text("Продолжить", fontWeight = FontWeight.Bold)
+                }
             },
-        )
+        ) {
+            Text(
+                text = "Сейчас активен черновик «${state.activeDraft?.name.orEmpty()}». Продолжить его или начать «${newDay.dayName}» заново?",
+                color = colors.textSecondary,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+            )
+        }
     }
 
     if (state.pendingReplaceQuickStartDate != null) {
-        AlertDialog(
+        FormCompactDialog(
             onDismissRequest = viewModel::onDismissReplaceQuickStartDialog,
-            containerColor = colors.emeraldCanvas,
-            titleContentColor = colors.emeraldTextPrimary,
-            textContentColor = colors.emeraldTextSecondary,
-            title = {
-                Text(
-                    text = "Есть незавершённая тренировка",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-            text = {
-                Text(
-                    text = "Сейчас активен черновик «${state.activeDraft?.name.orEmpty()}». Продолжить его или начать свободную тренировку заново?",
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                )
-            },
-            confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TextButton(
-                        onClick = viewModel::onConfirmReplaceDraftAndQuickStart,
-                        colors = ButtonDefaults.textButtonColors(contentColor = colors.warning),
-                    ) {
-                        Text("Начать новую", fontWeight = FontWeight.Bold)
-                    }
-                    TextButton(
-                        onClick = viewModel::onContinueExistingDraftInsteadOfReplace,
-                        colors = ButtonDefaults.textButtonColors(contentColor = colors.emeraldAccent),
-                    ) {
-                        Text("Продолжить", fontWeight = FontWeight.Bold)
-                    }
-                }
-            },
-            dismissButton = {
+            title = "Есть незавершённая тренировка",
+            icon = Icons.Rounded.WarningAmber,
+            iconTint = colors.warning,
+            buttons = {
                 TextButton(
                     onClick = viewModel::onDismissReplaceQuickStartDialog,
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.emeraldTextSecondary),
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.textSecondary),
                 ) {
                     Text("Отмена")
                 }
+                TextButton(
+                    onClick = viewModel::onConfirmReplaceDraftAndQuickStart,
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.warning),
+                ) {
+                    Text("Начать новую", fontWeight = FontWeight.Bold)
+                }
+                TextButton(
+                    onClick = viewModel::onContinueExistingDraftInsteadOfReplace,
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.mintPrimary),
+                ) {
+                    Text("Продолжить", fontWeight = FontWeight.Bold)
+                }
             },
-        )
+        ) {
+            Text(
+                text = "Сейчас активен черновик «${state.activeDraft?.name.orEmpty()}». Продолжить его или начать свободную тренировку заново?",
+                color = colors.textSecondary,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+            )
+        }
     }
 
     state.completedSummarySession?.let { completed ->
@@ -682,26 +661,18 @@ private fun ProgramsSubTabContent(
     var showDiscardDraftDialog by remember { mutableStateOf(false) }
 
     if (showDiscardDraftDialog && state.activeDraft != null) {
-        AlertDialog(
+        FormCompactDialog(
             onDismissRequest = { showDiscardDraftDialog = false },
-            containerColor = colors.emeraldCanvas,
-            titleContentColor = colors.emeraldTextPrimary,
-            textContentColor = colors.emeraldTextSecondary,
-            title = {
-                Text(
-                    text = "Удалить незавершённую тренировку?",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-            text = {
-                Text(
-                    text = "Черновик «${state.activeDraft.name}» будет удалён без сохранения в историю.",
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                )
-            },
-            confirmButton = {
+            title = "Удалить незавершённую тренировку?",
+            icon = Icons.Rounded.Delete,
+            iconTint = colors.danger,
+            buttons = {
+                TextButton(
+                    onClick = { showDiscardDraftDialog = false },
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.textSecondary),
+                ) {
+                    Text("Оставить")
+                }
                 TextButton(
                     onClick = {
                         showDiscardDraftDialog = false
@@ -712,15 +683,14 @@ private fun ProgramsSubTabContent(
                     Text("Удалить", fontWeight = FontWeight.Bold)
                 }
             },
-            dismissButton = {
-                TextButton(
-                    onClick = { showDiscardDraftDialog = false },
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.emeraldTextPrimary),
-                ) {
-                    Text("Оставить")
-                }
-            },
-        )
+        ) {
+            Text(
+                text = "Черновик «${state.activeDraft.name}» будет удалён без сохранения в историю.",
+                color = colors.textSecondary,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+            )
+        }
     }
 
     LazyColumn(
@@ -1466,7 +1436,6 @@ private fun ProgramDayCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ProgramManagementSheet(
     sheetState: ProgramManagementSheetState,
@@ -1481,41 +1450,54 @@ private fun ProgramManagementSheet(
     onConfirmDelete: () -> Unit,
 ) {
     val colors = FormTheme.colors
-    val modalSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val program = sheetState.program
     var goalInput by remember(program.id, sheetState.showChangeGoalDialog) {
         mutableStateOf(program.goal)
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = modalSheetState,
-        containerColor = colors.emeraldCanvas,
-        contentColor = colors.emeraldTextPrimary,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .miuixOverscroll(allowTop = false)
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+    if (sheetState.showConfirmDelete) {
+        FormCompactDialog(
+            onDismissRequest = onDismiss,
+            title = "Удалить программу?",
+            icon = Icons.Rounded.Delete,
+            iconTint = colors.danger,
+            buttons = {
+                TextButton(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.textSecondary),
+                ) {
+                    Text("Отмена")
+                }
+                TextButton(
+                    onClick = onConfirmDelete,
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.danger),
+                ) {
+                    Text("Удалить", fontWeight = FontWeight.Bold)
+                }
+            },
         ) {
-            EmeraldModalHeader(
-                title = program.name,
-                subtitle = "Управление статусом, расписанием и копированием",
-                onClose = onDismiss,
+            Text(
+                text = "Программа «${program.name}» будет удалена из списка. Завершённые тренировочные сессии в истории сохранятся.",
+                color = colors.textSecondary,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
             )
+        }
+        return
+    }
 
-            if (sheetState.showChangeGoalDialog) {
-                EmeraldSectionLabel("Новая цель программы")
-                GoalChipsSelector(selectedGoal = goalInput, onSelectGoal = { goalInput = it })
-                EmeraldInputField(
-                    value = goalInput,
-                    onValueChange = { goalInput = it },
-                    label = "Текст цели",
-                )
+    FormCardSheet(
+        onDismissRequest = onDismiss,
+        title = program.name,
+        subtitle = if (sheetState.showChangeGoalDialog) {
+            "Изменение цели программы"
+        } else {
+            "Управление статусом, расписанием и копированием"
+        },
+        size = FormCardSheetSize.MEDIUM,
+        leadingIcon = if (sheetState.showChangeGoalDialog) Icons.Rounded.Tune else Icons.Rounded.Settings,
+        footer = if (sheetState.showChangeGoalDialog) {
+            {
                 FormPrimaryMintButton(
                     onClick = { onUpdateGoal(goalInput.trim().ifEmpty { program.goal }) },
                 ) {
@@ -1525,77 +1507,42 @@ private fun ProgramManagementSheet(
                         fontWeight = FontWeight.ExtraBold,
                     )
                 }
-            } else if (sheetState.showConfirmDelete) {
-                FormEmeraldSheetCard {
-                    Text(
-                        text = "Удалить программу?",
-                        color = colors.danger,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Программа «${program.name}» будет удалена из списка. Завершённые тренировочные сессии в истории сохранятся.",
-                        color = colors.emeraldTextSecondary,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable(onClick = onDismiss),
-                            shape = RoundedCornerShape(14.dp),
-                            color = colors.emeraldInset,
-                            border = BorderStroke(1.dp, colors.emeraldBorder),
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(vertical = 12.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = "Отмена",
-                                    color = colors.emeraldTextPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-                        }
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable(onClick = onConfirmDelete),
-                            shape = RoundedCornerShape(14.dp),
-                            color = colors.danger,
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(vertical = 12.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = "Удалить",
-                                    color = Color.White,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-                        }
-                    }
+            }
+        } else {
+            null
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .miuixOverscroll()
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    horizontal = FormTokens.sheetContentPaddingHorizontal,
+                    vertical = FormTokens.sheetBodyPaddingVertical,
+                ),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (sheetState.showChangeGoalDialog) {
+                FormSection(title = "Новая цель программы") {
+                    GoalChipsSelector(selectedGoal = goalInput, onSelectGoal = { goalInput = it })
                 }
+                FormSheetTextField(
+                    value = goalInput,
+                    onValueChange = { goalInput = it },
+                    label = "Текст цели",
+                )
             } else {
                 if (program.status != ProgramStatus.ACTIVE) {
-                    ManagementActionRow(
+                    ProgramManagementActionRow(
                         label = "Сделать активной",
                         icon = Icons.Rounded.PlayArrow,
-                        accent = colors.emeraldAccent,
+                        accent = colors.mintPrimary,
                         onClick = { onSetStatus(ProgramStatus.ACTIVE) },
                     )
                 }
                 if (program.status != ProgramStatus.PAUSED) {
-                    ManagementActionRow(
+                    ProgramManagementActionRow(
                         label = "Поставить на паузу",
                         icon = Icons.Rounded.Pause,
                         accent = colors.warning,
@@ -1603,7 +1550,7 @@ private fun ProgramManagementSheet(
                     )
                 }
                 if (program.status != ProgramStatus.COMPLETED) {
-                    ManagementActionRow(
+                    ProgramManagementActionRow(
                         label = "Отметить завершённой",
                         icon = Icons.Rounded.CheckCircle,
                         accent = colors.mintSoft,
@@ -1611,89 +1558,71 @@ private fun ProgramManagementSheet(
                     )
                 }
                 if (program.status != ProgramStatus.ARCHIVED) {
-                    ManagementActionRow(
+                    ProgramManagementActionRow(
                         label = "Перенести в архив",
                         icon = Icons.Rounded.Archive,
-                        accent = colors.emeraldTextSecondary,
+                        accent = colors.textSecondary,
                         onClick = { onSetStatus(ProgramStatus.ARCHIVED) },
                     )
                 }
 
-                ManagementActionRow(
+                ProgramManagementActionRow(
                     label = "Редактировать дни и упражнения",
                     icon = Icons.Rounded.Edit,
-                    accent = colors.emeraldTextPrimary,
+                    accent = colors.textPrimary,
                     onClick = onEditProgram,
                 )
-                ManagementActionRow(
+                ProgramManagementActionRow(
                     label = "Изменить цель программы",
                     icon = Icons.Rounded.Tune,
-                    accent = colors.emeraldTextPrimary,
+                    accent = colors.textPrimary,
                     onClick = onOpenChangeGoal,
                 )
-                ManagementActionRow(
+                ProgramManagementActionRow(
                     label = "Синхронизировать с расписанием недели",
                     icon = Icons.Rounded.CalendarMonth,
-                    accent = colors.emeraldAccent,
+                    accent = colors.mintPrimary,
                     onClick = onSyncSchedule,
                 )
-                ManagementActionRow(
+                ProgramManagementActionRow(
                     label = "Дублировать программу",
                     icon = Icons.Rounded.ContentCopy,
-                    accent = colors.emeraldTextPrimary,
+                    accent = colors.textPrimary,
                     onClick = onDuplicate,
                 )
-                ManagementActionRow(
+                ProgramManagementActionRow(
                     label = "Удалить программу",
                     icon = Icons.Rounded.Delete,
                     accent = colors.danger,
                     onClick = onRequestDelete,
                 )
             }
-            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }
 
 @Composable
-private fun ManagementActionRow(
+private fun ProgramManagementActionRow(
     label: String,
     icon: ImageVector,
     accent: Color,
     onClick: () -> Unit,
 ) {
-    val colors = FormTheme.colors
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        color = colors.emeraldInset,
-        border = BorderStroke(1.dp, colors.emeraldBorder),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+    FormListRow(
+        title = label,
+        titleColor = accent,
+        leadingContent = {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = accent,
                 modifier = Modifier.size(18.dp),
             )
-            Text(
-                text = label,
-                color = accent,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-    }
+        },
+        onClick = onClick,
+    )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WorkoutLaunchPreviewSheet(
     preview: WorkoutLaunchPreviewState,
@@ -1701,118 +1630,140 @@ private fun WorkoutLaunchPreviewSheet(
     onDismiss: () -> Unit,
 ) {
     val colors = FormTheme.colors
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val eval = preview.safetyEvaluation
     val blockedByIndex = remember(eval.blockedExercises) {
         eval.blockedExercises.associateBy { it.index }
     }
+    val canTapLaunch = eval.allowed || eval.requiresWellbeingUpdate
 
-    ModalBottomSheet(
+    FormCardSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = colors.emeraldCanvas,
-        contentColor = colors.emeraldTextPrimary,
+        title = preview.day.dayName,
+        subtitle = "${preview.program.name} · ~${preview.day.estimatedDuration} мин",
+        size = FormCardSheetSize.MEDIUM,
+        leadingIcon = Icons.Rounded.FitnessCenter,
+        footer = {
+            FormPrimaryMintButton(
+                enabled = canTapLaunch,
+                onClick = {
+                    if (canTapLaunch) onAttemptLaunch()
+                },
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = null,
+                    tint = if (canTapLaunch) colors.canvasBg else colors.textMuted,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = when {
+                        eval.requiresWellbeingUpdate -> "Проверить самочувствие и начать"
+                        eval.allowed -> "Начать тренировку"
+                        else -> "Запуск заблокирован Safety Guard"
+                    },
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+        },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .miuixOverscroll(allowTop = false)
+                .miuixOverscroll()
                 .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(
+                    horizontal = FormTokens.sheetContentPaddingHorizontal,
+                    vertical = FormTokens.sheetBodyPaddingVertical,
+                ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            EmeraldModalHeader(
-                title = preview.day.dayName,
-                subtitle = "${preview.program.name} · ~${preview.day.estimatedDuration} мин",
-                onClose = onDismiss,
-            )
-
             SafetyNoticeCard(
                 vetoReasons = eval.vetoReasons,
                 advisories = eval.advisories,
                 conservativeMode = eval.conservativeMode,
             )
 
-            EmeraldSectionLabel("План упражнений и стартовые веса")
+            FormSection(title = "План упражнений и стартовые веса") {
+                preview.day.exercises.forEachIndexed { idx, ex ->
+                    val rec: StartingWeightRecommendation? = preview.weightRecommendations[idx]
+                    val blockedItem = blockedByIndex[idx]
+                    val isBlocked = blockedItem != null
 
-            preview.day.exercises.forEachIndexed { idx, ex ->
-                val rec: StartingWeightRecommendation? = preview.weightRecommendations[idx]
-                val blockedItem = blockedByIndex[idx]
-                val isBlocked = blockedItem != null
-
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (isBlocked) colors.inspectorSkippedBg else colors.emeraldInset,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isBlocked) colors.danger.copy(alpha = 0.55f) else colors.emeraldBorder,
-                    ),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    Surface(
+                        shape = RoundedCornerShape(FormTokens.cardCornerRadius),
+                        color = if (isBlocked) colors.inspectorSkippedBg else colors.surfaceElevated,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isBlocked) colors.danger.copy(alpha = 0.55f) else colors.borderSubtle,
+                        ),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            Text(
-                                text = "${idx + 1}. ${ex.name}",
-                                color = colors.emeraldTextPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                text = "${ex.sets} × ${ex.reps}",
-                                color = colors.emeraldAccent,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                        Text(
-                            text = MuscleNormalizer.displayNameRu(ex.targetMuscle.rawKey),
-                            color = colors.emeraldSubCaption,
-                            fontSize = 11.sp,
-                        )
-
-                        if (rec != null) {
                             Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                StatusBadgePill(
-                                    label = rec.displayLabel,
-                                    accentColor = colors.emeraldAccent,
+                                Text(
+                                    text = "${idx + 1}. ${ex.name}",
+                                    color = colors.textPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f),
                                 )
-                                if (rec.usedTrialRamp) {
+                                Text(
+                                    text = "${ex.sets} × ${ex.reps}",
+                                    color = colors.mintPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                            Text(
+                                text = MuscleNormalizer.displayNameRu(ex.targetMuscle.rawKey),
+                                color = colors.textSecondary,
+                                fontSize = 11.sp,
+                            )
+
+                            if (rec != null) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
                                     StatusBadgePill(
-                                        label = "Пробный старт",
-                                        accentColor = colors.warning,
+                                        label = rec.displayLabel,
+                                        accentColor = colors.mintPrimary,
+                                    )
+                                    if (rec.usedTrialRamp) {
+                                        StatusBadgePill(
+                                            label = "Пробный старт",
+                                            accentColor = colors.warning,
+                                        )
+                                    }
+                                }
+                                if (rec.reason.isNotBlank()) {
+                                    Text(
+                                        text = rec.reason,
+                                        color = colors.textSecondary,
+                                        fontSize = 11.sp,
+                                        lineHeight = 15.sp,
                                     )
                                 }
                             }
-                            if (rec.reason.isNotBlank()) {
+
+                            if (isBlocked && blockedItem != null && blockedItem.decision.vetoReasons.isNotEmpty()) {
                                 Text(
-                                    text = rec.reason,
-                                    color = colors.emeraldTextSecondary,
+                                    text = "Заблокировано: ${blockedItem.decision.vetoReasons.first()}",
+                                    color = colors.danger,
                                     fontSize = 11.sp,
-                                    lineHeight = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
                                 )
                             }
-                        }
-
-                        if (isBlocked && blockedItem != null && blockedItem.decision.vetoReasons.isNotEmpty()) {
-                            Text(
-                                text = "Заблокировано: ${blockedItem.decision.vetoReasons.first()}",
-                                color = colors.danger,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
                         }
                     }
                 }
@@ -1820,7 +1771,7 @@ private fun WorkoutLaunchPreviewSheet(
 
             if (eval.requiresWellbeingUpdate && eval.stalePainAreas.isNotEmpty()) {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(FormTokens.controlCornerRadius),
                     color = colors.warning.copy(alpha = 0.12f),
                     border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.45f)),
                 ) {
@@ -1837,38 +1788,13 @@ private fun WorkoutLaunchPreviewSheet(
                         )
                         Text(
                             text = "Требуется подтверждение самочувствия: прошлые отметки о боли старше 2 дней.",
-                            color = colors.emeraldTextPrimary,
+                            color = colors.textPrimary,
                             fontSize = 12.sp,
                             lineHeight = 16.sp,
                         )
                     }
                 }
             }
-
-            val canTapLaunch = eval.allowed || eval.requiresWellbeingUpdate
-            FormPrimaryMintButton(
-                onClick = {
-                    if (canTapLaunch) onAttemptLaunch()
-                },
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    tint = colors.canvasBg,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = when {
-                        eval.requiresWellbeingUpdate -> "Проверить самочувствие и начать"
-                        eval.allowed -> "Начать тренировку"
-                        else -> "Запуск заблокирован Safety Guard"
-                    },
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-            }
-            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }
@@ -1890,61 +1816,49 @@ private fun StalePainConfirmationDialog(
         "• $label: уровень ${area.level}/10 (${area.daysAgo} дн. назад)"
     }
 
-    AlertDialog(
+    FormCompactDialog(
         onDismissRequest = onDismiss,
-        containerColor = colors.emeraldCanvas,
-        titleContentColor = colors.emeraldTextPrimary,
-        textContentColor = colors.emeraldTextSecondary,
-        title = {
-            Text(
-                text = "Обновить статус самочувствия?",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "В недавних чек-инах были отмечены болевые зоны:",
-                    fontSize = 13.sp,
-                )
-                Text(
-                    text = areasText,
-                    color = colors.warning,
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
-                )
-                Text(
-                    text = "Подтвердите текущее состояние перед запуском силовой сессии.",
-                    fontSize = 12.sp,
-                )
-            }
-        },
-        confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TextButton(
-                    onClick = onPainPersists,
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.warning),
-                ) {
-                    Text("Боль сохраняется", fontWeight = FontWeight.Bold)
-                }
-                TextButton(
-                    onClick = onPainCleared,
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.emeraldAccent),
-                ) {
-                    Text("Боль прошла", fontWeight = FontWeight.Bold)
-                }
-            }
-        },
-        dismissButton = {
+        title = "Обновить статус самочувствия?",
+        icon = Icons.Rounded.WarningAmber,
+        iconTint = colors.warning,
+        buttons = {
             TextButton(
                 onClick = onDismiss,
-                colors = ButtonDefaults.textButtonColors(contentColor = colors.emeraldTextSecondary),
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.textSecondary),
             ) {
                 Text("Отмена")
             }
+            TextButton(
+                onClick = onPainPersists,
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.warning),
+            ) {
+                Text("Боль есть", fontWeight = FontWeight.Bold)
+            }
+            TextButton(
+                onClick = onPainCleared,
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.mintPrimary),
+            ) {
+                Text("Боль прошла", fontWeight = FontWeight.Bold)
+            }
         },
-    )
+    ) {
+        Text(
+            text = "В недавних чек-инах были отмечены болевые зоны:",
+            color = colors.textSecondary,
+            fontSize = 13.sp,
+        )
+        Text(
+            text = areasText,
+            color = colors.warning,
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
+        )
+        Text(
+            text = "Подтвердите текущее состояние перед запуском силовой сессии.",
+            color = colors.textSecondary,
+            fontSize = 12.sp,
+        )
+    }
 }
 
 private fun programStatusLabelRu(status: ProgramStatus): String = when (status) {

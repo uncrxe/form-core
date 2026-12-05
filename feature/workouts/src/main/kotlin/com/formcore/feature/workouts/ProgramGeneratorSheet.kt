@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,13 +21,10 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,12 +34,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.formcore.core.designsystem.FormCardSheet
+import com.formcore.core.designsystem.FormCardSheetSize
 import com.formcore.core.designsystem.FormPrimaryMintButton
+import com.formcore.core.designsystem.FormSection
+import com.formcore.core.designsystem.FormSheetTextField
 import com.formcore.core.designsystem.FormTheme
+import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.GeneratorParams
 import com.formcore.core.domain.HealthRestrictionPresets
@@ -68,7 +67,7 @@ private val GENERATOR_FOCUS_MUSCLES: List<MuscleGroup> = listOf(
     MuscleGroup.TRAPS,
 )
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProgramGeneratorSheet(
     userParameters: UserFitnessParameters,
@@ -81,7 +80,6 @@ internal fun ProgramGeneratorSheet(
     onDismiss: () -> Unit,
 ) {
     val colors = FormTheme.colors
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var goal by remember(userParameters.goal) {
         mutableStateOf(userParameters.goal.ifBlank { "Развитие мышц" })
@@ -114,36 +112,96 @@ internal fun ProgramGeneratorSheet(
     var excludedInput by remember { mutableStateOf("") }
     var syncToSchedule by remember { mutableStateOf(true) }
 
-    ModalBottomSheet(
+    FormCardSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = colors.emeraldCanvas,
-        contentColor = colors.emeraldTextPrimary,
+        title = "Алгоритмический генератор",
+        subtitle = "Сборка программы под ваш инвентарь, опыт и Safety Guard",
+        size = FormCardSheetSize.LARGE,
+        leadingIcon = Icons.Rounded.Bolt,
+        footer = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!errorMessage.isNullOrBlank()) {
+                    SafetyNoticeCard(
+                        vetoReasons = listOf(errorMessage),
+                        advisories = emptyList(),
+                    )
+                }
+
+                FormPrimaryMintButton(
+                    onClick = {
+                        if (isGenerating) return@FormPrimaryMintButton
+                        onGenerate(
+                            GeneratorParams(
+                                goal = goal,
+                                daysPerWeek = daysPerWeek,
+                                duration = duration,
+                                experience = level,
+                                preferredDays = preferredDays,
+                                location = location,
+                                age = profile?.age?.takeIf { it > 0 },
+                                excludedExercises = excludedExercises,
+                                healthRestrictions = healthRestrictions,
+                                preferredMuscles = preferredMuscles,
+                                trainingExperienceMonths = userParameters.trainingExperienceMonths
+                                    ?: profile?.trainingExperienceMonths,
+                                priorSports = userParameters.priorSports.ifEmpty {
+                                    profile?.priorSports ?: emptyList()
+                                },
+                            ),
+                            syncToSchedule,
+                        )
+                    },
+                ) {
+                    if (isGenerating) {
+                        CircularProgressIndicator(
+                            color = colors.canvasBg,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Подбор сплита...",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Bolt,
+                            contentDescription = null,
+                            tint = colors.canvasBg,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Сгенерировать программу",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                }
+            }
+        },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .miuixOverscroll(allowTop = false)
+                .miuixOverscroll()
                 .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(
+                    horizontal = FormTokens.sheetContentPaddingHorizontal,
+                    vertical = FormTokens.sheetBodyPaddingVertical,
+                ),
+            verticalArrangement = Arrangement.spacedBy(FormTokens.sectionSpacing),
         ) {
-            EmeraldModalHeader(
-                title = "Алгоритмический генератор",
-                subtitle = "Сборка программы под ваш инвентарь, опыт и Safety Guard",
-                onClose = onDismiss,
-            )
-
             // Equipment quick indicator
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(FormTokens.controlCornerRadius))
                     .clickable(onClick = onOpenEquipment),
-                shape = RoundedCornerShape(14.dp),
-                color = colors.emeraldInset,
-                border = BorderStroke(1.dp, colors.emeraldBorder),
+                shape = RoundedCornerShape(FormTokens.controlCornerRadius),
+                color = colors.surfaceElevated,
+                border = BorderStroke(1.dp, colors.borderSubtle),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -157,217 +215,226 @@ internal fun ProgramGeneratorSheet(
                         Icon(
                             imageVector = Icons.Rounded.FitnessCenter,
                             contentDescription = null,
-                            tint = colors.emeraldAccent,
+                            tint = colors.mintPrimary,
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
                             text = "Доступный инвентарь: $selectedEquipmentCount поз.",
-                            color = colors.emeraldTextPrimary,
+                            color = colors.textPrimary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
                     Text(
                         text = "Настроить",
-                        color = colors.emeraldAccent,
+                        color = colors.mintPrimary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                     )
                 }
             }
 
-            EmeraldSectionLabel("Цель программы")
-            GoalChipsSelector(selectedGoal = goal, onSelectGoal = { goal = it })
-
-            EmeraldSectionLabel("Уровень подготовки")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                WORKOUT_LEVEL_PRESETS.forEach { lvl ->
-                    EmeraldSelectChip(
-                        label = lvl,
-                        selected = level.equals(lvl, ignoreCase = true),
-                        onClick = { level = lvl },
-                    )
-                }
+            FormSection(title = "Цель программы") {
+                GoalChipsSelector(selectedGoal = goal, onSelectGoal = { goal = it })
             }
 
-            EmeraldSectionLabel("Место тренировок")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                WORKOUT_LOCATION_PRESETS.forEach { loc ->
-                    EmeraldSelectChip(
-                        label = loc,
-                        selected = location.equals(loc, ignoreCase = true),
-                        onClick = { location = loc },
-                    )
-                }
-            }
-
-            EmeraldSectionLabel("Частота (дней в неделю)")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(2, 3, 4, 5).forEach { count ->
-                    EmeraldSelectChip(
-                        label = "$count дн",
-                        selected = daysPerWeek == count,
-                        onClick = { daysPerWeek = count },
-                    )
-                }
-            }
-
-            EmeraldSectionLabel("Длительность сессии")
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                listOf(40, 55, 60, 75, 90).forEach { mins ->
-                    EmeraldSelectChip(
-                        label = "$mins мин",
-                        selected = duration == mins,
-                        onClick = { duration = mins },
-                    )
-                }
-            }
-
-            EmeraldSectionLabel("Предпочитаемые дни недели")
-            WeekdayNamesSelector(
-                selectedNames = preferredDays,
-                onToggleDayName = { day ->
-                    preferredDays = if (preferredDays.any { it.equals(day, ignoreCase = true) }) {
-                        preferredDays.filterNot { it.equals(day, ignoreCase = true) }
-                    } else {
-                        preferredDays + day
+            FormSection(title = "Уровень подготовки") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WORKOUT_LEVEL_PRESETS.forEach { lvl ->
+                        EmeraldSelectChip(
+                            label = lvl,
+                            selected = level.equals(lvl, ignoreCase = true),
+                            onClick = { level = lvl },
+                        )
                     }
-                },
-            )
-
-            EmeraldSectionLabel("Акцент на мышцы (необязательно)")
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                GENERATOR_FOCUS_MUSCLES.forEach { muscle ->
-                    val selected = muscle in preferredMuscles
-                    EmeraldSelectChip(
-                        label = MuscleNormalizer.displayNameRu(muscle.rawKey),
-                        selected = selected,
-                        onClick = {
-                            preferredMuscles = if (selected) {
-                                preferredMuscles - muscle
-                            } else {
-                                preferredMuscles + muscle
-                            }
-                        },
-                    )
                 }
             }
 
-            EmeraldSectionLabel("Ограничения здоровья (Safety Guard)")
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                HealthRestrictionPresets.ALL.forEach { preset ->
-                    val active = healthRestrictions.any { it.equals(preset, ignoreCase = true) }
-                    EmeraldSelectChip(
-                        label = preset,
-                        selected = active,
-                        onClick = {
-                            healthRestrictions = if (active) {
-                                healthRestrictions.filterNot { it.equals(preset, ignoreCase = true) }
-                            } else {
-                                healthRestrictions + preset
-                            }
-                        },
-                        accentColor = colors.warning,
-                    )
+            FormSection(title = "Место тренировок") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WORKOUT_LOCATION_PRESETS.forEach { loc ->
+                        EmeraldSelectChip(
+                            label = loc,
+                            selected = location.equals(loc, ignoreCase = true),
+                            onClick = { location = loc },
+                        )
+                    }
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                EmeraldInputField(
-                    value = customRestrictionText,
-                    onValueChange = { customRestrictionText = it },
-                    label = "Своё ограничение",
-                    placeholder = "Например: боль в запястье",
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(
-                    onClick = {
-                        val trimmed = customRestrictionText.trim()
-                        if (trimmed.isNotEmpty() && trimmed !in healthRestrictions) {
-                            healthRestrictions = healthRestrictions + trimmed
-                            customRestrictionText = ""
+
+            FormSection(title = "Частота (дней в неделю)") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(2, 3, 4, 5).forEach { count ->
+                        EmeraldSelectChip(
+                            label = "$count дн",
+                            selected = daysPerWeek == count,
+                            onClick = { daysPerWeek = count },
+                        )
+                    }
+                }
+            }
+
+            FormSection(title = "Длительность сессии") {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(40, 55, 60, 75, 90).forEach { mins ->
+                        EmeraldSelectChip(
+                            label = "$mins мин",
+                            selected = duration == mins,
+                            onClick = { duration = mins },
+                        )
+                    }
+                }
+            }
+
+            FormSection(title = "Предпочитаемые дни недели") {
+                WeekdayNamesSelector(
+                    selectedNames = preferredDays,
+                    onToggleDayName = { day ->
+                        preferredDays = if (preferredDays.any { it.equals(day, ignoreCase = true) }) {
+                            preferredDays.filterNot { it.equals(day, ignoreCase = true) }
+                        } else {
+                            preferredDays + day
                         }
                     },
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = "Добавить",
-                        tint = colors.emeraldAccent,
-                    )
-                }
+                )
             }
 
-            EmeraldSectionLabel("Исключить упражнения")
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                EmeraldInputField(
-                    value = excludedInput,
-                    onValueChange = { excludedInput = it },
-                    label = "Название упражнения",
-                    placeholder = "Например: Становая тяга",
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(
-                    onClick = {
-                        val trimmed = excludedInput.trim()
-                        if (trimmed.isNotEmpty() && trimmed !in excludedExercises) {
-                            excludedExercises = excludedExercises + trimmed
-                            excludedInput = ""
-                        }
-                    },
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = "Добавить",
-                        tint = colors.emeraldAccent,
-                    )
-                }
-            }
-            if (excludedExercises.isNotEmpty()) {
+            FormSection(title = "Акцент на мышцы (необязательно)") {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    excludedExercises.forEach { ex ->
-                        Surface(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { excludedExercises = excludedExercises - ex },
-                            shape = RoundedCornerShape(10.dp),
-                            color = colors.inspectorSkippedBg,
-                            border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.45f)),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    GENERATOR_FOCUS_MUSCLES.forEach { muscle ->
+                        val selected = muscle in preferredMuscles
+                        EmeraldSelectChip(
+                            label = MuscleNormalizer.displayNameRu(muscle.rawKey),
+                            selected = selected,
+                            onClick = {
+                                preferredMuscles = if (selected) {
+                                    preferredMuscles - muscle
+                                } else {
+                                    preferredMuscles + muscle
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+
+            FormSection(title = "Ограничения здоровья (Safety Guard)") {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    HealthRestrictionPresets.ALL.forEach { preset ->
+                        val active = healthRestrictions.any { it.equals(preset, ignoreCase = true) }
+                        EmeraldSelectChip(
+                            label = preset,
+                            selected = active,
+                            onClick = {
+                                healthRestrictions = if (active) {
+                                    healthRestrictions.filterNot { it.equals(preset, ignoreCase = true) }
+                                } else {
+                                    healthRestrictions + preset
+                                }
+                            },
+                            accentColor = colors.warning,
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FormSheetTextField(
+                        value = customRestrictionText,
+                        onValueChange = { customRestrictionText = it },
+                        label = "Своё ограничение",
+                        placeholder = "Например: боль в запястье",
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(
+                        onClick = {
+                            val trimmed = customRestrictionText.trim()
+                            if (trimmed.isNotEmpty() && trimmed !in healthRestrictions) {
+                                healthRestrictions = healthRestrictions + trimmed
+                                customRestrictionText = ""
+                            }
+                        },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = "Добавить",
+                            tint = colors.mintPrimary,
+                        )
+                    }
+                }
+            }
+
+            FormSection(title = "Исключить упражнения") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FormSheetTextField(
+                        value = excludedInput,
+                        onValueChange = { excludedInput = it },
+                        label = "Название упражнения",
+                        placeholder = "Например: Становая тяга",
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(
+                        onClick = {
+                            val trimmed = excludedInput.trim()
+                            if (trimmed.isNotEmpty() && trimmed !in excludedExercises) {
+                                excludedExercises = excludedExercises + trimmed
+                                excludedInput = ""
+                            }
+                        },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = "Добавить",
+                            tint = colors.mintPrimary,
+                        )
+                    }
+                }
+                if (excludedExercises.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        excludedExercises.forEach { ex ->
+                            Surface(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(FormTokens.chipCornerRadius))
+                                    .clickable { excludedExercises = excludedExercises - ex },
+                                shape = RoundedCornerShape(FormTokens.chipCornerRadius),
+                                color = colors.inspectorSkippedBg,
+                                border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.45f)),
                             ) {
-                                Text(
-                                    text = ex,
-                                    color = colors.emeraldTextPrimary,
-                                    fontSize = 11.sp,
-                                )
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Удалить",
-                                    tint = colors.danger,
-                                    modifier = Modifier.size(13.dp),
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = ex,
+                                        color = colors.textPrimary,
+                                        fontSize = 11.sp,
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Удалить",
+                                        tint = colors.danger,
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -380,67 +447,6 @@ internal fun ProgramGeneratorSheet(
                 checked = syncToSchedule,
                 onCheckedChange = { syncToSchedule = it },
             )
-
-            if (!errorMessage.isNullOrBlank()) {
-                SafetyNoticeCard(
-                    vetoReasons = listOf(errorMessage),
-                    advisories = emptyList(),
-                )
-            }
-
-            FormPrimaryMintButton(
-                onClick = {
-                    if (isGenerating) return@FormPrimaryMintButton
-                    onGenerate(
-                        GeneratorParams(
-                            goal = goal,
-                            daysPerWeek = daysPerWeek,
-                            duration = duration,
-                            experience = level,
-                            preferredDays = preferredDays,
-                            location = location,
-                            age = profile?.age?.takeIf { it > 0 },
-                            excludedExercises = excludedExercises,
-                            healthRestrictions = healthRestrictions,
-                            preferredMuscles = preferredMuscles,
-                            trainingExperienceMonths = userParameters.trainingExperienceMonths
-                                ?: profile?.trainingExperienceMonths,
-                            priorSports = userParameters.priorSports.ifEmpty {
-                                profile?.priorSports ?: emptyList()
-                            },
-                        ),
-                        syncToSchedule,
-                    )
-                },
-            ) {
-                if (isGenerating) {
-                    CircularProgressIndicator(
-                        color = colors.canvasBg,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Подбор сплита...",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.Bolt,
-                        contentDescription = null,
-                        tint = colors.canvasBg,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Сгенерировать программу",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }

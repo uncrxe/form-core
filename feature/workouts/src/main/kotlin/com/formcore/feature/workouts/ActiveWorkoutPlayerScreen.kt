@@ -62,20 +62,16 @@ import androidx.compose.material.icons.rounded.Undo
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -95,7 +91,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -103,16 +98,22 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.formcore.core.designsystem.FormCardSheet
+import com.formcore.core.designsystem.FormCardSheetSize
+import com.formcore.core.designsystem.FormCompactDialog
 import com.formcore.core.designsystem.FormElevatedActionButton
-import com.formcore.core.designsystem.FormEmeraldSheetCard
+import com.formcore.core.designsystem.FormInlineEmptyState
+import com.formcore.core.designsystem.FormListRow
 import com.formcore.core.designsystem.FormPrimaryMintButton
+import com.formcore.core.designsystem.FormSecondaryButton
+import com.formcore.core.designsystem.FormSection
+import com.formcore.core.designsystem.FormSheetTextField
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
+import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.TabularMetricStyle
 import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.ActiveWorkoutEngine
@@ -1192,59 +1193,48 @@ fun ActiveWorkoutPlayerScreen(
     // Safety Guard Weight Jump Confirmation
     playerState.pendingWeightConfirmation?.let { pending ->
         val refWeight = pending.baselineWeightKg.takeIf { it > 0.0 } ?: pending.fallbackWeightKg
-        AlertDialog(
+        FormCompactDialog(
             onDismissRequest = onDismissPendingWeightJump,
-            containerColor = colors.emeraldCanvas,
-            titleContentColor = colors.emeraldTextPrimary,
-            textContentColor = colors.emeraldTextSecondary,
-            title = {
-                Text(
-                    text = "Подтвердить скачок веса?",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "${pending.exerciseName}: ${formatWeightValue(pending.newWeightKg)} кг",
-                        color = colors.mintPrimary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    if (refWeight != null && refWeight > 0.0) {
-                        Text(
-                            text = "Предыдущий ориентир: ${formatWeightValue(refWeight)} кг",
-                            fontSize = 12.sp,
-                        )
-                    }
-                    pending.reasons.forEach { reason ->
-                        Text(
-                            text = "• $reason",
-                            color = colors.warning,
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp,
-                        )
-                    }
+            title = "Подтвердить скачок веса?",
+            icon = Icons.Rounded.WarningAmber,
+            iconTint = colors.warning,
+            buttons = {
+                TextButton(
+                    onClick = onDismissPendingWeightJump,
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.textSecondary),
+                ) {
+                    Text("Оставить")
                 }
-            },
-            confirmButton = {
                 TextButton(
                     onClick = onConfirmPendingWeightJump,
                     colors = ButtonDefaults.textButtonColors(contentColor = colors.mintPrimary),
                 ) {
-                    Text("Подтвердить вес", fontWeight = FontWeight.Bold)
+                    Text("Подтвердить", fontWeight = FontWeight.Bold)
                 }
             },
-            dismissButton = {
-                TextButton(
-                    onClick = onDismissPendingWeightJump,
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.emeraldTextSecondary),
-                ) {
-                    Text("Оставить прежний")
-                }
-            },
-        )
+        ) {
+            Text(
+                text = "${pending.exerciseName}: ${formatWeightValue(pending.newWeightKg)} кг",
+                color = colors.mintPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            if (refWeight != null && refWeight > 0.0) {
+                Text(
+                    text = "Предыдущий ориентир: ${formatWeightValue(refWeight)} кг",
+                    color = colors.textSecondary,
+                    fontSize = 12.sp,
+                )
+            }
+            pending.reasons.forEach { reason ->
+                Text(
+                    text = "• $reason",
+                    color = colors.warning,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                )
+            }
+        }
     }
 
     // Finish Workout Summary Modal
@@ -1265,42 +1255,33 @@ fun ActiveWorkoutPlayerScreen(
 
     // Cancel Confirmation Dialog
     if (playerState.showCancelConfirmDialog) {
-        AlertDialog(
+        FormCompactDialog(
             onDismissRequest = onDismissCancel,
-            containerColor = colors.emeraldCanvas,
-            titleContentColor = colors.emeraldTextPrimary,
-            textContentColor = colors.emeraldTextSecondary,
-            title = {
-                Text(
-                    text = "Отменить тренировку?",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-            text = {
-                Text(
-                    text = "Черновик «${session.name}» и текущий прогресс этой сессии будут удалены. Завершённые ранее тренировки в истории останутся нетронутыми.",
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                )
-            },
-            confirmButton = {
+            title = "Отменить тренировку?",
+            icon = Icons.Rounded.DeleteOutline,
+            iconTint = colors.danger,
+            buttons = {
+                TextButton(
+                    onClick = onDismissCancel,
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.textSecondary),
+                ) {
+                    Text("Продолжить")
+                }
                 TextButton(
                     onClick = onConfirmCancel,
                     colors = ButtonDefaults.textButtonColors(contentColor = colors.danger),
                 ) {
-                    Text("Отменить тренировку", fontWeight = FontWeight.Bold)
+                    Text("Отменить", fontWeight = FontWeight.Bold)
                 }
             },
-            dismissButton = {
-                TextButton(
-                    onClick = onDismissCancel,
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.emeraldTextPrimary),
-                ) {
-                    Text("Продолжить")
-                }
-            },
-        )
+        ) {
+            Text(
+                text = "Черновик «${session.name}» и текущий прогресс этой сессии будут удалены. Завершённые ранее тренировки в истории останутся нетронутыми.",
+                color = colors.textSecondary,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+            )
+        }
     }
 
     if (showAnatomyFocusDialog && currentExercise != null) {
@@ -1311,102 +1292,85 @@ fun ActiveWorkoutPlayerScreen(
             val def = group?.let { MuscleDefinitions.ALL[it] }
             Triple(label, def?.locationRu, def?.functionRu)
         }
-        AlertDialog(
+        FormCardSheet(
             onDismissRequest = { showAnatomyFocusDialog = false },
-            containerColor = colors.emeraldCanvas,
-            titleContentColor = colors.emeraldTextPrimary,
-            textContentColor = colors.emeraldTextSecondary,
-            title = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AccessibilityNew,
-                        contentDescription = null,
-                        tint = colors.mintPrimary,
-                    )
-                    Text(
-                        text = "Анатомический фокус",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
+            title = "Анатомический фокус",
+            subtitle = currentExercise.name,
+            size = FormCardSheetSize.MEDIUM,
+            leadingIcon = Icons.Rounded.AccessibilityNew,
+            footer = {
+                FormPrimaryMintButton(onClick = { showAnatomyFocusDialog = false }) {
+                    Text("Понятно", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
                 }
             },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .miuixOverscroll()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .miuixOverscroll()
+                    .verticalScroll(rememberScrollState())
+                    .padding(
+                        horizontal = FormTokens.sheetContentPaddingHorizontal,
+                        vertical = FormTokens.sheetBodyPaddingVertical,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(FormTokens.controlCornerRadius),
+                    color = colors.inspectorCompletedBg,
+                    border = BorderStroke(1.dp, colors.inspectorCompletedBorder),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(
-                        text = currentExercise.name,
-                        color = colors.emeraldTextPrimary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = colors.emeraldInset,
-                        border = BorderStroke(1.dp, colors.mintGlowBorder),
-                        modifier = Modifier.fillMaxWidth(),
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Column(
-                            modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(
-                                text = "Основная мышца: ${primaryDef?.nameRu ?: MuscleNormalizer.displayNameRu(currentExercise.targetMuscle.rawKey)}",
-                                color = colors.mintPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            if (primaryDef != null) {
-                                Text(
-                                    text = primaryDef.locationRu,
-                                    color = colors.emeraldTextSecondary,
-                                    fontSize = 12.sp,
-                                    lineHeight = 16.sp,
-                                )
-                                Text(
-                                    text = "Функция: ${primaryDef.functionRu}",
-                                    color = colors.emeraldTextPrimary,
-                                    fontSize = 12.sp,
-                                    lineHeight = 16.sp,
-                                )
-                            }
-                        }
-                    }
-
-                    if (secondaryDefs.isNotEmpty()) {
                         Text(
-                            text = "Вторичные / синергисты",
-                            color = colors.emeraldSubCaption,
-                            fontSize = 11.sp,
+                            text = "Основная мышца: ${primaryDef?.nameRu ?: MuscleNormalizer.displayNameRu(currentExercise.targetMuscle.rawKey)}",
+                            color = colors.mintPrimary,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                         )
+                        if (primaryDef != null) {
+                            Text(
+                                text = primaryDef.locationRu,
+                                color = colors.textSecondary,
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                            )
+                            Text(
+                                text = "Функция: ${primaryDef.functionRu}",
+                                color = colors.textPrimary,
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                            )
+                        }
+                    }
+                }
+
+                if (secondaryDefs.isNotEmpty()) {
+                    FormSection(title = "Вторичные / синергисты") {
                         secondaryDefs.forEach { (label, _, fn) ->
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = colors.emeraldInset,
-                                border = BorderStroke(1.dp, colors.emeraldBorder),
+                                shape = RoundedCornerShape(FormTokens.controlCornerRadius),
+                                color = colors.surfaceElevated,
+                                border = BorderStroke(1.dp, colors.borderSubtle),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                     verticalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
                                     Text(
                                         text = label,
-                                        color = colors.emeraldTextPrimary,
+                                        color = colors.textPrimary,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                     if (!fn.isNullOrBlank()) {
                                         Text(
                                             text = fn,
-                                            color = colors.emeraldTextSecondary,
+                                            color = colors.textSecondary,
                                             fontSize = 11.sp,
                                             lineHeight = 15.sp,
                                         )
@@ -1416,16 +1380,8 @@ fun ActiveWorkoutPlayerScreen(
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = { showAnatomyFocusDialog = false },
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.emeraldAccent),
-                ) {
-                    Text("Понятно", fontWeight = FontWeight.Bold)
-                }
-            },
-        )
+            }
+        }
     }
 }
 
@@ -2179,84 +2135,69 @@ private fun RestDurationPickerDialog(
 ) {
     val colors = FormTheme.colors
     var customInput by remember(target, currentSeconds) { mutableStateOf(currentSeconds.toString()) }
+    val parsed = (customInput.toIntOrNull() ?: currentSeconds)
+        .coerceIn(RestTimerEngine.MIN_REST_SECONDS, RestTimerEngine.MAX_REST_SECONDS)
 
-    AlertDialog(
+    FormCompactDialog(
         onDismissRequest = onDismiss,
-        containerColor = colors.emeraldCanvas,
-        titleContentColor = colors.emeraldTextPrimary,
-        textContentColor = colors.emeraldTextSecondary,
-        title = {
-            Text(
-                text = when (target) {
-                    RestPickerTarget.EXERCISE -> "Длительность отдыха"
-                    RestPickerTarget.ACTIVE_TIMER -> "Время таймера отдыха"
-                },
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-            )
+        title = when (target) {
+            RestPickerTarget.EXERCISE -> "Длительность отдыха"
+            RestPickerTarget.ACTIVE_TIMER -> "Время таймера отдыха"
         },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    REST_DURATION_PRESETS_SECONDS.forEach { sec ->
-                        val selected = customInput.toIntOrNull() == sec
-                        EmeraldSelectChip(
-                            label = if (sec >= 60 && sec % 60 == 0) "${sec / 60} мин" else "${sec}с",
-                            selected = selected,
-                            onClick = { customInput = sec.toString() },
-                        )
-                    }
-                }
-                EmeraldInputField(
-                    value = customInput,
-                    onValueChange = { raw -> customInput = raw.filter { it.isDigit() }.take(4) },
-                    label = "Секунды (5–3600)",
-                    keyboardType = KeyboardType.Number,
-                )
+        icon = Icons.Rounded.Timer,
+        iconTint = colors.mintPrimary,
+        buttons = {
+            TextButton(
+                onClick = onDismiss,
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.textSecondary),
+            ) {
+                Text("Отмена")
             }
-        },
-        confirmButton = {
-            val parsed = (customInput.toIntOrNull() ?: currentSeconds)
-                .coerceIn(RestTimerEngine.MIN_REST_SECONDS, RestTimerEngine.MAX_REST_SECONDS)
             if (target == RestPickerTarget.ACTIVE_TIMER) {
                 TextButton(
                     onClick = { onSelectSeconds(parsed) },
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.emeraldAccent),
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.mintPrimary),
                 ) {
                     Text("Применить", fontWeight = FontWeight.Bold)
                 }
             } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TextButton(
-                        onClick = { onSelectSeconds(parsed) },
-                        colors = ButtonDefaults.textButtonColors(contentColor = colors.emeraldTextPrimary),
-                    ) {
-                        Text("Сохранить", fontWeight = FontWeight.SemiBold)
-                    }
-                    TextButton(
-                        onClick = { onStartTimerWithSeconds(parsed) },
-                        colors = ButtonDefaults.textButtonColors(contentColor = colors.emeraldAccent),
-                    ) {
-                        Text("Запустить", fontWeight = FontWeight.Bold)
-                    }
+                TextButton(
+                    onClick = { onSelectSeconds(parsed) },
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.textPrimary),
+                ) {
+                    Text("Сохранить", fontWeight = FontWeight.SemiBold)
+                }
+                TextButton(
+                    onClick = { onStartTimerWithSeconds(parsed) },
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.mintPrimary),
+                ) {
+                    Text("Запустить", fontWeight = FontWeight.Bold)
                 }
             }
         },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                colors = ButtonDefaults.textButtonColors(contentColor = colors.emeraldTextSecondary),
-            ) {
-                Text("Отмена")
+    ) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            REST_DURATION_PRESETS_SECONDS.forEach { sec ->
+                val selected = customInput.toIntOrNull() == sec
+                EmeraldSelectChip(
+                    label = if (sec >= 60 && sec % 60 == 0) "${sec / 60} мин" else "${sec}с",
+                    selected = selected,
+                    onClick = { customInput = sec.toString() },
+                )
             }
-        },
-    )
+        }
+        FormSheetTextField(
+            value = customInput,
+            onValueChange = { raw -> customInput = raw.filter { it.isDigit() }.take(4) },
+            label = "Секунды (5–3600)",
+            keyboardType = KeyboardType.Number,
+        )
+    }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ExerciseJumpBottomSheet(
     exercises: List<WorkoutExercise>,
@@ -2267,78 +2208,63 @@ private fun ExerciseJumpBottomSheet(
     onDismiss: () -> Unit,
 ) {
     val colors = FormTheme.colors
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    FormCardSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = colors.emeraldCanvas,
-        contentColor = colors.emeraldTextPrimary,
+        title = "Упражнения тренировки",
+        subtitle = "Выберите упражнение для быстрого перехода",
+        size = FormCardSheetSize.MEDIUM,
+        leadingIcon = Icons.Rounded.FormatListNumbered,
+        footer = {
+            FormPrimaryMintButton(onClick = onOpenAddExercise) {
+                Icon(Icons.Rounded.Add, contentDescription = null, tint = colors.canvasBg)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Добавить упражнение из каталога", fontWeight = FontWeight.ExtraBold)
+            }
+        },
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .miuixOverscroll(allowTop = false)
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            EmeraldModalHeader(
-                title = "Упражнения тренировки",
-                subtitle = "Выберите упражнение для быстрого перехода",
-                onClose = onDismiss,
-            )
-
+        if (exercises.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = FormTokens.sheetContentPaddingHorizontal,
+                        vertical = FormTokens.sheetBodyPaddingVertical,
+                    ),
+            ) {
+                FormInlineEmptyState(
+                    title = "Список упражнений пуст",
+                    subtitle = "Добавьте упражнение из каталога ниже.",
+                    icon = Icons.Rounded.FitnessCenter,
+                )
+            }
+        } else {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false),
+                    .miuixOverscroll()
+                    .padding(
+                        horizontal = FormTokens.sheetContentPaddingHorizontal,
+                        vertical = FormTokens.sheetBodyPaddingVertical,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 itemsIndexed(exercises, key = { idx, ex -> "${ex.id}_$idx" }) { idx, ex ->
                     val isCurrent = idx == selectedIndex
                     val doneSets = ex.sets.count { it.completed }
                     val isSkipped = ex.skipped == true
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { onSelectIndex(idx) },
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (isCurrent) colors.navActivePill else colors.emeraldInset,
-                        border = BorderStroke(
-                            1.dp,
-                            if (isCurrent) colors.mintGlowBorder else colors.emeraldBorder,
-                        ),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = "${idx + 1}. ${ex.name}",
-                                    color = colors.emeraldTextPrimary,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = when {
-                                        isSkipped -> "Пропущено"
-                                        doneSets == ex.sets.size && ex.sets.isNotEmpty() -> "Выполнено ($doneSets/${ex.sets.size})"
-                                        else -> "${MuscleNormalizer.displayNameRu(ex.targetMuscle.rawKey)} · $doneSets/${ex.sets.size} подх."
-                                    },
-                                    color = if (isSkipped) colors.warning else colors.emeraldSubCaption,
-                                    fontSize = 11.sp,
-                                )
-                            }
-                            if (exercises.size > 1) {
+                    val statusSubtitle = when {
+                        isSkipped -> "Пропущено"
+                        doneSets == ex.sets.size && ex.sets.isNotEmpty() -> "Выполнено ($doneSets/${ex.sets.size})"
+                        else -> "${MuscleNormalizer.displayNameRu(ex.targetMuscle.rawKey)} · $doneSets/${ex.sets.size} подх."
+                    }
+                    FormListRow(
+                        title = "${idx + 1}. ${ex.name}",
+                        subtitle = statusSubtitle,
+                        selected = isCurrent,
+                        titleColor = if (isCurrent) colors.mintPrimary else colors.textPrimary,
+                        trailingContent = if (exercises.size > 1) {
+                            {
                                 IconButton(
                                     onClick = { onRemoveExercise(idx) },
                                     modifier = Modifier.size(36.dp),
@@ -2346,27 +2272,22 @@ private fun ExerciseJumpBottomSheet(
                                     Icon(
                                         imageVector = Icons.Rounded.DeleteOutline,
                                         contentDescription = "Удалить упражнение",
-                                        tint = colors.emeraldTextSecondary,
+                                        tint = colors.textSecondary,
                                         modifier = Modifier.size(18.dp),
                                     )
                                 }
                             }
-                        }
-                    }
+                        } else {
+                            null
+                        },
+                        onClick = { onSelectIndex(idx) },
+                    )
                 }
             }
-
-            FormPrimaryMintButton(onClick = onOpenAddExercise) {
-                Icon(Icons.Rounded.Add, contentDescription = null, tint = colors.canvasBg)
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Добавить упражнение из каталога", fontWeight = FontWeight.ExtraBold)
-            }
-            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddExerciseToWorkoutBottomSheet(
     allExercises: List<ExerciseLibraryItem>,
@@ -2374,7 +2295,6 @@ private fun AddExerciseToWorkoutBottomSheet(
     onDismiss: () -> Unit,
 ) {
     val colors = FormTheme.colors
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("all") }
 
@@ -2389,44 +2309,49 @@ private fun AddExerciseToWorkoutBottomSheet(
         }
     }
 
-    ModalBottomSheet(
+    FormCardSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = colors.emeraldCanvas,
-        contentColor = colors.emeraldTextPrimary,
+        title = "Добавить упражнение",
+        subtitle = "Стартовый вес подберётся автоматически",
+        size = FormCardSheetSize.LARGE,
+        leadingIcon = Icons.Rounded.Search,
+        footer = null,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .miuixOverscroll(allowTop = false)
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(
+                    horizontal = FormTokens.sheetContentPaddingHorizontal,
+                    vertical = FormTokens.sheetBodyPaddingVertical,
+                ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            EmeraldModalHeader(
-                title = "Добавить упражнение",
-                subtitle = "Стартовый вес подберётся автоматически",
-                onClose = onDismiss,
-            )
-
-            OutlinedTextField(
+            FormSheetTextField(
                 value = query,
                 onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Поиск по названию или мышце...", fontSize = 13.sp) },
+                placeholder = "Поиск по названию или мышце...",
                 leadingIcon = {
-                    Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.emeraldAccent)
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(16.dp),
+                    )
                 },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = colors.emeraldAccent,
-                    unfocusedBorderColor = colors.emeraldBorder,
-                    focusedContainerColor = colors.emeraldInset,
-                    unfocusedContainerColor = colors.emeraldInset,
-                    focusedTextColor = colors.emeraldTextPrimary,
-                    unfocusedTextColor = colors.emeraldTextPrimary,
-                ),
+                trailingIcon = if (query.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Очистить",
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
             )
 
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -2446,53 +2371,34 @@ private fun AddExerciseToWorkoutBottomSheet(
                 }
             }
 
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(340.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(filtered.take(80), key = { it.id }) { item ->
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { onSelectExercise(item) },
-                        shape = RoundedCornerShape(14.dp),
-                        color = colors.emeraldInset,
-                        border = BorderStroke(1.dp, colors.emeraldBorder),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = item.name,
-                                    color = colors.emeraldTextPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+            if (filtered.isEmpty()) {
+                FormInlineEmptyState(
+                    title = "Ничего не найдено",
+                    subtitle = "Измените поисковый запрос или категорию.",
+                    icon = Icons.Rounded.Search,
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .miuixOverscroll(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(filtered.take(80), key = { it.id }) { item ->
+                        FormListRow(
+                            title = item.name,
+                            subtitle = "${MuscleNormalizer.displayNameRu(item.primaryMuscle.rawKey)} · ${item.equipmentNameRu}",
+                            trailingContent = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = "Добавить",
+                                    tint = colors.mintPrimary,
+                                    modifier = Modifier.size(18.dp),
                                 )
-                                Text(
-                                    text = "${MuscleNormalizer.displayNameRu(item.primaryMuscle.rawKey)} · ${item.equipmentNameRu}",
-                                    color = colors.emeraldSubCaption,
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = "Добавить",
-                                tint = colors.emeraldAccent,
-                            )
-                        }
+                            },
+                            onClick = { onSelectExercise(item) },
+                        )
                     }
                 }
             }
@@ -2529,179 +2435,180 @@ private fun FinishWorkoutSummaryDialog(
     }
     val hasCompletedSets = metrics.completedSets > 0
 
-    Dialog(
+    FormCardSheet(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        title = "Завершение тренировки",
+        subtitle = session.name,
+        size = FormCardSheetSize.MEDIUM,
+        leadingIcon = Icons.Rounded.Check,
+        footer = {
+            if (hasCompletedSets) {
+                FormPrimaryMintButton(
+                    enabled = !playerState.isSavingFinish,
+                    onClick = {
+                        if (!playerState.isSavingFinish) {
+                            onConfirmFinish(notesText.trim().takeIf { it.isNotEmpty() }, selectedRpe)
+                        }
+                    },
+                ) {
+                    Text(
+                        text = if (playerState.isSavingFinish) "Сохраняем..." else "Завершить и сохранить",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                }
+            } else {
+                FormSecondaryButton(
+                    onClick = onRequestCancel,
+                    textColor = colors.danger,
+                    containerColor = colors.inspectorSkippedBg,
+                    borderColor = colors.inspectorSkippedBorder,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "Отменить черновик тренировки",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        },
     ) {
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp),
+                .miuixOverscroll()
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    horizontal = FormTokens.sheetContentPaddingHorizontal,
+                    vertical = FormTokens.sheetBodyPaddingVertical,
+                ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            FormEmeraldSheetCard {
-                Column(
-                    modifier = Modifier
-                        .miuixOverscroll()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    EmeraldModalHeader(
-                        title = "Завершение тренировки",
-                        subtitle = session.name,
-                        onClose = onDismiss,
-                    )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(FormTokens.cardCornerRadius))
+                    .background(colors.surfaceElevated)
+                    .border(1.dp, colors.borderSubtle, RoundedCornerShape(FormTokens.cardCornerRadius))
+                    .padding(vertical = 12.dp, horizontal = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                SummaryStatItem(
+                    label = "Время",
+                    value = WorkoutDurationCalculator.formatDurationCompactRu(playerState.elapsedSeconds),
+                )
+                SummaryStatItem(
+                    label = "Подходы",
+                    value = "${metrics.completedSets}/$totalSetsCount",
+                )
+                SummaryStatItem(
+                    label = "Тоннаж",
+                    value = "${metrics.totalVolumeKg} кг",
+                )
+            }
 
-                    Row(
+            if (playerState.previewPersonalRecords.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(FormTokens.controlCornerRadius),
+                    color = colors.inspectorCompletedBg,
+                    border = BorderStroke(1.dp, colors.inspectorCompletedBorder),
+                ) {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(colors.emeraldInset)
-                            .border(1.dp, colors.emeraldBorder, RoundedCornerShape(16.dp))
-                            .padding(vertical = 12.dp, horizontal = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        SummaryStatItem(
-                            label = "Время",
-                            value = WorkoutDurationCalculator.formatDurationCompactRu(playerState.elapsedSeconds),
-                        )
-                        SummaryStatItem(
-                            label = "Подходы",
-                            value = "${metrics.completedSets}/$totalSetsCount",
-                        )
-                        SummaryStatItem(
-                            label = "Тоннаж",
-                            value = "${metrics.totalVolumeKg} кг",
-                        )
-                    }
-
-                    if (playerState.previewPersonalRecords.isNotEmpty()) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = colors.inspectorCompletedBg,
-                            border = BorderStroke(1.dp, colors.inspectorCompletedBorder),
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.EmojiEvents,
-                                        contentDescription = null,
-                                        tint = colors.mintPrimary,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Text(
-                                        text = "Новые рекорды (${playerState.previewPersonalRecords.size})",
-                                        color = colors.mintPrimary,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                                playerState.previewPersonalRecords.take(3).forEach { pr ->
-                                    val weightKg = pr.weightKg
-                                    val detail = if (weightKg != null && weightKg > 0.0) {
-                                        "${formatWeightValue(weightKg)} кг × ${pr.reps}"
-                                    } else {
-                                        "${pr.reps} повторений"
-                                    }
-                                    Text(
-                                        text = "• ${pr.exerciseName}: $detail",
-                                        color = colors.emeraldTextPrimary,
-                                        fontSize = 12.sp,
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (!hasCompletedSets) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = colors.warning.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.5f)),
-                        ) {
-                            Text(
-                                text = "Не отмечен ни один выполненный подход. Отметьте хотя бы один подход, чтобы сохранить тренировку в историю, либо отмените черновик.",
-                                color = colors.emeraldTextPrimary,
-                                fontSize = 12.sp,
-                                lineHeight = 17.sp,
-                                modifier = Modifier.padding(12.dp),
+                            Icon(
+                                imageVector = Icons.Rounded.EmojiEvents,
+                                contentDescription = null,
+                                tint = colors.mintPrimary,
+                                modifier = Modifier.size(16.dp),
                             )
-                        }
-                    }
-
-                    playerState.finishErrorMessage?.let { err ->
-                        Text(
-                            text = err,
-                            color = colors.danger,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-
-                    EmeraldSectionLabel("Тяжесть тренировки (RPE)")
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        listOf(6, 7, 8, 9, 10).forEach { rpe ->
-                            EmeraldSelectChip(
-                                label = "RPE $rpe",
-                                selected = selectedRpe == rpe,
-                                onClick = {
-                                    val nextRpe = if (selectedRpe == rpe) null else rpe
-                                    selectedRpe = nextRpe
-                                    onUpdateSessionRpe(nextRpe)
-                                },
-                            )
-                        }
-                    }
-
-                    EmeraldInputField(
-                        value = notesText,
-                        onValueChange = {
-                            notesText = it
-                            onUpdateNotes(it)
-                        },
-                        label = "Заметки к тренировке (необязательно)",
-                        placeholder = "Самочувствие, техника, запас по весу...",
-                        singleLine = false,
-                        maxLines = 3,
-                    )
-
-                    if (hasCompletedSets) {
-                        FormPrimaryMintButton(
-                            enabled = !playerState.isSavingFinish,
-                            onClick = {
-                                if (!playerState.isSavingFinish) {
-                                    onConfirmFinish(notesText.trim().takeIf { it.isNotEmpty() }, selectedRpe)
-                                }
-                            },
-                        ) {
                             Text(
-                                text = if (playerState.isSavingFinish) "Сохраняем..." else "Завершить и сохранить",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                            )
-                        }
-                    } else {
-                        FormElevatedActionButton(onClick = onRequestCancel) {
-                            Text(
-                                text = "Отменить черновик тренировки",
-                                color = colors.danger,
+                                text = "Новые рекорды (${playerState.previewPersonalRecords.size})",
+                                color = colors.mintPrimary,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        playerState.previewPersonalRecords.take(3).forEach { pr ->
+                            val weightKg = pr.weightKg
+                            val detail = if (weightKg != null && weightKg > 0.0) {
+                                "${formatWeightValue(weightKg)} кг × ${pr.reps}"
+                            } else {
+                                "${pr.reps} повторений"
+                            }
+                            Text(
+                                text = "• ${pr.exerciseName}: $detail",
+                                color = colors.textPrimary,
+                                fontSize = 12.sp,
                             )
                         }
                     }
                 }
             }
+
+            if (!hasCompletedSets) {
+                Surface(
+                    shape = RoundedCornerShape(FormTokens.controlCornerRadius),
+                    color = colors.warning.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.5f)),
+                ) {
+                    Text(
+                        text = "Не отмечен ни один выполненный подход. Отметьте хотя бы один подход, чтобы сохранить тренировку в историю, либо отмените черновик.",
+                        color = colors.textPrimary,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        modifier = Modifier.padding(12.dp),
+                    )
+                }
+            }
+
+            playerState.finishErrorMessage?.let { err ->
+                Text(
+                    text = err,
+                    color = colors.danger,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+
+            FormSection(title = "Тяжесть тренировки (RPE)") {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(6, 7, 8, 9, 10).forEach { rpe ->
+                        EmeraldSelectChip(
+                            label = "RPE $rpe",
+                            selected = selectedRpe == rpe,
+                            onClick = {
+                                val nextRpe = if (selectedRpe == rpe) null else rpe
+                                selectedRpe = nextRpe
+                                onUpdateSessionRpe(nextRpe)
+                            },
+                        )
+                    }
+                }
+            }
+
+            FormSheetTextField(
+                value = notesText,
+                onValueChange = {
+                    notesText = it
+                    onUpdateNotes(it)
+                },
+                label = "Заметки к тренировке (необязательно)",
+                placeholder = "Самочувствие, техника, запас по весу...",
+                singleLine = false,
+                maxLines = 3,
+            )
         }
     }
 }
@@ -2718,7 +2625,7 @@ private fun SummaryStatItem(
     ) {
         Text(
             text = value,
-            color = colors.emeraldTextPrimary,
+            color = colors.textPrimary,
             style = TabularMetricStyle.copy(
                 fontSize = 16.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -2726,7 +2633,7 @@ private fun SummaryStatItem(
         )
         Text(
             text = label,
-            color = colors.emeraldSubCaption,
+            color = colors.textSecondary,
             fontSize = 11.sp,
         )
     }
@@ -2743,126 +2650,36 @@ fun WorkoutCompletionDialog(
     var selectedRating by rememberSaveable(session.id) { mutableIntStateOf(4) }
     val durationSec = session.durationSeconds ?: (session.durationMinutes * 60)
 
-    Dialog(
+    FormCardSheet(
         onDismissRequest = onSkip,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp),
-        ) {
-            FormEmeraldSheetCard {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+        title = "Тренировка завершена!",
+        subtitle = session.name,
+        size = FormCardSheetSize.MEDIUM,
+        leadingIcon = Icons.Rounded.FitnessCenter,
+        footer = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FormPrimaryMintButton(onClick = { onSelectWellbeing(selectedRating) }) {
+                    Text("Сохранить оценку", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(CircleShape)
-                            .background(colors.surfaceElevated)
-                            .border(1.dp, colors.borderElevated, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.FitnessCenter,
-                            contentDescription = null,
-                            tint = colors.mintPrimary,
-                            modifier = Modifier.size(28.dp),
-                        )
-                    }
-
-                    Text(
-                        text = "Тренировка завершена!",
-                        color = colors.emeraldTextPrimary,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Black,
-                        textAlign = TextAlign.Center,
-                    )
-                    Text(
-                        text = session.name,
-                        color = colors.emeraldTextSecondary,
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center,
-                    )
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(colors.emeraldInset)
-                            .border(1.dp, colors.emeraldBorder, RoundedCornerShape(16.dp))
-                            .padding(vertical = 12.dp, horizontal = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                    ) {
-                        SummaryStatItem(
-                            label = "Время",
-                            value = WorkoutDurationCalculator.formatDurationCompactRu(durationSec),
-                        )
-                        SummaryStatItem(
-                            label = "Подходы",
-                            value = "${session.completedSets}",
-                        )
-                        SummaryStatItem(
-                            label = "Тоннаж",
-                            value = "${session.totalVolumeKg.roundToInt()} кг",
-                        )
-                    }
-
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    FormSecondaryButton(
+                        onClick = onSkip,
+                        modifier = Modifier.weight(1f),
                     ) {
                         Text(
-                            text = "Как вы себя чувствуете после тренировки?",
-                            color = colors.emeraldTextPrimary,
+                            text = "Пропустить",
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            (1..5).forEach { score ->
-                                val active = selectedRating == score
-                                Surface(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 46.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable { selectedRating = score },
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (active) colors.mintPrimary else colors.emeraldInset,
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (active) colors.mintPrimary else colors.emeraldBorder,
-                                    ),
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = "$score",
-                                            color = if (active) colors.canvasBg else colors.emeraldTextPrimary,
-                                            fontSize = 16.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        Text(
-                            text = "Оценка $selectedRating/5 — ${POST_WORKOUT_WELLBEING_LABELS[selectedRating].orEmpty()}",
-                            color = colors.mintSoft,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
-
-                    FormPrimaryMintButton(onClick = { onSelectWellbeing(selectedRating) }) {
-                        Text("Сохранить оценку", fontWeight = FontWeight.ExtraBold)
-                    }
-
-                    FormElevatedActionButton(onClick = onGoToHistory) {
+                    FormSecondaryButton(
+                        onClick = onGoToHistory,
+                        textColor = colors.textPrimary,
+                        modifier = Modifier.weight(1f),
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.History,
                             contentDescription = null,
@@ -2871,21 +2688,86 @@ fun WorkoutCompletionDialog(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "К истории тренировок",
-                            color = colors.emeraldTextPrimary,
+                            text = "История",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                         )
                     }
+                }
+            }
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .miuixOverscroll()
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    horizontal = FormTokens.sheetContentPaddingHorizontal,
+                    vertical = FormTokens.sheetBodyPaddingVertical,
+                ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(FormTokens.cardCornerRadius))
+                    .background(colors.surfaceElevated)
+                    .border(1.dp, colors.borderSubtle, RoundedCornerShape(FormTokens.cardCornerRadius))
+                    .padding(vertical = 12.dp, horizontal = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                SummaryStatItem(
+                    label = "Время",
+                    value = WorkoutDurationCalculator.formatDurationCompactRu(durationSec),
+                )
+                SummaryStatItem(
+                    label = "Подходы",
+                    value = "${session.completedSets}",
+                )
+                SummaryStatItem(
+                    label = "Тоннаж",
+                    value = "${session.totalVolumeKg.roundToInt()} кг",
+                )
+            }
 
-                    TextButton(onClick = onSkip) {
-                        Text(
-                            text = "Пропустить",
-                            color = colors.emeraldTextSecondary,
-                            fontWeight = FontWeight.SemiBold,
-                        )
+            FormSection(title = "Как вы себя чувствуете после тренировки?") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    (1..5).forEach { score ->
+                        val active = selectedRating == score
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = FormTokens.tileMinHeight)
+                                .clip(RoundedCornerShape(FormTokens.controlCornerRadius))
+                                .clickable { selectedRating = score },
+                            shape = RoundedCornerShape(FormTokens.controlCornerRadius),
+                            color = if (active) colors.mintPrimary else colors.surfaceElevated,
+                            border = BorderStroke(
+                                1.dp,
+                                if (active) colors.mintPrimary else colors.borderSubtle,
+                            ),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "$score",
+                                    color = if (active) colors.canvasBg else colors.textPrimary,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                )
+                            }
+                        }
                     }
                 }
+                Text(
+                    text = "Оценка $selectedRating/5 — ${POST_WORKOUT_WELLBEING_LABELS[selectedRating].orEmpty()}",
+                    color = colors.mintPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                )
             }
         }
     }

@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,26 +34,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.FitnessCenter
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MonitorWeight
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.TextFields
@@ -62,23 +57,16 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -102,7 +90,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -112,8 +99,19 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.formcore.core.data.StorageHealthSummary
+import com.formcore.core.designsystem.FormCardSheet
+import com.formcore.core.designsystem.FormCardSheetSize
+import com.formcore.core.designsystem.FormChoiceChip
+import com.formcore.core.designsystem.FormCompactDialog
+import com.formcore.core.designsystem.FormInlineEmptyState
+import com.formcore.core.designsystem.FormListRow
 import com.formcore.core.designsystem.FormPrimaryMintButton
+import com.formcore.core.designsystem.FormSection
+import com.formcore.core.designsystem.FormSheetTextField
+import com.formcore.core.designsystem.FormSwitchRow
 import com.formcore.core.designsystem.FormTheme
+import com.formcore.core.designsystem.FormTile
+import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.TabularMetricStyle
 import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.DateUtils
@@ -144,14 +142,13 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EditProfileSheet(
     profile: UserProfile,
     onDismiss: () -> Unit,
     onSave: (UserProfile) -> Unit,
 ) {
-    val colors = FormTheme.colors
     var name by remember(profile) { mutableStateOf(profile.name) }
     var ageText by remember(profile) { mutableStateOf(if (profile.age > 0) profile.age.toString() else "") }
     var heightText by remember(profile) { mutableStateOf(if (profile.heightCm > 0) profile.heightCm.toString() else "") }
@@ -168,118 +165,13 @@ fun EditProfileSheet(
     var goal by remember(profile) { mutableStateOf(profile.fitnessGoal) }
     var level by remember(profile) { mutableStateOf(profile.experienceLevel.ifBlank { "Средний" }) }
 
-    ModalBottomSheet(
+    FormCardSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = colors.surfaceCard,
-        contentColor = colors.textPrimary,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .miuixOverscroll(allowTop = false)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            SheetHeader(
-                title = "Редактирование профиля",
-                subtitle = "Атлет FORM Core",
-                icon = Icons.Rounded.Person,
-                onDismiss = onDismiss,
-            )
-
-            SheetTextField(
-                label = "Имя пользователя",
-                value = name,
-                onValueChange = { name = it },
-                placeholder = "Например, Иван",
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                SheetTextField(
-                    label = "Возраст",
-                    value = ageText,
-                    onValueChange = { ageText = it.filter { ch -> ch.isDigit() } },
-                    placeholder = "—",
-                    keyboardType = KeyboardType.Number,
-                    modifier = Modifier.weight(1f),
-                )
-                SheetTextField(
-                    label = "Рост (см)",
-                    value = heightText,
-                    onValueChange = { heightText = it.filter { ch -> ch.isDigit() } },
-                    placeholder = "—",
-                    keyboardType = KeyboardType.Number,
-                    modifier = Modifier.weight(1f),
-                )
-                SheetTextField(
-                    label = "Вес (кг)",
-                    value = weightText,
-                    onValueChange = { raw ->
-                        weightText = raw.replace(',', '.').filter { it.isDigit() || it == '.' }
-                    },
-                    placeholder = "—",
-                    keyboardType = KeyboardType.Decimal,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Уровень подготовки",
-                    color = colors.textSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    ProfileEngine.EXPERIENCE_LEVELS.forEach { lvl ->
-                        SelectableChip(
-                            label = lvl,
-                            selected = level == lvl,
-                            onClick = { level = lvl },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Основная цель",
-                    color = colors.textSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    ProfileEngine.PROFILE_GOALS.forEach { presetGoal ->
-                        SelectableChip(
-                            label = presetGoal,
-                            selected = goal == presetGoal,
-                            onClick = { goal = presetGoal },
-                        )
-                    }
-                }
-                SheetTextField(
-                    label = null,
-                    value = goal,
-                    onValueChange = { goal = it },
-                    placeholder = "Или укажите свою цель...",
-                )
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
+        title = "Редактирование профиля",
+        subtitle = "Атлет FORM Core",
+        leadingIcon = Icons.Rounded.Person,
+        size = FormCardSheetSize.MEDIUM,
+        footer = {
             FormPrimaryMintButton(
                 onClick = {
                     onSave(
@@ -300,14 +192,98 @@ fun EditProfileSheet(
                     fontWeight = FontWeight.ExtraBold,
                 )
             }
-            Spacer(modifier = Modifier.height(8.dp))
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .miuixOverscroll()
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    horizontal = FormTokens.sheetContentPaddingHorizontal,
+                    vertical = FormTokens.sheetBodyPaddingVertical,
+                ),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            FormSheetTextField(
+                label = "Имя пользователя",
+                value = name,
+                onValueChange = { name = it },
+                placeholder = "Например, Иван",
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FormSheetTextField(
+                    label = "Возраст",
+                    value = ageText,
+                    onValueChange = { ageText = it.filter { ch -> ch.isDigit() } },
+                    placeholder = "—",
+                    keyboardType = KeyboardType.Number,
+                    modifier = Modifier.weight(1f),
+                )
+                FormSheetTextField(
+                    label = "Рост (см)",
+                    value = heightText,
+                    onValueChange = { heightText = it.filter { ch -> ch.isDigit() } },
+                    placeholder = "—",
+                    keyboardType = KeyboardType.Number,
+                    modifier = Modifier.weight(1f),
+                )
+                FormSheetTextField(
+                    label = "Вес (кг)",
+                    value = weightText,
+                    onValueChange = { raw ->
+                        weightText = raw.replace(',', '.').filter { it.isDigit() || it == '.' }
+                    },
+                    placeholder = "—",
+                    keyboardType = KeyboardType.Decimal,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            FormSection(title = "Уровень подготовки") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ProfileEngine.EXPERIENCE_LEVELS.forEach { lvl ->
+                        FormChoiceChip(
+                            label = lvl,
+                            selected = level == lvl,
+                            onClick = { level = lvl },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+
+            FormSection(title = "Основная цель") {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ProfileEngine.PROFILE_GOALS.forEach { presetGoal ->
+                        FormChoiceChip(
+                            label = presetGoal,
+                            selected = goal == presetGoal,
+                            onClick = { goal = presetGoal },
+                        )
+                    }
+                }
+                FormSheetTextField(
+                    label = null,
+                    value = goal,
+                    onValueChange = { goal = it },
+                    placeholder = "Или укажите свою цель...",
+                )
+            }
         }
     }
 }
 
-
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EquipmentSheet(
     equipmentList: List<EquipmentItem>,
@@ -326,31 +302,34 @@ fun EquipmentSheet(
         EquipmentPreset.FULL_GYM,
     )
 
-    ModalBottomSheet(
+    FormCardSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = colors.surfaceCard,
-        contentColor = colors.textPrimary,
+        title = "Мой инвентарь",
+        subtitle = "Используется генератором программ",
+        leadingIcon = Icons.Rounded.FitnessCenter,
+        size = FormCardSheetSize.LARGE,
+        footer = {
+            FormPrimaryMintButton(onClick = { onSave(draftList) }) {
+                Text(
+                    text = "Сохранить инвентарь",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+        },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .miuixOverscroll(allowTop = false)
+                .miuixOverscroll()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(
+                    horizontal = FormTokens.sheetContentPaddingHorizontal,
+                    vertical = FormTokens.sheetBodyPaddingVertical,
+                ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            SheetHeader(
-                title = "Мой инвентарь",
-                subtitle = "Используется генератором программ",
-                icon = Icons.Rounded.FitnessCenter,
-                onDismiss = onDismiss,
-            )
-
-            // Quick Presets
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionLabel("Быстрые пресеты")
+            FormSection(title = "Быстрые пресеты") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     quickPresets.chunked(2).forEach { rowPresets ->
                         Row(
@@ -358,7 +337,7 @@ fun EquipmentSheet(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             rowPresets.forEach { preset ->
-                                SelectableChip(
+                                FormTile(
                                     label = preset.labelRu,
                                     selected = currentPreset == preset,
                                     onClick = {
@@ -373,76 +352,46 @@ fun EquipmentSheet(
                 }
             }
 
-            // Equipment checklist
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val selectedCount = draftList.count { it.selected }
-                SectionLabel("Доступное оборудование ($selectedCount выбрано)")
-
+            val selectedCount = draftList.count { it.selected }
+            FormSection(title = "Доступное оборудование ($selectedCount выбрано)") {
                 draftList.forEachIndexed { index, item ->
                     val isSelected = item.selected
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (isSelected) colors.inspectorCompletedBg else colors.surfaceElevated,
-                        border = BorderStroke(
-                            1.dp,
-                            if (isSelected) colors.inspectorCompletedBorder else colors.borderElevated,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Row(
+                    FormListRow(
+                        title = item.name,
+                        subtitle = item.categoryName,
+                        selected = isSelected,
+                        onClick = {
+                            currentPreset = EquipmentPreset.CUSTOM
+                            draftList = draftList.toMutableList().also { list ->
+                                list[index] = item.copy(selected = !isSelected, owned = !isSelected)
+                            }
+                        },
+                        trailingContent = {
+                            Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        currentPreset = EquipmentPreset.CUSTOM
-                                        draftList = draftList.toMutableList().also { list ->
-                                            list[index] = item.copy(selected = !isSelected, owned = !isSelected)
-                                        }
-                                    },
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                    .size(22.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (isSelected) colors.mintPrimary else colors.surfaceCard)
+                                    .border(
+                                        1.dp,
+                                        if (isSelected) colors.mintPrimary else colors.borderElevated,
+                                        RoundedCornerShape(6.dp),
+                                    ),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                                    Text(
-                                        text = item.name,
-                                        color = colors.textPrimary,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        tint = colors.canvasBg,
+                                        modifier = Modifier.size(15.dp),
                                     )
-                                    Text(
-                                        text = item.categoryName,
-                                        color = colors.textSecondary,
-                                        fontSize = 11.sp,
-                                    )
-                                }
-
-                                Box(
-                                    modifier = Modifier
-                                        .size(22.dp)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(if (isSelected) colors.mintPrimary else colors.surfaceCard)
-                                        .border(
-                                            1.dp,
-                                            if (isSelected) colors.mintPrimary else colors.borderElevated,
-                                            RoundedCornerShape(6.dp),
-                                        ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (isSelected) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Check,
-                                            contentDescription = null,
-                                            tint = colors.canvasBg,
-                                            modifier = Modifier.size(15.dp),
-                                        )
-                                    }
                                 }
                             }
-
-                            // Adjustable Dumbbells sub-parameters
-                            AnimatedVisibility(visible = isSelected && item.id == EquipmentCategory.DUMBBELLS_ADJUSTABLE) {
-                                Column {
-                                    Spacer(modifier = Modifier.height(10.dp))
+                        },
+                        expandedContent = when {
+                            isSelected && item.id == EquipmentCategory.DUMBBELLS_ADJUSTABLE -> {
+                                {
                                     HorizontalDivider(color = colors.borderSubtle)
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Row(
@@ -485,11 +434,8 @@ fun EquipmentSheet(
                                     }
                                 }
                             }
-
-                            // Barbell max weight
-                            AnimatedVisibility(visible = isSelected && item.id == EquipmentCategory.BARBELL) {
-                                Column {
-                                    Spacer(modifier = Modifier.height(10.dp))
+                            isSelected && item.id == EquipmentCategory.BARBELL -> {
+                                {
                                     HorizontalDivider(color = colors.borderSubtle)
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Row(
@@ -517,24 +463,16 @@ fun EquipmentSheet(
                                     }
                                 }
                             }
-                        }
-                    }
+                            else -> null
+                        },
+                    )
                 }
             }
-
-            FormPrimaryMintButton(onClick = { onSave(draftList) }) {
-                Text(
-                    text = "Сохранить инвентарь",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsSheet(
     settings: AppSettings,
@@ -583,39 +521,29 @@ fun SettingsSheet(
         osNotificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
-    ModalBottomSheet(
+    FormCardSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = colors.surfaceCard,
-        contentColor = colors.textPrimary,
+        title = "Настройки",
+        subtitle = "FORM Core · Native Android",
+        leadingIcon = Icons.Rounded.Tune,
+        size = FormCardSheetSize.LARGE,
+        footer = null,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .miuixOverscroll(allowTop = false)
+                .miuixOverscroll()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(
+                    horizontal = FormTokens.sheetContentPaddingHorizontal,
+                    vertical = FormTokens.sheetBodyPaddingVertical,
+                ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            SheetHeader(
-                title = "Настройки",
-                subtitle = "FORM Core · Native Android",
-                icon = Icons.Rounded.Tune,
-                onDismiss = onDismiss,
-            )
-
-            // Search bar
-            OutlinedTextField(
+            FormSheetTextField(
                 value = searchQuery,
                 onValueChange = onSearchChange,
-                placeholder = {
-                    Text(
-                        text = "Поиск в настройках...",
-                        color = colors.textMuted,
-                        fontSize = 13.sp,
-                    )
-                },
+                placeholder = "Поиск в настройках...",
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Rounded.Search,
@@ -624,10 +552,6 @@ fun SettingsSheet(
                         modifier = Modifier.size(18.dp),
                     )
                 },
-                singleLine = true,
-                shape = CircleShape,
-                colors = fieldColors(),
-                modifier = Modifier.fillMaxWidth(),
             )
 
             // 1. Interface, Theme & Accent
@@ -637,94 +561,94 @@ fun SettingsSheet(
                     "изумруд", "мята", "янтарь", "размер шрифта", "шрифт", "текст", "движение", "анимация",
                 )
             ) {
-                SectionLabel("Интерфейс и оформление")
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.surfaceElevated,
-                    border = BorderStroke(1.dp, colors.borderElevated),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = "Тема интерфейса",
-                                color = colors.textPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                listOf(
-                                    ThemeMode.DARK to "Тёмная",
-                                    ThemeMode.LIGHT to "Светлая",
-                                    ThemeMode.SYSTEM to "Авто",
-                                ).forEach { (mode, label) ->
-                                    SelectableChip(
-                                        label = label,
-                                        selected = settings.theme == mode,
-                                        onClick = { onUpdateSettings { it.copy(theme = mode) } },
-                                        modifier = Modifier.weight(1f),
-                                    )
+                FormSection(title = "Интерфейс и оформление") {
+                    Surface(
+                        shape = RoundedCornerShape(FormTokens.cardCornerRadius),
+                        color = colors.surfaceElevated,
+                        border = BorderStroke(1.dp, colors.borderSubtle),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "Тема интерфейса",
+                                    color = colors.textPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    listOf(
+                                        ThemeMode.DARK to "Тёмная",
+                                        ThemeMode.LIGHT to "Светлая",
+                                        ThemeMode.SYSTEM to "Авто",
+                                    ).forEach { (mode, label) ->
+                                        FormChoiceChip(
+                                            label = label,
+                                            selected = settings.theme == mode,
+                                            onClick = { onUpdateSettings { it.copy(theme = mode) } },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
                                 }
                             }
-                        }
 
-                        HorizontalDivider(color = colors.borderSubtle)
+                            HorizontalDivider(color = colors.borderSubtle)
 
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = "Акцентный цвет",
-                                color = colors.textPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                listOf(
-                                    Triple(AccentColorMode.EMERALD, "Изумруд", Color(0xFF10B981)),
-                                    Triple(AccentColorMode.MINT, "Мята", Color(0xFF2DD4BF)),
-                                    Triple(AccentColorMode.AMBER, "Янтарь", Color(0xFFF59E0B)),
-                                ).forEach { (accentMode, label, dotColor) ->
-                                    val isSelected = settings.accentColor == accentMode
-                                    Surface(
-                                        onClick = { onUpdateSettings { it.copy(accentColor = accentMode) } },
-                                        shape = RoundedCornerShape(11.dp),
-                                        color = if (isSelected) colors.inspectorCompletedBg else colors.surfaceCard,
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (isSelected) colors.mintGlowBorder else colors.borderElevated,
-                                        ),
-                                        modifier = Modifier.weight(1f),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                                            horizontalArrangement = Arrangement.Center,
-                                            verticalAlignment = Alignment.CenterVertically,
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "Акцентный цвет",
+                                    color = colors.textPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    listOf(
+                                        Triple(AccentColorMode.EMERALD, "Изумруд", Color(0xFF10B981)),
+                                        Triple(AccentColorMode.MINT, "Мята", Color(0xFF2DD4BF)),
+                                        Triple(AccentColorMode.AMBER, "Янтарь", Color(0xFFF59E0B)),
+                                    ).forEach { (accentMode, label, dotColor) ->
+                                        val isSelected = settings.accentColor == accentMode
+                                        Surface(
+                                            onClick = { onUpdateSettings { it.copy(accentColor = accentMode) } },
+                                            shape = RoundedCornerShape(FormTokens.chipCornerRadius),
+                                            color = if (isSelected) colors.inspectorCompletedBg else colors.surfaceCard,
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (isSelected) colors.mintPrimary else colors.borderSubtle,
+                                            ),
+                                            modifier = Modifier.weight(1f),
                                         ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(8.dp)
-                                                    .clip(CircleShape)
-                                                    .background(dotColor),
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(
-                                                text = label,
-                                                color = if (isSelected) colors.mintPrimary else colors.textSecondary,
-                                                fontSize = 12.sp,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                                horizontalArrangement = Arrangement.Center,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(8.dp)
+                                                        .clip(CircleShape)
+                                                        .background(dotColor),
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(
+                                                    text = label,
+                                                    color = if (isSelected) colors.mintPrimary else colors.textSecondary,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
 
                         HorizontalDivider(color = colors.borderSubtle)
 
@@ -755,7 +679,7 @@ fun SettingsSheet(
                                     TextSizeMode.NORMAL to "Станд.",
                                     TextSizeMode.LARGE to "Крупн.",
                                 ).forEach { (sizeMode, label) ->
-                                    SelectableChip(
+                                    FormChoiceChip(
                                         label = label,
                                         selected = settings.textSize == sizeMode,
                                         onClick = { onUpdateSettings { it.copy(textSize = sizeMode) } },
@@ -778,6 +702,7 @@ fun SettingsSheet(
                         )
                     }
                 }
+                }
             }
 
             // 2. Workout settings
@@ -786,14 +711,14 @@ fun SettingsSheet(
                     "тренировки", "параметры", "вес", "отдых", "таймер", "подход", "вибрация",
                 )
             ) {
-                SectionLabel("Параметры тренировок")
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.surfaceElevated,
-                    border = BorderStroke(1.dp, colors.borderElevated),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                FormSection(title = "Параметры тренировок") {
+                    Surface(
+                        shape = RoundedCornerShape(FormTokens.cardCornerRadius),
+                        color = colors.surfaceElevated,
+                        border = BorderStroke(1.dp, colors.borderSubtle),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -820,7 +745,7 @@ fun SettingsSheet(
                                     WeightUnit.KG to "Килограммы (кг)",
                                     WeightUnit.LBS to "Фунты (lbs)",
                                 ).forEach { (unitOption, label) ->
-                                    SelectableChip(
+                                    FormChoiceChip(
                                         label = label,
                                         selected = settings.weightUnit == unitOption,
                                         onClick = { onUpdateSettings { it.copy(weightUnit = unitOption) } },
@@ -912,6 +837,7 @@ fun SettingsSheet(
                         )
                     }
                 }
+                }
             }
 
             // 3. Notifications
@@ -920,14 +846,14 @@ fun SettingsSheet(
                     "уведомления", "напоминания", "время", "силовые", "спорт", "расписание",
                 )
             ) {
-                SectionLabel("Уведомления")
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.surfaceElevated,
-                    border = BorderStroke(1.dp, colors.borderElevated),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                FormSection(title = "Уведомления") {
+                    Surface(
+                        shape = RoundedCornerShape(FormTokens.cardCornerRadius),
+                        color = colors.surfaceElevated,
+                        border = BorderStroke(1.dp, colors.borderSubtle),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SettingSwitchRow(
                             icon = Icons.Rounded.Notifications,
                             title = "Напоминания о тренировках",
@@ -1045,7 +971,7 @@ fun SettingsSheet(
                                         verticalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
                                         presetTimes.forEach { preset ->
-                                            SelectableChip(
+                                            FormChoiceChip(
                                                 label = preset,
                                                 selected = settings.reminderTime == preset,
                                                 onClick = {
@@ -1053,7 +979,7 @@ fun SettingsSheet(
                                                 },
                                             )
                                         }
-                                        SelectableChip(
+                                        FormChoiceChip(
                                             label = if (isCustomTime) "${settings.reminderTime} (своё)" else "Другое...",
                                             selected = isCustomTime,
                                             onClick = { showCustomTimeDialog = true },
@@ -1064,6 +990,7 @@ fun SettingsSheet(
                         }
                     }
                 }
+                }
             }
 
             if (showCustomTimeDialog) {
@@ -1073,117 +1000,17 @@ fun SettingsSheet(
                 var hour by remember(settings.reminderTime) { mutableIntStateOf(parsed.hour) }
                 var minute by remember(settings.reminderTime) { mutableIntStateOf(parsed.minute) }
 
-                AlertDialog(
+                FormCompactDialog(
                     onDismissRequest = { showCustomTimeDialog = false },
-                    containerColor = colors.surfaceCard,
-                    titleContentColor = colors.textPrimary,
-                    textContentColor = colors.textSecondary,
-                    title = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    title = "Время напоминания",
+                    icon = Icons.Rounded.Schedule,
+                    buttons = {
+                        TextButton(
+                            onClick = { showCustomTimeDialog = false },
+                            colors = ButtonDefaults.textButtonColors(contentColor = colors.textSecondary),
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Schedule,
-                                contentDescription = null,
-                                tint = colors.mintPrimary,
-                            )
-                            Text(
-                                text = "Время напоминания",
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
+                            Text("Отмена")
                         }
-                    },
-                    text = {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Text(
-                                text = ReminderScheduleCalculator.formatReminderTime(hour, minute),
-                                color = colors.mintPrimary,
-                                style = TabularMetricStyle.copy(
-                                    fontSize = 32.sp,
-                                    fontWeight = FontWeight.Black,
-                                ),
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                // Hour stepper
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Text("Часы", fontSize = 11.sp, color = colors.textSecondary)
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        SelectableChip(
-                                            label = "−",
-                                            selected = false,
-                                            onClick = { hour = (hour + 23) % 24 },
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        SelectableChip(
-                                            label = "+",
-                                            selected = false,
-                                            onClick = { hour = (hour + 1) % 24 },
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                    }
-                                }
-                                // Minute stepper (5-min steps + 1-min fine adjust)
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Text("Минуты", fontSize = 11.sp, color = colors.textSecondary)
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        SelectableChip(
-                                            label = "−5",
-                                            selected = false,
-                                            onClick = { minute = (minute + 55) % 60 },
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        SelectableChip(
-                                            label = "+5",
-                                            selected = false,
-                                            onClick = { minute = (minute + 5) % 60 },
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                    }
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                SelectableChip(
-                                    label = "−1 мин",
-                                    selected = false,
-                                    onClick = { minute = (minute + 59) % 60 },
-                                    modifier = Modifier.weight(1f),
-                                )
-                                SelectableChip(
-                                    label = "+1 мин",
-                                    selected = false,
-                                    onClick = { minute = (minute + 1) % 60 },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-                    },
-                    confirmButton = {
                         TextButton(
                             onClick = {
                                 val formatted = ReminderScheduleCalculator.formatReminderTime(hour, minute)
@@ -1195,15 +1022,87 @@ fun SettingsSheet(
                             Text("Применить", fontWeight = FontWeight.Bold)
                         }
                     },
-                    dismissButton = {
-                        TextButton(
-                            onClick = { showCustomTimeDialog = false },
-                            colors = ButtonDefaults.textButtonColors(contentColor = colors.textSecondary),
+                ) {
+                    Text(
+                        text = ReminderScheduleCalculator.formatReminderTime(hour, minute),
+                        color = colors.mintPrimary,
+                        style = TabularMetricStyle.copy(
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.Black,
+                        ),
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Text("Отмена")
+                            Text("Часы", fontSize = 11.sp, color = colors.textSecondary)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                FormTile(
+                                    label = "−",
+                                    selected = false,
+                                    onClick = { hour = (hour + 23) % 24 },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                FormTile(
+                                    label = "+",
+                                    selected = false,
+                                    onClick = { hour = (hour + 1) % 24 },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
                         }
-                    },
-                )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text("Минуты", fontSize = 11.sp, color = colors.textSecondary)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                FormTile(
+                                    label = "−5",
+                                    selected = false,
+                                    onClick = { minute = (minute + 55) % 60 },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                FormTile(
+                                    label = "+5",
+                                    selected = false,
+                                    onClick = { minute = (minute + 5) % 60 },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        FormTile(
+                            label = "−1 мин",
+                            selected = false,
+                            onClick = { minute = (minute + 59) % 60 },
+                            modifier = Modifier.weight(1f),
+                        )
+                        FormTile(
+                            label = "+1 мин",
+                            selected = false,
+                            onClick = { minute = (minute + 1) % 60 },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
             }
 
             // 4. Data Diagnostics & Full Reset
@@ -1212,97 +1111,96 @@ fun SettingsSheet(
                     "данные", "безопасность", "сброс", "диагностика", "хранилище", "память",
                 )
             ) {
-                SectionLabel("Управление данными и диагностика")
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.surfaceElevated,
-                    border = BorderStroke(1.dp, colors.borderElevated),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Storage,
-                                contentDescription = null,
-                                tint = colors.mintPrimary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Column {
-                                Text(
-                                    text = "Локальное хранилище Room (v${storageHealth.schemaVersion})",
-                                    color = colors.textPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                Text(
-                                    text = "Данные хранятся локально на вашем устройстве",
-                                    color = colors.textSecondary,
-                                    fontSize = 11.sp,
-                                )
-                            }
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = colors.surfaceCard,
-                            border = BorderStroke(1.dp, colors.borderSubtle),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
+                FormSection(title = "Управление данными и диагностика") {
+                    Surface(
+                        shape = RoundedCornerShape(FormTokens.cardCornerRadius),
+                        color = colors.surfaceElevated,
+                        border = BorderStroke(1.dp, colors.borderSubtle),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 10.dp, horizontal = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                            ) {
-                                HealthStatCol("Тренировок", storageHealth.workoutSessionsCount, Modifier.weight(1f))
-                                HealthStatCol("Программ", storageHealth.programsCount, Modifier.weight(1f))
-                                HealthStatCol("Спорт", storageHealth.sportSessionsCount, Modifier.weight(1f))
-                                HealthStatCol("Замеров", storageHealth.bodyMeasurementsCount, Modifier.weight(1f))
-                            }
-                        }
-
-                        Surface(
-                            onClick = onRequestReset,
-                            shape = RoundedCornerShape(12.dp),
-                            color = colors.inspectorSkippedBg,
-                            border = BorderStroke(1.dp, colors.inspectorSkippedBorder),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 12.dp),
-                                horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    imageVector = Icons.Rounded.Storage,
                                     contentDescription = null,
-                                    tint = colors.inspectorSkippedText,
-                                    modifier = Modifier.size(16.dp),
+                                    tint = colors.mintPrimary,
+                                    modifier = Modifier.size(18.dp),
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Сбросить все данные",
-                                    color = colors.inspectorSkippedText,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
+                                Column {
+                                    Text(
+                                        text = "Локальное хранилище Room (v${storageHealth.schemaVersion})",
+                                        color = colors.textPrimary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text(
+                                        text = "Данные хранятся локально на вашем устройстве",
+                                        color = colors.textSecondary,
+                                        fontSize = 11.sp,
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(FormTokens.controlCornerRadius),
+                                color = colors.surfaceCard,
+                                border = BorderStroke(1.dp, colors.borderSubtle),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 10.dp, horizontal = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                ) {
+                                    HealthStatCol("Тренировок", storageHealth.workoutSessionsCount, Modifier.weight(1f))
+                                    HealthStatCol("Программ", storageHealth.programsCount, Modifier.weight(1f))
+                                    HealthStatCol("Спорт", storageHealth.sportSessionsCount, Modifier.weight(1f))
+                                    HealthStatCol("Замеров", storageHealth.bodyMeasurementsCount, Modifier.weight(1f))
+                                }
+                            }
+
+                            Surface(
+                                onClick = onRequestReset,
+                                shape = RoundedCornerShape(FormTokens.controlCornerRadius),
+                                color = colors.inspectorSkippedBg,
+                                border = BorderStroke(1.dp, colors.inspectorSkippedBorder),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = null,
+                                        tint = colors.inspectorSkippedText,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Сбросить все данные",
+                                        color = colors.inspectorSkippedText,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(10.dp))
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfileExerciseProgressSheet(
     liftSummary: ProfileLiftProgressionSummary,
@@ -1330,29 +1228,25 @@ fun ProfileExerciseProgressSheet(
         listOf(ExerciseProgressMetric.WEIGHT, ExerciseProgressMetric.REPS, ExerciseProgressMetric.VOLUME)
     }
 
-    ModalBottomSheet(
+    FormCardSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = colors.surfaceCard,
-        contentColor = colors.textPrimary,
+        title = liftSummary.lift.exerciseNameRu,
+        subtitle = "Прогресс по завершённым тренировкам",
+        leadingIcon = Icons.Rounded.ShowChart,
+        size = FormCardSheetSize.MEDIUM,
+        footer = null,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .miuixOverscroll(allowTop = false)
+                .miuixOverscroll()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(
+                    horizontal = FormTokens.sheetContentPaddingHorizontal,
+                    vertical = FormTokens.sheetBodyPaddingVertical,
+                ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            SheetHeader(
-                title = liftSummary.lift.exerciseNameRu,
-                subtitle = "Прогресс по завершённым тренировкам",
-                icon = Icons.Rounded.ShowChart,
-                onDismiss = onDismiss,
-            )
-
-            // Metric tabs
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1364,7 +1258,7 @@ fun ProfileExerciseProgressSheet(
                         ExerciseProgressMetric.VOLUME -> "Объём"
                         ExerciseProgressMetric.ESTIMATED_1RM -> "1ПМ"
                     }
-                    SelectableChip(
+                    FormChoiceChip(
                         label = label,
                         selected = m == metric,
                         onClick = { onSelectMetric(m) },
@@ -1454,25 +1348,10 @@ fun ProfileExerciseProgressSheet(
 
                     when {
                         points.isEmpty() -> {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 20.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Info,
-                                    contentDescription = null,
-                                    tint = colors.textMuted,
-                                )
-                                Text(
-                                    text = "Учитываются только завершённые тренировки",
-                                    color = colors.textSecondary,
-                                    fontSize = 12.sp,
-                                    textAlign = TextAlign.Center,
-                                )
-                            }
+                            FormInlineEmptyState(
+                                title = "Нет данных для графика",
+                                subtitle = "Учитываются только завершённые тренировки",
+                            )
                         }
                         points.size == 1 -> {
                             val pt = points.first()
@@ -1616,13 +1495,10 @@ fun ProfileExerciseProgressSheet(
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(10.dp))
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BodyMeasurementsSheet(
     measurements: List<BodyMeasurement>,
@@ -1640,87 +1516,13 @@ fun BodyMeasurementsSheet(
     var notesText by remember { mutableStateOf("") }
     val unitLabel = ProfileEngine.weightUnitLabelRu(weightUnit)
 
-    ModalBottomSheet(
+    FormCardSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = colors.surfaceCard,
-        contentColor = colors.textPrimary,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .miuixOverscroll(allowTop = false)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            SheetHeader(
-                title = "Замеры тела",
-                subtitle = "Дата: $todayIso",
-                icon = Icons.Rounded.MonitorWeight,
-                onDismiss = onDismiss,
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                SheetTextField(
-                    label = "Вес (кг)",
-                    value = weightText,
-                    onValueChange = { weightText = it.replace(',', '.').filter { ch -> ch.isDigit() || ch == '.' } },
-                    placeholder = "—",
-                    keyboardType = KeyboardType.Decimal,
-                    modifier = Modifier.weight(1f),
-                )
-                SheetTextField(
-                    label = "Талия (см)",
-                    value = waistText,
-                    onValueChange = { waistText = it.replace(',', '.').filter { ch -> ch.isDigit() || ch == '.' } },
-                    placeholder = "—",
-                    keyboardType = KeyboardType.Decimal,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                SheetTextField(
-                    label = "Грудь (см)",
-                    value = chestText,
-                    onValueChange = { chestText = it.replace(',', '.').filter { ch -> ch.isDigit() || ch == '.' } },
-                    placeholder = "—",
-                    keyboardType = KeyboardType.Decimal,
-                    modifier = Modifier.weight(1f),
-                )
-                SheetTextField(
-                    label = "Рука (см)",
-                    value = armText,
-                    onValueChange = { armText = it.replace(',', '.').filter { ch -> ch.isDigit() || ch == '.' } },
-                    placeholder = "—",
-                    keyboardType = KeyboardType.Decimal,
-                    modifier = Modifier.weight(1f),
-                )
-                SheetTextField(
-                    label = "Бедро (см)",
-                    value = thighText,
-                    onValueChange = { thighText = it.replace(',', '.').filter { ch -> ch.isDigit() || ch == '.' } },
-                    placeholder = "—",
-                    keyboardType = KeyboardType.Decimal,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            SheetTextField(
-                label = "Заметка",
-                value = notesText,
-                onValueChange = { notesText = it },
-                placeholder = "Например, утром натощак",
-            )
-
+        title = "Замеры тела",
+        subtitle = "Дата: $todayIso",
+        leadingIcon = Icons.Rounded.MonitorWeight,
+        size = FormCardSheetSize.MEDIUM,
+        footer = {
             FormPrimaryMintButton(
                 onClick = {
                     onSave(
@@ -1744,69 +1546,139 @@ fun BodyMeasurementsSheet(
                     fontWeight = FontWeight.ExtraBold,
                 )
             }
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .miuixOverscroll()
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    horizontal = FormTokens.sheetContentPaddingHorizontal,
+                    vertical = FormTokens.sheetBodyPaddingVertical,
+                ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FormSheetTextField(
+                    label = "Вес (кг)",
+                    value = weightText,
+                    onValueChange = { weightText = it.replace(',', '.').filter { ch -> ch.isDigit() || ch == '.' } },
+                    placeholder = "—",
+                    keyboardType = KeyboardType.Decimal,
+                    modifier = Modifier.weight(1f),
+                )
+                FormSheetTextField(
+                    label = "Талия (см)",
+                    value = waistText,
+                    onValueChange = { waistText = it.replace(',', '.').filter { ch -> ch.isDigit() || ch == '.' } },
+                    placeholder = "—",
+                    keyboardType = KeyboardType.Decimal,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FormSheetTextField(
+                    label = "Грудь (см)",
+                    value = chestText,
+                    onValueChange = { chestText = it.replace(',', '.').filter { ch -> ch.isDigit() || ch == '.' } },
+                    placeholder = "—",
+                    keyboardType = KeyboardType.Decimal,
+                    modifier = Modifier.weight(1f),
+                )
+                FormSheetTextField(
+                    label = "Рука (см)",
+                    value = armText,
+                    onValueChange = { armText = it.replace(',', '.').filter { ch -> ch.isDigit() || ch == '.' } },
+                    placeholder = "—",
+                    keyboardType = KeyboardType.Decimal,
+                    modifier = Modifier.weight(1f),
+                )
+                FormSheetTextField(
+                    label = "Бедро (см)",
+                    value = thighText,
+                    onValueChange = { thighText = it.replace(',', '.').filter { ch -> ch.isDigit() || ch == '.' } },
+                    placeholder = "—",
+                    keyboardType = KeyboardType.Decimal,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            FormSheetTextField(
+                label = "Заметка",
+                value = notesText,
+                onValueChange = { notesText = it },
+                placeholder = "Например, утром натощак",
+            )
 
             if (measurements.isNotEmpty()) {
-                SectionLabel("История замеров")
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    measurements.take(8).forEach { m ->
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = colors.surfaceElevated,
-                            border = BorderStroke(1.dp, colors.borderElevated),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                FormSection(title = "История замеров") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        measurements.take(8).forEach { m ->
+                            Surface(
+                                shape = RoundedCornerShape(FormTokens.controlCornerRadius),
+                                color = colors.surfaceElevated,
+                                border = BorderStroke(1.dp, colors.borderSubtle),
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    Text(
-                                        text = m.date,
-                                        color = colors.mintPrimary,
-                                        style = TabularMetricStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
-                                    )
-                                    if (m.weightKg != null) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
                                         Text(
-                                            text = "${ProfileEngine.formatWeight(m.weightKg!!, weightUnit)} $unitLabel",
-                                            color = colors.textPrimary,
+                                            text = m.date,
+                                            color = colors.mintPrimary,
                                             style = TabularMetricStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
                                         )
+                                        if (m.weightKg != null) {
+                                            Text(
+                                                text = "${ProfileEngine.formatWeight(m.weightKg!!, weightUnit)} $unitLabel",
+                                                color = colors.textPrimary,
+                                                style = TabularMetricStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                                            )
+                                        }
                                     }
-                                }
-                                val details = buildList {
-                                    m.waistCm?.let { add("Талия: ${formatPointNumber(it)} см") }
-                                    m.chestCm?.let { add("Грудь: ${formatPointNumber(it)} см") }
-                                    m.armCm?.let { add("Рука: ${formatPointNumber(it)} см") }
-                                    m.thighCm?.let { add("Бедро: ${formatPointNumber(it)} см") }
-                                }.joinToString(" · ")
-                                if (details.isNotEmpty()) {
-                                    Text(
-                                        text = details,
-                                        color = colors.textSecondary,
-                                        fontSize = 11.sp,
-                                    )
-                                }
-                                if (!m.notes.isNullOrBlank()) {
-                                    Text(
-                                        text = m.notes!!,
-                                        color = colors.textMuted,
-                                        fontSize = 11.sp,
-                                    )
+                                    val details = buildList {
+                                        m.waistCm?.let { add("Талия: ${formatPointNumber(it)} см") }
+                                        m.chestCm?.let { add("Грудь: ${formatPointNumber(it)} см") }
+                                        m.armCm?.let { add("Рука: ${formatPointNumber(it)} см") }
+                                        m.thighCm?.let { add("Бедро: ${formatPointNumber(it)} см") }
+                                    }.joinToString(" · ")
+                                    if (details.isNotEmpty()) {
+                                        Text(
+                                            text = details,
+                                            color = colors.textSecondary,
+                                            fontSize = 11.sp,
+                                        )
+                                    }
+                                    if (!m.notes.isNullOrBlank()) {
+                                        Text(
+                                            text = m.notes!!,
+                                            color = colors.textMuted,
+                                            fontSize = 11.sp,
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WellbeingCheckinSheet(
     checkins: List<WellbeingCheckin>,
@@ -1821,29 +1693,49 @@ fun WellbeingCheckinSheet(
     var jointPain by remember { mutableStateOf(1) }
     var notesText by remember { mutableStateOf("") }
 
-    ModalBottomSheet(
+    FormCardSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = colors.surfaceCard,
-        contentColor = colors.textPrimary,
+        title = "Чек-ин самочувствия",
+        subtitle = "Учитывается AdaptiveLoadEngine и SafetyGuard",
+        leadingIcon = Icons.Rounded.Bedtime,
+        size = FormCardSheetSize.MEDIUM,
+        footer = {
+            FormPrimaryMintButton(
+                onClick = {
+                    onSave(
+                        WellbeingCheckin(
+                            id = "",
+                            date = todayIso,
+                            sleepHours = sleepText.toDoubleOrNull(),
+                            fatigue = fatigue,
+                            soreness = soreness,
+                            jointPain = jointPain,
+                            notes = notesText.trim().takeIf { it.isNotEmpty() },
+                            createdAt = System.currentTimeMillis(),
+                        ),
+                    )
+                },
+            ) {
+                Text(
+                    text = "Сохранить чек-ин",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+        },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .miuixOverscroll(allowTop = false)
+                .miuixOverscroll()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(
+                    horizontal = FormTokens.sheetContentPaddingHorizontal,
+                    vertical = FormTokens.sheetBodyPaddingVertical,
+                ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SheetHeader(
-                title = "Чек-ин самочувствия",
-                subtitle = "Учитывается AdaptiveLoadEngine и SafetyGuard",
-                icon = Icons.Rounded.Bedtime,
-                onDismiss = onDismiss,
-            )
-
-            SheetTextField(
+            FormSheetTextField(
                 label = "Сон прошлой ночью (часы)",
                 value = sleepText,
                 onValueChange = { sleepText = it.replace(',', '.').filter { ch -> ch.isDigit() || ch == '.' } },
@@ -1867,81 +1759,58 @@ fun WellbeingCheckinSheet(
                 onSelect = { jointPain = it },
             )
 
-            SheetTextField(
+            FormSheetTextField(
                 label = "Комментарий",
                 value = notesText,
                 onValueChange = { notesText = it },
                 placeholder = "Ощущения до или после нагрузки",
             )
 
-            FormPrimaryMintButton(
-                onClick = {
-                    onSave(
-                        WellbeingCheckin(
-                            id = "",
-                            date = todayIso,
-                            sleepHours = sleepText.toDoubleOrNull(),
-                            fatigue = fatigue,
-                            soreness = soreness,
-                            jointPain = jointPain,
-                            notes = notesText.trim().takeIf { it.isNotEmpty() },
-                            createdAt = System.currentTimeMillis(),
-                        ),
-                    )
-                },
-            ) {
-                Text(
-                    text = "Сохранить чек-ин",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-            }
-
             if (checkins.isNotEmpty()) {
-                SectionLabel("Последние отметки")
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    checkins.take(6).forEach { c ->
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = colors.surfaceElevated,
-                            border = BorderStroke(1.dp, colors.borderElevated),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                FormSection(title = "Последние отметки") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        checkins.take(6).forEach { c ->
+                            Surface(
+                                shape = RoundedCornerShape(FormTokens.controlCornerRadius),
+                                color = colors.surfaceElevated,
+                                border = BorderStroke(1.dp, colors.borderSubtle),
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text(
-                                    text = c.date,
-                                    color = colors.mintPrimary,
-                                    style = TabularMetricStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
-                                )
-                                val summary = buildList {
-                                    c.sleepHours?.let { add("Сон: ${formatPointNumber(it)}ч") }
-                                    c.fatigue?.let { add("Усталость: $it/5") }
-                                    c.soreness?.let { add("Крепатура: $it/5") }
-                                    c.jointPain?.let { add("Суставы: $it/5") }
-                                }.joinToString(" · ")
-                                if (summary.isNotEmpty()) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
                                     Text(
-                                        text = summary,
-                                        color = colors.textSecondary,
-                                        fontSize = 11.sp,
+                                        text = c.date,
+                                        color = colors.mintPrimary,
+                                        style = TabularMetricStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
                                     )
-                                }
-                                if (!c.notes.isNullOrBlank()) {
-                                    Text(
-                                        text = c.notes!!,
-                                        color = colors.textMuted,
-                                        fontSize = 11.sp,
-                                    )
+                                    val summary = buildList {
+                                        c.sleepHours?.let { add("Сон: ${formatPointNumber(it)}ч") }
+                                        c.fatigue?.let { add("Усталость: $it/5") }
+                                        c.soreness?.let { add("Крепатура: $it/5") }
+                                        c.jointPain?.let { add("Суставы: $it/5") }
+                                    }.joinToString(" · ")
+                                    if (summary.isNotEmpty()) {
+                                        Text(
+                                            text = summary,
+                                            color = colors.textSecondary,
+                                            fontSize = 11.sp,
+                                        )
+                                    }
+                                    if (!c.notes.isNullOrBlank()) {
+                                        Text(
+                                            text = c.notes!!,
+                                            color = colors.textMuted,
+                                            fontSize = 11.sp,
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 }
@@ -1952,14 +1821,13 @@ private fun RatingScaleRow(
     selected: Int,
     onSelect: (Int) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SectionLabel(label)
+    FormSection(title = label) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             (1..5).forEach { value ->
-                SelectableChip(
+                FormChoiceChip(
                     label = "$value",
                     selected = selected == value,
                     onClick = { onSelect(value) },
@@ -2181,109 +2049,6 @@ private fun ProgressKpiMiniCard(
 }
 
 @Composable
-private fun SheetHeader(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    onDismiss: () -> Unit,
-) {
-    val colors = FormTheme.colors
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.weight(1f),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.surfaceElevated)
-                    .border(1.dp, colors.borderElevated, RoundedCornerShape(12.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = colors.mintPrimary,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            Column {
-                Text(
-                    text = title,
-                    color = colors.textPrimary,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = subtitle,
-                    color = colors.textSecondary,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        IconButton(onClick = onDismiss) {
-            Icon(
-                imageVector = Icons.Rounded.Close,
-                contentDescription = "Закрыть",
-                tint = colors.textSecondary,
-            )
-        }
-    }
-}
-
-@Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text = text,
-        color = FormTheme.colors.textSecondary,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 0.4.sp,
-    )
-}
-
-@Composable
-private fun SelectableChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = FormTheme.colors
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(11.dp),
-        color = if (selected) colors.inspectorCompletedBg else colors.surfaceElevated,
-        border = BorderStroke(
-            1.dp,
-            if (selected) colors.mintGlowBorder else colors.borderElevated,
-        ),
-        modifier = modifier,
-    ) {
-        Text(
-            text = label,
-            color = if (selected) colors.mintPrimary else colors.textSecondary,
-            fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-        )
-    }
-}
-
-@Composable
 private fun SettingSwitchRow(
     icon: ImageVector,
     title: String,
@@ -2291,54 +2056,13 @@ private fun SettingSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    val colors = FormTheme.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .clickable { onCheckedChange(!checked) },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 10.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = colors.mintPrimary,
-                modifier = Modifier.size(18.dp),
-            )
-            Column {
-                Text(
-                    text = title,
-                    color = colors.textPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = subtitle,
-                    color = colors.textSecondary,
-                    fontSize = 11.sp,
-                )
-            }
-        }
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = colors.canvasBg,
-                checkedTrackColor = colors.mintPrimary,
-                uncheckedThumbColor = colors.textSecondary,
-                uncheckedTrackColor = colors.surfaceCard,
-                uncheckedBorderColor = colors.borderElevated,
-            ),
-        )
-    }
+    FormSwitchRow(
+        title = title,
+        subtitle = subtitle,
+        icon = icon,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+    )
 }
 
 @Composable
@@ -2360,40 +2084,6 @@ private fun HealthStatCol(
             text = count.toString(),
             color = colors.textPrimary,
             style = TabularMetricStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
-        )
-    }
-}
-
-@Composable
-private fun SheetTextField(
-    label: String?,
-    value: String,
-    onValueChange: (String) -> Unit,
-    placeholder: String,
-    keyboardType: KeyboardType = KeyboardType.Text,
-    modifier: Modifier = Modifier,
-) {
-    val colors = FormTheme.colors
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (label != null) {
-            Text(
-                text = label,
-                color = colors.textSecondary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
-            placeholder = {
-                Text(text = placeholder, color = colors.textMuted, fontSize = 13.sp)
-            },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-            shape = RoundedCornerShape(12.dp),
-            colors = fieldColors(),
-            modifier = Modifier.fillMaxWidth(),
         )
     }
 }

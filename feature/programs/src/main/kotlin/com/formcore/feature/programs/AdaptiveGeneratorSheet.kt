@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,28 +19,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.formcore.core.designsystem.FormCardSheet
+import com.formcore.core.designsystem.FormCardSheetSize
 import com.formcore.core.designsystem.FormPrimaryMintButton
+import com.formcore.core.designsystem.FormSection
+import com.formcore.core.designsystem.FormSwitchRow
 import com.formcore.core.designsystem.FormTheme
+import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.HealthRestrictionPresets
 import com.formcore.core.domain.MuscleNormalizer
@@ -63,7 +59,7 @@ private val GEN_MUSCLES = listOf(
     MuscleGroup.ABS,
 )
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AdaptiveGeneratorSheet(
     draft: ProgramGeneratorDraft,
@@ -77,55 +73,76 @@ internal fun AdaptiveGeneratorSheet(
     onDismiss: () -> Unit,
 ) {
     val colors = FormTheme.colors
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    FormCardSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = colors.emeraldCanvas,
-        contentColor = colors.emeraldTextPrimary,
+        title = "Генератор программ",
+        subtitle = "Учитывает инвентарь, опыт, историю тренировок и Safety Guard",
+        leadingIcon = Icons.Rounded.Bolt,
+        size = FormCardSheetSize.LARGE,
+        footer = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                errorMessage?.let { err ->
+                    Surface(
+                        shape = RoundedCornerShape(FormTokens.controlCornerRadius),
+                        color = colors.inspectorSkippedBg,
+                        border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.5f)),
+                    ) {
+                        Text(
+                            text = err,
+                            color = colors.danger,
+                            fontSize = 12.sp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(10.dp),
+                        )
+                    }
+                }
+
+                FormPrimaryMintButton(
+                    onClick = onGenerate,
+                    enabled = !isGenerating,
+                ) {
+                    if (isGenerating) {
+                        CircularProgressIndicator(
+                            color = colors.canvasBg,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Подбираем сплит и веса...", fontWeight = FontWeight.Bold)
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Bolt,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Сгенерировать программу", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .miuixOverscroll(allowTop = false)
+                .miuixOverscroll()
                 .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(
+                    horizontal = FormTokens.sheetContentPaddingHorizontal,
+                    vertical = FormTokens.sheetBodyPaddingVertical,
+                ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Генератор программ",
-                        color = colors.emeraldTextPrimary,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = "Учитывает инвентарь, опыт, историю тренировок и Safety Guard",
-                        color = colors.emeraldSubCaption,
-                        fontSize = 12.sp,
-                    )
-                }
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Закрыть",
-                        tint = colors.emeraldTextSecondary,
-                    )
-                }
-            }
-
             // Context badge (equipment, experience, workout history)
             Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = colors.emeraldInset,
-                border = BorderStroke(1.dp, colors.emeraldBorder),
+                shape = RoundedCornerShape(FormTokens.controlCornerRadius),
+                color = colors.surfaceElevated,
+                border = BorderStroke(1.dp, colors.borderSubtle),
             ) {
                 Row(
                     modifier = Modifier
@@ -137,13 +154,13 @@ internal fun AdaptiveGeneratorSheet(
                     Icon(
                         imageVector = Icons.Rounded.FitnessCenter,
                         contentDescription = null,
-                        tint = colors.emeraldAccent,
+                        tint = colors.mintPrimary,
                         modifier = Modifier.size(18.dp),
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = "Инвентарь: $selectedEquipmentCount поз. • История: $completedHistoryCount трен.",
-                            color = colors.emeraldTextPrimary,
+                            color = colors.textPrimary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -153,7 +170,7 @@ internal fun AdaptiveGeneratorSheet(
                             } else {
                                 "Опыт: ${draft.experience} — веса и повторы адаптированы по каталогу и истории"
                             },
-                            color = colors.emeraldSubCaption,
+                            color = colors.textSecondary,
                             fontSize = 11.sp,
                         )
                     }
@@ -168,13 +185,7 @@ internal fun AdaptiveGeneratorSheet(
             )
 
             // Program Type
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Тип программы",
-                    color = colors.emeraldTextSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+            FormSection(title = "Тип программы") {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -189,7 +200,7 @@ internal fun AdaptiveGeneratorSheet(
                 }
                 Text(
                     text = draft.programType.shortSummaryRu,
-                    color = colors.emeraldSubCaption,
+                    color = colors.textSecondary,
                     fontSize = 11.sp,
                 )
             }
@@ -199,16 +210,10 @@ internal fun AdaptiveGeneratorSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Column(
+                FormSection(
+                    title = "Опыт",
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text(
-                        text = "Опыт",
-                        color = colors.emeraldTextSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -223,16 +228,10 @@ internal fun AdaptiveGeneratorSheet(
                     }
                 }
 
-                Column(
+                FormSection(
+                    title = "Место",
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text(
-                        text = "Место",
-                        color = colors.emeraldTextSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -253,16 +252,10 @@ internal fun AdaptiveGeneratorSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column(
+                FormSection(
+                    title = "Дней в неделю",
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text(
-                        text = "Дней в неделю",
-                        color = colors.emeraldTextSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         (2..5).forEach { cnt ->
                             BuilderChoiceChip(
@@ -273,16 +266,10 @@ internal fun AdaptiveGeneratorSheet(
                         }
                     }
                 }
-                Column(
+                FormSection(
+                    title = "Длительность",
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text(
-                        text = "Длительность",
-                        color = colors.emeraldTextSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(40, 60, 75).forEach { mins ->
                             BuilderChoiceChip(
@@ -296,13 +283,7 @@ internal fun AdaptiveGeneratorSheet(
             }
 
             // Preferred weekdays
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Предпочтительные дни расписания",
-                    color = colors.emeraldTextSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+            FormSection(title = "Предпочтительные дни расписания") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -312,7 +293,7 @@ internal fun AdaptiveGeneratorSheet(
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(FormTokens.chipCornerRadius))
                                 .clickable {
                                     onUpdateDraft { cur ->
                                         val nextDays = if (idx in cur.preferredWeekdays) {
@@ -323,11 +304,11 @@ internal fun AdaptiveGeneratorSheet(
                                         cur.copy(preferredWeekdays = nextDays)
                                     }
                                 },
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (active) colors.mintPrimary else colors.emeraldInset,
+                            shape = RoundedCornerShape(FormTokens.chipCornerRadius),
+                            color = if (active) colors.mintPrimary else colors.surfaceElevated,
                             border = BorderStroke(
                                 1.dp,
-                                if (active) colors.mintPrimary else colors.emeraldBorder,
+                                if (active) colors.mintPrimary else colors.borderSubtle,
                             ),
                         ) {
                             Box(
@@ -336,7 +317,7 @@ internal fun AdaptiveGeneratorSheet(
                             ) {
                                 Text(
                                     text = label,
-                                    color = if (active) colors.canvasBg else colors.emeraldTextSecondary,
+                                    color = if (active) colors.canvasBg else colors.textSecondary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                 )
@@ -347,13 +328,7 @@ internal fun AdaptiveGeneratorSheet(
             }
 
             // Periodization & Progression setup
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Периодизация нагрузки",
-                    color = colors.emeraldTextSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+            FormSection(title = "Периодизация нагрузки") {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -377,13 +352,7 @@ internal fun AdaptiveGeneratorSheet(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Стратегия прогрессии весов",
-                    color = colors.emeraldTextSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+            FormSection(title = "Стратегия прогрессии весов") {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -399,13 +368,7 @@ internal fun AdaptiveGeneratorSheet(
             }
 
             // Focus muscles
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Акцент на мышцы (необязательно)",
-                    color = colors.emeraldTextSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+            FormSection(title = "Акцент на мышцы (необязательно)") {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -431,13 +394,7 @@ internal fun AdaptiveGeneratorSheet(
             }
 
             // Health restrictions
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Ограничения и Safety Guard",
-                    color = colors.emeraldTextSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+            FormSection(title = "Ограничения и Safety Guard") {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -462,75 +419,11 @@ internal fun AdaptiveGeneratorSheet(
                 }
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { onUpdateDraft { it.copy(syncToSchedule = !it.syncToSchedule) } }
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Синхронизировать дни в расписание Обзора",
-                    color = colors.emeraldTextPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f).padding(end = 12.dp),
-                )
-                Switch(
-                    checked = draft.syncToSchedule,
-                    onCheckedChange = { checked -> onUpdateDraft { it.copy(syncToSchedule = checked) } },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = colors.canvasBg,
-                        checkedTrackColor = colors.mintPrimary,
-                        uncheckedThumbColor = colors.emeraldTextSecondary,
-                        uncheckedTrackColor = colors.emeraldInset,
-                        uncheckedBorderColor = colors.emeraldBorder,
-                    ),
-                )
-            }
-
-            errorMessage?.let { err ->
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = colors.inspectorSkippedBg,
-                    border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.5f)),
-                ) {
-                    Text(
-                        text = err,
-                        color = colors.danger,
-                        fontSize = 12.sp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(10.dp),
-                    )
-                }
-            }
-
-            FormPrimaryMintButton(
-                onClick = onGenerate,
-                enabled = !isGenerating,
-            ) {
-                if (isGenerating) {
-                    CircularProgressIndicator(
-                        color = colors.canvasBg,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Подбираем сплит и веса...", fontWeight = FontWeight.Bold)
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.Bolt,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Сгенерировать программу", fontWeight = FontWeight.Bold)
-                }
-            }
-            Spacer(modifier = Modifier.height(8.dp))
+            FormSwitchRow(
+                title = "Синхронизировать дни в расписание Обзора",
+                checked = draft.syncToSchedule,
+                onCheckedChange = { checked -> onUpdateDraft { it.copy(syncToSchedule = checked) } },
+            )
         }
     }
 }

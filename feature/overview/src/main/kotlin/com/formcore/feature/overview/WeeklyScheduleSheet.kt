@@ -9,14 +9,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,7 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.SportsBasketball
@@ -36,6 +32,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -55,9 +52,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.formcore.core.designsystem.FormEmeraldSheetCard
+import com.formcore.core.designsystem.FormCardSheet
+import com.formcore.core.designsystem.FormCardSheetSize
+import com.formcore.core.designsystem.FormInlineEmptyState
 import com.formcore.core.designsystem.FormPrimaryMintButton
+import com.formcore.core.designsystem.FormSecondaryButton
+import com.formcore.core.designsystem.FormSection
 import com.formcore.core.designsystem.FormTheme
+import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.TabularMetricStyle
 import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.MuscleNormalizer
@@ -93,355 +95,263 @@ fun WeeklyScheduleSheetContent(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .miuixOverscroll(allowTop = false)
-            .verticalScroll(rememberScrollState())
-            .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        // Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(colors.emeraldInset)
-                        .border(1.dp, colors.emeraldBorder, RoundedCornerShape(11.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.CalendarMonth,
-                        contentDescription = null,
-                        tint = colors.mintPrimary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Конструктор расписания",
-                        color = colors.emeraldTextPrimary,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                    Text(
-                        text = "Учёт силовой нагрузки, бокса, баскетбола и кардио",
-                        color = colors.emeraldSubCaption,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
-            IconButton(onClick = onDismiss) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = "Закрыть",
-                    tint = colors.emeraldTextSecondary,
-                )
-            }
-        }
-
-        // Presets Toolbar
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(colors.surfaceCard)
-                .border(1.dp, colors.borderSubtle, RoundedCornerShape(16.dp))
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "ГОТОВЫЕ ШАБЛОНЫ НЕДЕЛИ",
-                    color = colors.textSecondary,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.6.sp,
-                )
-                Text(
-                    text = "Очистить неделю",
-                    color = colors.danger,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable {
-                            schedule = schedule.map { it.copy(activities = emptyList()) }
-                        }
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                PresetChip(
-                    label = "3 Силовых + 3 Бокса",
-                    icon = Icons.Rounded.SportsMma,
-                    iconTint = sportTypeColor(SportType.BOXING),
-                    onClick = { schedule = buildBoxAndIronPreset() },
-                )
-                PresetChip(
-                    label = "Силовые + Баскетбол",
-                    icon = Icons.Rounded.SportsBasketball,
-                    iconTint = sportTypeColor(SportType.BASKETBALL),
-                    onClick = { schedule = buildBasketAndIronPreset() },
-                )
-            }
-        }
-
-        // 7-Day Tabs (Пн..Вс) with sport indicator dots
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(colors.canvasBg)
-                .border(1.dp, colors.borderSubtle, RoundedCornerShape(16.dp))
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            schedule.forEachIndexed { idx, day ->
-                val isSelected = selectedDayIdx == idx
-                val hasStrength = day.activities.any { it.sportType == SportType.STRENGTH }
-                val hasBoxing = day.activities.any { it.sportType == SportType.BOXING }
-                val hasBasketball = day.activities.any { it.sportType == SportType.BASKETBALL }
-                val hasOther = day.activities.any {
-                    it.sportType !in listOf(SportType.STRENGTH, SportType.BOXING, SportType.BASKETBALL, SportType.REST)
-                }
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(if (isSelected) colors.navActivePill else Color.Transparent)
-                        .border(
-                            width = 1.dp,
-                            color = if (isSelected) colors.mintGlowBorder else Color.Transparent,
-                            shape = RoundedCornerShape(11.dp),
-                        )
-                        .clickable { selectedDayIdx = idx }
-                        .padding(vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = day.dayName,
-                        color = if (isSelected) colors.mintPrimary else colors.textSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.height(6.dp),
-                    ) {
-                        if (hasStrength) Box(Modifier.size(5.dp).clip(CircleShape).background(colors.mintPrimary))
-                        if (hasBoxing) Box(Modifier.size(5.dp).clip(CircleShape).background(sportTypeColor(SportType.BOXING)))
-                        if (hasBasketball) Box(Modifier.size(5.dp).clip(CircleShape).background(sportTypeColor(SportType.BASKETBALL)))
-                        if (hasOther) Box(Modifier.size(5.dp).clip(CircleShape).background(sportTypeColor(SportType.RUNNING)))
-                        if (day.activities.isEmpty()) {
-                            Box(Modifier.size(4.dp).clip(CircleShape).background(colors.borderElevated))
-                        }
-                    }
-                }
-            }
-        }
-
-        // Selected Day Content
-        FormEmeraldSheetCard {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    FormCardSheet(
+        onDismissRequest = onDismiss,
+        title = "Конструктор расписания",
+        subtitle = "Учёт силовой нагрузки, бокса, баскетбола и кардио",
+        leadingIcon = Icons.Rounded.CalendarMonth,
+        size = FormCardSheetSize.LARGE,
+        footer = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = currentDay.fullDayName,
-                            color = colors.emeraldTextPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = if (currentDay.activities.isEmpty()) {
-                                "Нет запланированных занятий"
-                            } else {
-                                "Запланировано активностей: ${currentDay.activities.size}"
-                            },
-                            color = colors.emeraldSubCaption,
-                            fontSize = 11.sp,
-                        )
-                    }
-
-                    Surface(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable {
-                                updateDayActivities(selectedDayIdx) { list ->
-                                    list + DayActivityItem(
-                                        id = "act_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(4)}",
-                                        sportType = SportType.BOXING,
-                                        title = "Бокс: тренировка",
-                                        startTime = "19:00",
-                                        durationMinutes = 60,
-                                        intensity = ActivityIntensity.HIGH,
-                                        notes = null,
-                                    )
-                                }
-                            },
-                        shape = CircleShape,
-                        color = colors.mintPrimary,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = null,
-                                tint = colors.canvasBg,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Text(
-                                text = "Добавить",
-                                color = colors.canvasBg,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                    }
+                    Text(
+                        text = "Всего за неделю:",
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                    )
+                    Text(
+                        text = "$totalWeeklySessions тренировок • ${totalWeeklyMinutes / 60} ч ${totalWeeklyMinutes % 60} мин",
+                        color = colors.textPrimary,
+                        fontSize = 12.sp,
+                        style = TabularMetricStyle.copy(fontWeight = FontWeight.Bold),
+                    )
                 }
 
-                if (currentDay.activities.isEmpty()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(colors.canvasBg)
-                            .border(1.dp, colors.borderSubtle, RoundedCornerShape(16.dp))
-                            .padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Bedtime,
-                            contentDescription = null,
-                            tint = colors.textSecondary,
-                            modifier = Modifier.size(28.dp),
-                        )
-                        Text(
-                            text = "В этот день занятий не запланировано",
-                            color = colors.textPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = "Добавьте силовую тренировку, бокс, баскетбол, бег или оставьте день для отдыха.",
-                            color = colors.textSecondary,
-                            fontSize = 11.sp,
-                            lineHeight = 16.sp,
-                        )
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        currentDay.activities.forEach { act ->
-                            ScheduleActivityEditorCard(
-                                activity = act,
-                                onUpdate = { updated ->
-                                    updateDayActivities(selectedDayIdx) { list ->
-                                        list.map { if (it.id == act.id) updated else it }
-                                    }
-                                },
-                                onDelete = {
-                                    updateDayActivities(selectedDayIdx) { list ->
-                                        list.filterNot { it.id == act.id }
-                                    }
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Weekly Totals & Save/Cancel Footer
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Всего за неделю:",
-                    color = colors.textSecondary,
-                    fontSize = 12.sp,
-                )
-                Text(
-                    text = "$totalWeeklySessions тренировок • ${totalWeeklyMinutes / 60} ч ${totalWeeklyMinutes % 60} мин",
-                    color = colors.textPrimary,
-                    fontSize = 12.sp,
-                    style = TabularMetricStyle.copy(fontWeight = FontWeight.Bold),
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable(onClick = onDismiss),
-                    shape = RoundedCornerShape(16.dp),
-                    color = colors.surfaceElevated,
-                    border = BorderStroke(1.dp, colors.borderElevated),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Box(
-                        modifier = Modifier.padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center,
+                    FormSecondaryButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
                     ) {
                         Text(
                             text = "Отмена",
-                            color = colors.textSecondary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                         )
                     }
-                }
 
-                FormPrimaryMintButton(
-                    onClick = { onSave(schedule) },
-                    modifier = Modifier.weight(1.4f),
-                ) {
+                    FormPrimaryMintButton(
+                        onClick = { onSave(schedule) },
+                        modifier = Modifier.weight(1.4f),
+                    ) {
+                        Text(
+                            text = "Сохранить расписание",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                }
+            }
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .miuixOverscroll()
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    horizontal = FormTokens.sheetContentPaddingHorizontal,
+                    vertical = FormTokens.sheetBodyPaddingVertical,
+                ),
+            verticalArrangement = Arrangement.spacedBy(FormTokens.sectionSpacing),
+        ) {
+            FormSection(
+                title = "Готовые шаблоны недели",
+                trailing = {
                     Text(
-                        text = "Сохранить расписание",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        text = "Очистить неделю",
+                        color = colors.danger,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                schedule = schedule.map { it.copy(activities = emptyList()) }
+                            }
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
+                },
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PresetChip(
+                        label = "3 Силовых + 3 Бокса",
+                        icon = Icons.Rounded.SportsMma,
+                        iconTint = sportTypeColor(SportType.BOXING),
+                        onClick = { schedule = buildBoxAndIronPreset() },
+                    )
+                    PresetChip(
+                        label = "Силовые + Баскетбол",
+                        icon = Icons.Rounded.SportsBasketball,
+                        iconTint = sportTypeColor(SportType.BASKETBALL),
+                        onClick = { schedule = buildBasketAndIronPreset() },
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(FormTokens.cardCornerRadius))
+                    .background(colors.surfaceElevated)
+                    .border(1.dp, colors.borderSubtle, RoundedCornerShape(FormTokens.cardCornerRadius))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                schedule.forEachIndexed { idx, day ->
+                    val isSelected = selectedDayIdx == idx
+                    val hasStrength = day.activities.any { it.sportType == SportType.STRENGTH }
+                    val hasBoxing = day.activities.any { it.sportType == SportType.BOXING }
+                    val hasBasketball = day.activities.any { it.sportType == SportType.BASKETBALL }
+                    val hasOther = day.activities.any {
+                        it.sportType !in listOf(SportType.STRENGTH, SportType.BOXING, SportType.BASKETBALL, SportType.REST)
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(FormTokens.controlCornerRadius))
+                            .background(if (isSelected) colors.inspectorCompletedBg else Color.Transparent)
+                            .border(
+                                width = 1.dp,
+                                color = if (isSelected) colors.mintPrimary else Color.Transparent,
+                                shape = RoundedCornerShape(FormTokens.controlCornerRadius),
+                            )
+                            .clickable { selectedDayIdx = idx }
+                            .padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = day.dayName,
+                            color = if (isSelected) colors.mintPrimary else colors.textSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.height(6.dp),
+                        ) {
+                            if (hasStrength) Box(Modifier.size(5.dp).clip(CircleShape).background(colors.mintPrimary))
+                            if (hasBoxing) Box(Modifier.size(5.dp).clip(CircleShape).background(sportTypeColor(SportType.BOXING)))
+                            if (hasBasketball) Box(Modifier.size(5.dp).clip(CircleShape).background(sportTypeColor(SportType.BASKETBALL)))
+                            if (hasOther) Box(Modifier.size(5.dp).clip(CircleShape).background(sportTypeColor(SportType.RUNNING)))
+                            if (day.activities.isEmpty()) {
+                                Box(Modifier.size(4.dp).clip(CircleShape).background(colors.borderElevated))
+                            }
+                        }
+                    }
+                }
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(FormTokens.cardCornerRadius),
+                color = colors.surfaceElevated,
+                border = BorderStroke(1.dp, colors.borderSubtle),
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = currentDay.fullDayName,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.textPrimary,
+                            )
+                            Text(
+                                text = if (currentDay.activities.isEmpty()) {
+                                    "Нет запланированных занятий"
+                                } else {
+                                    "Запланировано активностей: ${currentDay.activities.size}"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary,
+                            )
+                        }
+
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(FormTokens.chipCornerRadius))
+                                .clickable {
+                                    updateDayActivities(selectedDayIdx) { list ->
+                                        list + DayActivityItem(
+                                            id = "act_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(4)}",
+                                            sportType = SportType.BOXING,
+                                            title = "Бокс: тренировка",
+                                            startTime = "19:00",
+                                            durationMinutes = 60,
+                                            intensity = ActivityIntensity.HIGH,
+                                            notes = null,
+                                        )
+                                    }
+                                },
+                            shape = RoundedCornerShape(FormTokens.chipCornerRadius),
+                            color = colors.mintPrimary,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = null,
+                                    tint = colors.canvasBg,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = "Добавить",
+                                    color = colors.canvasBg,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    }
+
+                    if (currentDay.activities.isEmpty()) {
+                        FormInlineEmptyState(
+                            title = "В этот день занятий не запланировано",
+                            subtitle = "Добавьте силовую тренировку, бокс, баскетбол, бег или оставьте день для отдыха.",
+                            icon = Icons.Rounded.Bedtime,
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            currentDay.activities.forEach { act ->
+                                ScheduleActivityEditorCard(
+                                    activity = act,
+                                    onUpdate = { updated ->
+                                        updateDayActivities(selectedDayIdx) { list ->
+                                            list.map { if (it.id == act.id) updated else it }
+                                        }
+                                    },
+                                    onDelete = {
+                                        updateDayActivities(selectedDayIdx) { list ->
+                                            list.filterNot { it.id == act.id }
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -458,9 +368,9 @@ private fun PresetChip(
     val colors = FormTheme.colors
     Surface(
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(FormTokens.chipCornerRadius))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(FormTokens.chipCornerRadius),
         color = colors.surfaceElevated,
         border = BorderStroke(1.dp, colors.borderElevated),
     ) {
@@ -503,13 +413,12 @@ private fun ScheduleActivityEditorCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(colors.canvasBg)
-            .border(1.dp, colors.borderSubtle, RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(FormTokens.controlCornerRadius))
+            .background(colors.surfaceCard)
+            .border(1.dp, colors.borderSubtle, RoundedCornerShape(FormTokens.controlCornerRadius))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Sport Selector + Delete
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -519,7 +428,7 @@ private fun ScheduleActivityEditorCard(
                 modifier = Modifier
                     .size(32.dp)
                     .clip(RoundedCornerShape(9.dp))
-                    .background(colors.surfaceCard)
+                    .background(colors.surfaceElevated)
                     .border(1.dp, colors.borderElevated, RoundedCornerShape(9.dp)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -538,7 +447,7 @@ private fun ScheduleActivityEditorCard(
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { sportMenuOpen = true },
                     shape = RoundedCornerShape(10.dp),
-                    color = colors.surfaceCard,
+                    color = colors.surfaceElevated,
                     border = BorderStroke(1.dp, colors.borderElevated),
                 ) {
                     Row(
@@ -616,16 +525,15 @@ private fun ScheduleActivityEditorCard(
             }
         }
 
-        // Title
         OutlinedTextField(
             value = activity.title,
             onValueChange = { onUpdate(activity.copy(title = it)) },
             label = { Text("Название занятия", fontSize = 10.sp) },
             singleLine = true,
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(FormTokens.controlCornerRadius),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = colors.surfaceCard,
-                unfocusedContainerColor = colors.surfaceCard,
+                focusedContainerColor = colors.surfaceElevated,
+                unfocusedContainerColor = colors.surfaceElevated,
                 focusedBorderColor = colors.mintPrimary,
                 unfocusedBorderColor = colors.borderElevated,
                 focusedTextColor = colors.textPrimary,
@@ -636,7 +544,6 @@ private fun ScheduleActivityEditorCard(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        // StartTime, Duration, Intensity
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -647,10 +554,10 @@ private fun ScheduleActivityEditorCard(
                 onValueChange = { onUpdate(activity.copy(startTime = it)) },
                 label = { Text("Время", fontSize = 10.sp) },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(FormTokens.controlCornerRadius),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = colors.surfaceCard,
-                    unfocusedContainerColor = colors.surfaceCard,
+                    focusedContainerColor = colors.surfaceElevated,
+                    unfocusedContainerColor = colors.surfaceElevated,
                     focusedBorderColor = colors.mintPrimary,
                     unfocusedBorderColor = colors.borderElevated,
                     focusedTextColor = colors.textPrimary,
@@ -675,10 +582,10 @@ private fun ScheduleActivityEditorCard(
                 label = { Text("Мин", fontSize = 10.sp) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(FormTokens.controlCornerRadius),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = colors.surfaceCard,
-                    unfocusedContainerColor = colors.surfaceCard,
+                    focusedContainerColor = colors.surfaceElevated,
+                    unfocusedContainerColor = colors.surfaceElevated,
                     focusedBorderColor = colors.mintPrimary,
                     unfocusedBorderColor = colors.borderElevated,
                     focusedTextColor = colors.textPrimary,
@@ -694,10 +601,10 @@ private fun ScheduleActivityEditorCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 52.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(FormTokens.controlCornerRadius))
                         .clickable { intensityMenuOpen = true },
-                    shape = RoundedCornerShape(12.dp),
-                    color = colors.surfaceCard,
+                    shape = RoundedCornerShape(FormTokens.controlCornerRadius),
+                    color = colors.surfaceElevated,
                     border = BorderStroke(1.dp, colors.borderElevated),
                 ) {
                     Row(
@@ -747,7 +654,6 @@ private fun ScheduleActivityEditorCard(
             }
         }
 
-        // Muscle impact info
         if (sportDef.primaryMuscles.isNotEmpty()) {
             val primaryText = sportDef.primaryMuscles
                 .map { MuscleNormalizer.displayNameRu(it) }
@@ -761,9 +667,9 @@ private fun ScheduleActivityEditorCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(colors.surfaceCard)
-                    .border(1.dp, colors.borderSubtle, RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(FormTokens.chipCornerRadius))
+                    .background(colors.surfaceElevated)
+                    .border(1.dp, colors.borderSubtle, RoundedCornerShape(FormTokens.chipCornerRadius))
                     .padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.Top,
@@ -772,7 +678,9 @@ private fun ScheduleActivityEditorCard(
                     imageVector = Icons.Rounded.Info,
                     contentDescription = null,
                     tint = colors.mintPrimary,
-                    modifier = Modifier.size(14.dp).padding(top = 1.dp),
+                    modifier = Modifier
+                        .size(14.dp)
+                        .padding(top = 1.dp),
                 )
                 Text(
                     text = buildString {
@@ -792,16 +700,15 @@ private fun ScheduleActivityEditorCard(
             }
         }
 
-        // Notes
         OutlinedTextField(
             value = activity.notes.orEmpty(),
             onValueChange = { next -> onUpdate(activity.copy(notes = next.takeIf { it.isNotBlank() })) },
             placeholder = { Text("Заметки: раунды, веса, экипировка...", fontSize = 11.sp, color = colors.textSecondary) },
             singleLine = true,
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(FormTokens.controlCornerRadius),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = colors.surfaceCard,
-                unfocusedContainerColor = colors.surfaceCard,
+                focusedContainerColor = colors.surfaceElevated,
+                unfocusedContainerColor = colors.surfaceElevated,
                 focusedBorderColor = colors.mintPrimary,
                 unfocusedBorderColor = colors.borderSubtle,
                 focusedTextColor = colors.textSecondary,

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,13 +25,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,16 +42,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.formcore.core.designsystem.FormEmeraldSheetCard
+import com.formcore.core.designsystem.FormCardSheet
+import com.formcore.core.designsystem.FormCardSheetSize
 import com.formcore.core.designsystem.FormPrimaryMintButton
+import com.formcore.core.designsystem.FormSection
+import com.formcore.core.designsystem.FormSheetHeader
 import com.formcore.core.designsystem.FormTheme
+import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.DirectionsCatalog
 import com.formcore.core.domain.ProgramStatsCalculator
 import com.formcore.core.model.ActiveDirection
 import com.formcore.core.model.WorkoutProgram
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DirectionsCatalogSheet(
     initialDirection: ActiveDirection,
@@ -64,7 +64,6 @@ internal fun DirectionsCatalogSheet(
     onDismiss: () -> Unit,
 ) {
     val colors = FormTheme.colors
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var activeDirection by remember(initialDirection) { mutableStateOf(initialDirection) }
     var previewProgram by remember { mutableStateOf<WorkoutProgram?>(null) }
@@ -76,7 +75,7 @@ internal fun DirectionsCatalogSheet(
                     daysCount = it.workouts.size,
                     preferredDays = preferredDays,
                 )
-            }.orEmpty()
+            }.orEmpty(),
         )
     }
 
@@ -86,27 +85,68 @@ internal fun DirectionsCatalogSheet(
         DirectionsCatalog.programsForDirection(activeDirection)
     }
 
-    ModalBottomSheet(
+    val currentPreview = previewProgram
+
+    FormCardSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = colors.emeraldCanvas,
-        contentColor = colors.emeraldTextPrimary,
+        size = FormCardSheetSize.LARGE,
+        header = {
+            if (currentPreview == null) {
+                FormSheetHeader(
+                    title = "Каталог направлений",
+                    subtitle = "15 готовых программ для силы, выносливости и мобильности",
+                    leadingIcon = Icons.Rounded.Explore,
+                    onDismiss = onDismiss,
+                )
+            } else {
+                FormSheetHeader(
+                    title = currentPreview.name,
+                    subtitle = "${currentPreview.workouts.size} тренировок в неделю · ${currentPreview.goal}",
+                    leadingAction = {
+                        IconButton(onClick = { previewProgram = null }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Назад",
+                                tint = colors.textPrimary,
+                            )
+                        }
+                    },
+                    onDismiss = onDismiss,
+                )
+            }
+        },
+        footer = if (currentPreview != null) {
+            {
+                FormPrimaryMintButton(
+                    onClick = {
+                        onAdoptProgram(
+                            currentPreview,
+                            syncToSchedule,
+                            if (syncToSchedule) selectedDayIndices.ifEmpty { null } else null,
+                        )
+                    },
+                ) {
+                    Text(
+                        text = "Активировать программу",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                }
+            }
+        } else {
+            null
+        },
     ) {
-        val currentPreview = previewProgram
         if (currentPreview == null) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .miuixOverscroll(allowTop = false)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp),
+                    .padding(
+                        horizontal = FormTokens.sheetContentPaddingHorizontal,
+                        vertical = FormTokens.sheetBodyPaddingVertical,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                EmeraldModalHeader(
-                    title = "Каталог направлений",
-                    subtitle = "15 готовых программ для силы, выносливости и мобильности",
-                    onClose = onDismiss,
-                )
-
                 // Direction switcher
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -118,90 +158,97 @@ internal fun DirectionsCatalogSheet(
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(FormTokens.cardCornerRadius))
                                 .clickable { activeDirection = meta.id },
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (isSelected) colors.navActivePill else colors.emeraldInset,
+                            shape = RoundedCornerShape(FormTokens.cardCornerRadius),
+                            color = if (isSelected) colors.inspectorCompletedBg else colors.surfaceElevated,
                             border = BorderStroke(
                                 1.dp,
-                                if (isSelected) metaAccent else colors.emeraldBorder,
+                                if (isSelected) metaAccent else colors.borderSubtle,
                             ),
                         ) {
                             Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 Text(
                                     text = meta.name,
-                                    color = if (isSelected) metaAccent else colors.emeraldTextPrimary,
+                                    color = if (isSelected) metaAccent else colors.textPrimary,
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.Black,
+                                    fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     text = meta.badge,
-                                    color = colors.emeraldSubCaption,
+                                    color = colors.textSecondary,
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Medium,
                                 )
                             }
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                FormEmeraldSheetCard {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Surface(
+                    shape = RoundedCornerShape(FormTokens.cardCornerRadius),
+                    color = colors.surfaceElevated,
+                    border = BorderStroke(1.dp, colors.borderSubtle),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Explore,
-                            contentDescription = null,
-                            tint = accent,
-                            modifier = Modifier.size(18.dp),
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Explore,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = directionMeta.subtitle,
+                                color = colors.textPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = directionMeta.subtitle,
-                            color = colors.emeraldTextPrimary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
+                            text = directionMeta.description,
+                            color = colors.textSecondary,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
                         )
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = directionMeta.description,
-                        color = colors.emeraldTextSecondary,
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        directionMeta.tags.forEach { tag ->
-                            StatusBadgePill(label = tag, accentColor = accent)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            directionMeta.tags.forEach { tag ->
+                                StatusBadgePill(label = tag, accentColor = accent)
+                            }
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
-
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(380.dp),
-                    contentPadding = PaddingValues(bottom = 24.dp),
+                        .weight(1f, fill = false)
+                        .miuixOverscroll(),
+                    contentPadding = PaddingValues(bottom = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(programs, key = { it.id }) { program ->
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(FormTokens.cardCornerRadius))
                                 .clickable {
                                     previewProgram = program
                                     selectedDayIndices = ProgramStatsCalculator.pickRecommendedScheduleSlots(
@@ -209,9 +256,9 @@ internal fun DirectionsCatalogSheet(
                                         preferredDays = preferredDays,
                                     )
                                 },
-                            shape = RoundedCornerShape(16.dp),
-                            color = colors.emeraldInset,
-                            border = BorderStroke(1.dp, colors.emeraldBorder),
+                            shape = RoundedCornerShape(FormTokens.cardCornerRadius),
+                            color = colors.surfaceElevated,
+                            border = BorderStroke(1.dp, colors.borderSubtle),
                         ) {
                             Row(
                                 modifier = Modifier
@@ -228,13 +275,13 @@ internal fun DirectionsCatalogSheet(
                                 ) {
                                     Text(
                                         text = program.name,
-                                        color = colors.emeraldTextPrimary,
+                                        color = colors.textPrimary,
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold,
                                     )
                                     Text(
                                         text = program.description,
-                                        color = colors.emeraldTextSecondary,
+                                        color = colors.textSecondary,
                                         fontSize = 12.sp,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
@@ -261,30 +308,17 @@ internal fun DirectionsCatalogSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .miuixOverscroll(allowTop = false)
+                    .miuixOverscroll()
                     .verticalScroll(rememberScrollState())
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(
+                        horizontal = FormTokens.sheetContentPaddingHorizontal,
+                        vertical = FormTokens.sheetBodyPaddingVertical,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                EmeraldModalHeader(
-                    title = currentPreview.name,
-                    subtitle = "${currentPreview.workouts.size} тренировок в неделю · ${currentPreview.goal}",
-                    onClose = onDismiss,
-                    leadingAction = {
-                        IconButton(onClick = { previewProgram = null }) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Назад",
-                                tint = colors.emeraldTextPrimary,
-                            )
-                        }
-                    },
-                )
-
                 Text(
                     text = currentPreview.description,
-                    color = colors.emeraldTextSecondary,
+                    color = colors.textSecondary,
                     fontSize = 13.sp,
                     lineHeight = 19.sp,
                 )
@@ -293,9 +327,9 @@ internal fun DirectionsCatalogSheet(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(colors.emeraldInset)
-                            .border(1.dp, colors.emeraldBorder, RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(FormTokens.cardCornerRadius))
+                            .background(colors.surfaceElevated)
+                            .border(1.dp, colors.borderSubtle, RoundedCornerShape(FormTokens.cardCornerRadius))
                             .padding(14.dp),
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -305,7 +339,7 @@ internal fun DirectionsCatalogSheet(
                             ) {
                                 Text(
                                     text = day.dayName,
-                                    color = colors.emeraldTextPrimary,
+                                    color = colors.textPrimary,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.weight(1f),
@@ -320,7 +354,7 @@ internal fun DirectionsCatalogSheet(
                             day.exercises.forEach { ex ->
                                 Text(
                                     text = "• ${ex.name} — ${ex.sets}×${ex.reps} (отдых ${ex.restSeconds}с)",
-                                    color = colors.emeraldTextSecondary,
+                                    color = colors.textSecondary,
                                     fontSize = 12.sp,
                                     lineHeight = 17.sp,
                                 )
@@ -337,35 +371,19 @@ internal fun DirectionsCatalogSheet(
                 )
 
                 if (syncToSchedule) {
-                    EmeraldSectionLabel("Выберите дни недели (рекомендуемо ${currentPreview.workouts.size})")
-                    WeekdayIndicesSelector(
-                        selectedIndices = selectedDayIndices,
-                        onToggleDayIndex = { dayIdx ->
-                            selectedDayIndices = if (dayIdx in selectedDayIndices) {
-                                selectedDayIndices - dayIdx
-                            } else {
-                                (selectedDayIndices + dayIdx).sorted()
-                            }
-                        },
-                    )
-                }
-
-                FormPrimaryMintButton(
-                    onClick = {
-                        onAdoptProgram(
-                            currentPreview,
-                            syncToSchedule,
-                            if (syncToSchedule) selectedDayIndices.ifEmpty { null } else null,
+                    FormSection(title = "Выберите дни недели (рекомендуемо ${currentPreview.workouts.size})") {
+                        WeekdayIndicesSelector(
+                            selectedIndices = selectedDayIndices,
+                            onToggleDayIndex = { dayIdx ->
+                                selectedDayIndices = if (dayIdx in selectedDayIndices) {
+                                    selectedDayIndices - dayIdx
+                                } else {
+                                    (selectedDayIndices + dayIdx).sorted()
+                                }
+                            },
                         )
-                    },
-                ) {
-                    Text(
-                        text = "Активировать программу",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
+                    }
                 }
-                Spacer(modifier = Modifier.height(12.dp))
             }
         }
     }

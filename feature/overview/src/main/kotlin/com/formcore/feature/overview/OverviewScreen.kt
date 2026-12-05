@@ -27,14 +27,11 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -60,7 +57,6 @@ import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.model.SportType
 import com.formcore.core.model.WorkoutSessionStatus
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OverviewScreen(
     modifier: Modifier = Modifier,
@@ -186,85 +182,75 @@ fun OverviewScreen(
     }
 
     state.activeSheet?.let { sheet ->
-        if (sheet is OverviewSheetState.EditStrengthSessionSheet) {
-            EditWorkoutSessionModalSheet(
-                session = sheet.session,
-                historicalSessions = state.workoutSessions,
-                customExercises = state.customExercises,
-                userProfile = state.userProfile,
-                externalError = state.editStrengthError,
-                onSave = viewModel::onSaveEditedStrengthSession,
-                onDismiss = viewModel::onDismissSheet,
-            )
-        } else {
-            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-            ModalBottomSheet(
-                onDismissRequest = viewModel::onDismissSheet,
-                sheetState = sheetState,
-                containerColor = colors.emeraldCanvas,
-                contentColor = colors.emeraldTextPrimary,
-            ) {
-                when (sheet) {
-                    is OverviewSheetState.SportSessionSheet -> {
-                        SportSessionSheetContent(
-                            initialSession = sheet.editingSession,
-                            defaultDateIso = sheet.defaultDateIso,
-                            externalError = state.sportSheetError,
-                            onSave = viewModel::onSaveSportSession,
-                            onDelete = viewModel::onDeleteSportSession,
-                            onDismiss = viewModel::onDismissSheet,
-                        )
-                    }
+        when (sheet) {
+            is OverviewSheetState.EditStrengthSessionSheet -> {
+                EditWorkoutSessionModalSheet(
+                    session = sheet.session,
+                    historicalSessions = state.workoutSessions,
+                    customExercises = state.customExercises,
+                    userProfile = state.userProfile,
+                    externalError = state.editStrengthError,
+                    onSave = viewModel::onSaveEditedStrengthSession,
+                    onDismiss = viewModel::onDismissSheet,
+                )
+            }
 
-                    OverviewSheetState.WeeklyScheduleSheet -> {
-                        WeeklyScheduleSheetContent(
-                            initialSchedule = state.weeklySchedule,
-                            onSave = viewModel::onSaveWeeklySchedule,
-                            onDismiss = viewModel::onDismissSheet,
-                        )
-                    }
+            is OverviewSheetState.SportSessionSheet -> {
+                SportSessionSheetContent(
+                    initialSession = sheet.editingSession,
+                    defaultDateIso = sheet.defaultDateIso,
+                    externalError = state.sportSheetError,
+                    onSave = viewModel::onSaveSportSession,
+                    onDelete = viewModel::onDeleteSportSession,
+                    onDismiss = viewModel::onDismissSheet,
+                )
+            }
 
-                    is OverviewSheetState.DayDetailsSheet -> {
-                        val dayStrengthSessions = remember(sheet.dateIso, state.workoutSessions) {
-                            state.workoutSessions.filter {
-                                it.date == sheet.dateIso && it.status == WorkoutSessionStatus.COMPLETED
-                            }
-                        }
-                        val daySportSessions = remember(sheet.dateIso, state.sportSessions) {
-                            state.sportSessions.filter { it.date == sheet.dateIso }
-                        }
-                        DayDetailsSheetContent(
-                            dateStr = sheet.dateIso,
-                            currentStatus = state.statusForDate(sheet.dateIso),
-                            strengthSessions = dayStrengthSessions,
-                            sportSessions = daySportSessions,
-                            weeklySchedule = state.weeklySchedule,
-                            onSetStatus = { newStatus -> viewModel.onSetDayStatus(sheet.dateIso, newStatus) },
-                            onStartWorkoutForDay = {
-                                val activeProg = state.activeProgram
-                                val plannedDay = state.nextWorkout ?: activeProg?.workouts?.firstOrNull()
-                                viewModel.onDismissSheet()
-                                if (activeProg != null && plannedDay != null) {
-                                    onStartPlannedWorkout(activeProg.id, plannedDay.id, sheet.dateIso)
-                                } else {
-                                    onQuickStartWorkout(sheet.dateIso)
-                                }
-                            },
-                            onAddSportSession = { dateIso ->
-                                viewModel.onOpenSportSheet(dateIso = dateIso)
-                            },
-                            onEditSportSession = { session ->
-                                viewModel.onOpenSportSheet(dateIso = session.date, editing = session)
-                            },
-                            onEditStrengthSession = viewModel::onOpenEditStrengthSession,
-                            onDeleteSportSession = viewModel::onDeleteSportSession,
-                            onDeleteStrengthSession = viewModel::onDeleteStrengthSession,
-                            onDismiss = viewModel::onDismissSheet,
-                        )
-                    }
+            OverviewSheetState.WeeklyScheduleSheet -> {
+                WeeklyScheduleSheetContent(
+                    initialSchedule = state.weeklySchedule,
+                    onSave = viewModel::onSaveWeeklySchedule,
+                    onDismiss = viewModel::onDismissSheet,
+                )
+            }
 
-                    is OverviewSheetState.EditStrengthSessionSheet -> Unit
+            is OverviewSheetState.DayDetailsSheet -> {
+                val dayStrengthSessions = remember(sheet.dateIso, state.workoutSessions) {
+                    state.workoutSessions.filter {
+                        it.date == sheet.dateIso && it.status == WorkoutSessionStatus.COMPLETED
+                    }
                 }
+                val daySportSessions = remember(sheet.dateIso, state.sportSessions) {
+                    state.sportSessions.filter { it.date == sheet.dateIso }
+                }
+                DayDetailsSheetContent(
+                    dateStr = sheet.dateIso,
+                    currentStatus = state.statusForDate(sheet.dateIso),
+                    strengthSessions = dayStrengthSessions,
+                    sportSessions = daySportSessions,
+                    weeklySchedule = state.weeklySchedule,
+                    onSetStatus = { newStatus -> viewModel.onSetDayStatus(sheet.dateIso, newStatus) },
+                    onStartWorkoutForDay = {
+                        val activeProg = state.activeProgram
+                        val plannedDay = state.nextWorkout ?: activeProg?.workouts?.firstOrNull()
+                        viewModel.onDismissSheet()
+                        if (activeProg != null && plannedDay != null) {
+                            onStartPlannedWorkout(activeProg.id, plannedDay.id, sheet.dateIso)
+                        } else {
+                            onQuickStartWorkout(sheet.dateIso)
+                        }
+                    },
+                    onAddSportSession = { dateIso ->
+                        viewModel.onOpenSportSheet(dateIso = dateIso)
+                    },
+                    onEditSportSession = { session ->
+                        viewModel.onOpenSportSheet(dateIso = session.date, editing = session)
+                    },
+                    onEditStrengthSession = viewModel::onOpenEditStrengthSession,
+                    onDeleteSportSession = viewModel::onDeleteSportSession,
+                    onDeleteStrengthSession = viewModel::onDeleteStrengthSession,
+                    onDismiss = viewModel::onDismissSheet,
+                )
             }
         }
     }

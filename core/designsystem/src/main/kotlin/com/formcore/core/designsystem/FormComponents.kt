@@ -10,22 +10,33 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,6 +51,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -48,8 +61,8 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun FormSurfaceCard(
     modifier: Modifier = Modifier,
-    contentPadding: Dp = 16.dp,
-    shape: Shape = RoundedCornerShape(22.dp),
+    contentPadding: Dp = FormTokens.cardPadding,
+    shape: Shape = RoundedCornerShape(FormTokens.sheetCornerRadius),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = FormTheme.colors
@@ -67,29 +80,446 @@ fun FormSurfaceCard(
 }
 
 @Composable
-fun FormEmeraldSheetCard(
+fun FormSection(
+    title: String,
     modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = FormTheme.colors
-    val shape = RoundedCornerShape(20.dp)
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(FormTokens.itemSpacing),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.textSecondary,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (trailing != null) {
+                Spacer(modifier = Modifier.width(8.dp))
+                trailing()
+            }
+        }
+        content()
+    }
+}
+
+@Composable
+fun FormListRow(
+    title: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    selected: Boolean = false,
+    enabled: Boolean = true,
+    titleColor: Color? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
+    expandedContent: (@Composable ColumnScope.() -> Unit)? = null,
+) {
+    val colors = FormTheme.colors
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = shape,
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, colors.emeraldBorder),
+        shape = RoundedCornerShape(FormTokens.controlCornerRadius),
+        color = if (selected) colors.inspectorCompletedBg else colors.surfaceElevated,
+        border = BorderStroke(
+            1.dp,
+            if (selected) colors.inspectorCompletedBorder else colors.borderSubtle,
+        ),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = FormTokens.listRowMinHeight)
+                    .clickable(enabled = enabled, onClick = onClick)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (leadingContent != null) {
+                    leadingContent()
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = titleColor ?: if (enabled) colors.textPrimary else colors.textMuted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (trailingContent != null) {
+                    trailingContent()
+                }
+            }
+            if (expandedContent != null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                    content = expandedContent,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun FormTile(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    accentColor: Color = FormTheme.colors.mintPrimary,
+    icon: ImageVector? = null,
+    sublabel: String? = null,
+) {
+    val colors = FormTheme.colors
+    val isWarningOrDanger = accentColor == colors.warning || accentColor == colors.danger
+    val containerColor = when {
+        selected && isWarningOrDanger -> accentColor.copy(alpha = 0.12f)
+        selected -> colors.inspectorCompletedBg
+        else -> colors.surfaceElevated
+    }
+    val borderColor = if (selected) accentColor else colors.borderSubtle
+    val labelColor = if (selected) accentColor else colors.textPrimary
+
+    Surface(
+        modifier = modifier
+            .defaultMinSize(minHeight = FormTokens.tileMinHeight)
+            .clip(RoundedCornerShape(FormTokens.controlCornerRadius))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(FormTokens.controlCornerRadius),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (selected) accentColor else colors.textSecondary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            Column(
+                horizontalAlignment = if (icon == null) Alignment.CenterHorizontally else Alignment.Start,
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                    ),
+                    color = labelColor,
+                    textAlign = if (icon == null) TextAlign.Center else TextAlign.Start,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!sublabel.isNullOrBlank()) {
+                    Text(
+                        text = sublabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun FormInlineEmptyState(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    icon: ImageVector = Icons.Rounded.Info,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    val colors = FormTheme.colors
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(FormTokens.cardCornerRadius),
+        color = colors.surfaceElevated,
+        border = BorderStroke(1.dp, colors.borderSubtle),
     ) {
         Column(
             modifier = Modifier
-                .background(
-                    androidx.compose.ui.graphics.Brush.verticalGradient(
-                        listOf(colors.emeraldCardTop, colors.emeraldCardBottom),
-                    ),
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = colors.textSecondary,
+                modifier = Modifier.size(22.dp),
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.textPrimary,
+                textAlign = TextAlign.Center,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                    textAlign = TextAlign.Center,
                 )
-                .padding(14.dp),
-            content = content,
+            }
+            if (!actionLabel.isNullOrBlank() && onAction != null) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Surface(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(FormTokens.chipCornerRadius))
+                        .clickable(onClick = onAction),
+                    shape = RoundedCornerShape(FormTokens.chipCornerRadius),
+                    color = colors.inspectorCompletedBg,
+                    border = BorderStroke(1.dp, colors.inspectorCompletedBorder),
+                ) {
+                    Text(
+                        text = actionLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.mintPrimary,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun FormChoiceChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    accentColor: Color = FormTheme.colors.mintPrimary,
+) {
+    val colors = FormTheme.colors
+    val isWarningOrDanger = accentColor == colors.warning || accentColor == colors.danger
+    val container = when {
+        selected && isWarningOrDanger -> accentColor.copy(alpha = 0.14f)
+        selected -> colors.inspectorCompletedBg
+        else -> colors.surfaceElevated
+    }
+    val border = if (selected) accentColor else colors.borderSubtle
+    val textColor = if (selected) accentColor else colors.textSecondary
+
+    Surface(
+        modifier = modifier
+            .defaultMinSize(minHeight = 36.dp)
+            .clip(RoundedCornerShape(FormTokens.chipCornerRadius))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(FormTokens.chipCornerRadius),
+        color = container,
+        border = BorderStroke(1.dp, border),
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                color = textColor,
+                fontSize = 12.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+fun FormSheetTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    placeholder: String = "",
+    singleLine: Boolean = true,
+    maxLines: Int = if (singleLine) 1 else 4,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
+) {
+    val colors = FormTheme.colors
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (!label.isNullOrBlank()) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = if (placeholder.isNotBlank()) {
+                {
+                    Text(
+                        text = placeholder,
+                        color = colors.textMuted,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            } else {
+                null
+            },
+            singleLine = singleLine,
+            maxLines = maxLines,
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+            shape = RoundedCornerShape(FormTokens.controlCornerRadius),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = colors.surfaceElevated,
+                unfocusedContainerColor = colors.surfaceElevated,
+                focusedBorderColor = colors.mintPrimary,
+                unfocusedBorderColor = colors.borderElevated,
+                focusedTextColor = colors.textPrimary,
+                unfocusedTextColor = colors.textPrimary,
+                cursorColor = colors.mintPrimary,
+            ),
+            modifier = Modifier.fillMaxWidth(),
         )
     }
+}
+
+@Composable
+fun FormSwitchRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    icon: ImageVector? = null,
+) {
+    val colors = FormTheme.colors
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(FormTokens.controlCornerRadius))
+            .clickable { onCheckedChange(!checked) },
+        shape = RoundedCornerShape(FormTokens.controlCornerRadius),
+        color = colors.surfaceElevated,
+        border = BorderStroke(1.dp, colors.borderSubtle),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = FormTokens.listRowMinHeight)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (icon != null) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = colors.mintPrimary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.textPrimary,
+                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary,
+                        )
+                    }
+                }
+            }
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = colors.canvasBg,
+                    checkedTrackColor = colors.mintPrimary,
+                    uncheckedThumbColor = colors.textSecondary,
+                    uncheckedTrackColor = colors.surfaceCard,
+                    uncheckedBorderColor = colors.borderElevated,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+fun FormSecondaryButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    textColor: Color = FormTheme.colors.textSecondary,
+    containerColor: Color = FormTheme.colors.surfaceElevated,
+    borderColor: Color = FormTheme.colors.borderElevated,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Button(
+        onClick = onClick,
+        modifier = modifier.defaultMinSize(minHeight = 48.dp),
+        shape = RoundedCornerShape(FormTokens.cardCornerRadius),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = containerColor,
+            contentColor = textColor,
+        ),
+        border = BorderStroke(1.dp, borderColor),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        content = content,
+    )
 }
 
 @Composable

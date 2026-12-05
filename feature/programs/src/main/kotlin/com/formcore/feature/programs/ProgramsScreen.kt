@@ -45,7 +45,6 @@ import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.TrendingUp
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -69,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.formcore.core.designsystem.AnimatedCountText
+import com.formcore.core.designsystem.FormCompactDialog
 import com.formcore.core.designsystem.FormElevatedActionButton
 import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormSurfaceCard
@@ -482,26 +482,18 @@ fun ProgramsScreen(
 
     // Delete Confirmation Dialog
     state.confirmDeleteProgramId?.let {
-        AlertDialog(
+        FormCompactDialog(
             onDismissRequest = viewModel::dismissDeleteDialog,
-            containerColor = colors.emeraldCanvas,
-            titleContentColor = colors.emeraldTextPrimary,
-            textContentColor = colors.emeraldTextSecondary,
-            title = {
-                Text(
-                    text = "Удалить программу?",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-            text = {
-                Text(
-                    text = "Программа «${state.confirmDeleteProgramName.orEmpty()}» и её настройки периодизации будут удалены. Завершённая история тренировок сохранится.",
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                )
-            },
-            confirmButton = {
+            title = "Удалить программу?",
+            icon = Icons.Rounded.Delete,
+            iconTint = colors.danger,
+            buttons = {
+                TextButton(
+                    onClick = viewModel::dismissDeleteDialog,
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.textSecondary),
+                ) {
+                    Text("Отмена", fontWeight = FontWeight.SemiBold)
+                }
                 TextButton(
                     onClick = viewModel::confirmDeleteProgram,
                     colors = ButtonDefaults.textButtonColors(contentColor = colors.danger),
@@ -509,15 +501,14 @@ fun ProgramsScreen(
                     Text("Удалить", fontWeight = FontWeight.Bold)
                 }
             },
-            dismissButton = {
-                TextButton(
-                    onClick = viewModel::dismissDeleteDialog,
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.emeraldTextPrimary),
-                ) {
-                    Text("Отмена")
-                }
-            },
-        )
+        ) {
+            Text(
+                text = "Программа «${state.confirmDeleteProgramName.orEmpty()}» и её настройки периодизации будут удалены. Завершённая история тренировок сохранится.",
+                color = colors.textSecondary,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+            )
+        }
     }
 }
 

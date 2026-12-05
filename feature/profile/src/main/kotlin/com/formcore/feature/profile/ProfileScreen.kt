@@ -40,7 +40,6 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.formcore.core.designsystem.AnimatedCountText
+import com.formcore.core.designsystem.FormCompactDialog
 import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
@@ -573,26 +573,18 @@ fun ProfileScreen(
     }
 
     if (state.isResetConfirmOpen) {
-        AlertDialog(
+        FormCompactDialog(
             onDismissRequest = viewModel::onDismissResetAllData,
-            containerColor = colors.surfaceCard,
-            titleContentColor = colors.textPrimary,
-            textContentColor = colors.textSecondary,
-            title = {
-                Text(
-                    text = "Сбросить все данные?",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                )
-            },
-            text = {
-                Text(
-                    text = "Все ваши тренировки, программы, профиль, параметры, инвентарь, замеры и настройки будут безвозвратно удалены.",
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
-                )
-            },
-            confirmButton = {
+            title = "Сбросить все данные?",
+            icon = Icons.Rounded.WarningAmber,
+            iconTint = colors.danger,
+            buttons = {
+                TextButton(
+                    onClick = viewModel::onDismissResetAllData,
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.textSecondary),
+                ) {
+                    Text(text = "Отмена", fontWeight = FontWeight.SemiBold)
+                }
                 TextButton(
                     onClick = viewModel::onConfirmResetAllData,
                     colors = ButtonDefaults.textButtonColors(contentColor = colors.danger),
@@ -600,15 +592,14 @@ fun ProfileScreen(
                     Text(text = "Удалить всё", fontWeight = FontWeight.Bold)
                 }
             },
-            dismissButton = {
-                TextButton(
-                    onClick = viewModel::onDismissResetAllData,
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.textSecondary),
-                ) {
-                    Text(text = "Отмена", fontWeight = FontWeight.SemiBold)
-                }
-            },
-        )
+        ) {
+            Text(
+                text = "Все ваши тренировки, программы, профиль, параметры, инвентарь, замеры и настройки будут безвозвратно удалены.",
+                color = colors.textSecondary,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+            )
+        }
     }
 }
 

@@ -16,35 +16,26 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,16 +44,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.formcore.core.designsystem.FormCardSheet
+import com.formcore.core.designsystem.FormCardSheetSize
+import com.formcore.core.designsystem.FormChoiceChip
+import com.formcore.core.designsystem.FormInlineEmptyState
+import com.formcore.core.designsystem.FormListRow
 import com.formcore.core.designsystem.FormPrimaryMintButton
+import com.formcore.core.designsystem.FormSection
+import com.formcore.core.designsystem.FormSheetTextField
+import com.formcore.core.designsystem.FormSwitchRow
 import com.formcore.core.designsystem.FormTheme
+import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.MuscleNormalizer
 import com.formcore.core.model.ExerciseLibraryItem
@@ -72,7 +69,7 @@ import kotlin.math.roundToInt
 
 private val WEEKDAY_SHORT_NAMES = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProgramBuilderSheet(
     draft: WeeklyBuilderDraft,
@@ -97,51 +94,57 @@ internal fun ProgramBuilderSheet(
     onDismiss: () -> Unit,
 ) {
     val colors = FormTheme.colors
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var pickerDayIndex by remember { mutableStateOf<Int?>(null) }
 
-    ModalBottomSheet(
+    FormCardSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = colors.emeraldCanvas,
-        contentColor = colors.emeraldTextPrimary,
+        title = if (draft.existingProgramId == null) "Конструктор программы" else "Редактор программы",
+        subtitle = "Дни недели, упражнения, подходы, повторы, отдых и вес",
+        leadingIcon = Icons.Rounded.FitnessCenter,
+        size = FormCardSheetSize.LARGE,
+        footer = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                draft.validationError?.let { err ->
+                    Surface(
+                        shape = RoundedCornerShape(FormTokens.controlCornerRadius),
+                        color = colors.inspectorSkippedBg,
+                        border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.5f)),
+                    ) {
+                        Text(
+                            text = err,
+                            color = colors.danger,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(10.dp),
+                        )
+                    }
+                }
+                FormPrimaryMintButton(onClick = onSave) {
+                    Text(
+                        text = "Сохранить программу",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .miuixOverscroll(allowTop = false)
+                .miuixOverscroll()
                 .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(
+                    horizontal = FormTokens.sheetContentPaddingHorizontal,
+                    vertical = FormTokens.sheetBodyPaddingVertical,
+                ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (draft.existingProgramId == null) "Конструктор программы" else "Редактор программы",
-                        color = colors.emeraldTextPrimary,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = "Дни недели, упражнения, подходы, повторы, отдых и вес",
-                        color = colors.emeraldSubCaption,
-                        fontSize = 12.sp,
-                    )
-                }
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Закрыть",
-                        tint = colors.emeraldTextSecondary,
-                    )
-                }
-            }
-
             BuilderInputField(
                 value = draft.name,
                 onValueChange = { onUpdateMeta(it, null, null, null, null) },
@@ -159,13 +162,7 @@ internal fun ProgramBuilderSheet(
             )
 
             // Program Type selector
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Тип программы",
-                    color = colors.emeraldTextSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+            FormSection(title = "Тип программы") {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -181,19 +178,13 @@ internal fun ProgramBuilderSheet(
                 }
                 Text(
                     text = draft.programType.shortSummaryRu,
-                    color = colors.emeraldSubCaption,
+                    color = colors.textSecondary,
                     fontSize = 11.sp,
                 )
             }
 
             // Weekday Schedule Slots
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Дни тренировок в расписании",
-                    color = colors.emeraldTextSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+            FormSection(title = "Дни тренировок в расписании") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -203,13 +194,13 @@ internal fun ProgramBuilderSheet(
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(FormTokens.chipCornerRadius))
                                 .clickable { onToggleWeekday(idx) },
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (active) colors.mintPrimary else colors.emeraldInset,
+                            shape = RoundedCornerShape(FormTokens.chipCornerRadius),
+                            color = if (active) colors.mintPrimary else colors.surfaceElevated,
                             border = BorderStroke(
                                 1.dp,
-                                if (active) colors.mintPrimary else colors.emeraldBorder,
+                                if (active) colors.mintPrimary else colors.borderSubtle,
                             ),
                         ) {
                             Box(
@@ -218,7 +209,7 @@ internal fun ProgramBuilderSheet(
                             ) {
                                 Text(
                                     text = label,
-                                    color = if (active) colors.canvasBg else colors.emeraldTextSecondary,
+                                    color = if (active) colors.canvasBg else colors.textSecondary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                 )
@@ -247,26 +238,27 @@ internal fun ProgramBuilderSheet(
                     }
                     Surface(
                         modifier = Modifier
-                            .clip(CircleShape)
+                            .defaultMinSize(minHeight = 36.dp)
+                            .clip(RoundedCornerShape(FormTokens.chipCornerRadius))
                             .clickable(onClick = onAddDay),
-                        shape = CircleShape,
-                        color = colors.navActivePill,
-                        border = BorderStroke(1.dp, colors.mintGlowBorder),
+                        shape = RoundedCornerShape(FormTokens.chipCornerRadius),
+                        color = colors.inspectorCompletedBg,
+                        border = BorderStroke(1.dp, colors.inspectorCompletedBorder),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Add,
                                 contentDescription = null,
-                                tint = colors.emeraldAccent,
+                                tint = colors.mintPrimary,
                                 modifier = Modifier.size(14.dp),
                             )
                             Text(
                                 text = "День",
-                                color = colors.emeraldTextPrimary,
+                                color = colors.mintPrimary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -278,9 +270,9 @@ internal fun ProgramBuilderSheet(
                 val currentDay = draft.days.getOrNull(currentDayIndex)
                 if (currentDay != null) {
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = colors.emeraldCardTop,
-                        border = BorderStroke(1.dp, colors.emeraldBorder),
+                        shape = RoundedCornerShape(FormTokens.cardCornerRadius),
+                        color = colors.surfaceElevated,
+                        border = BorderStroke(1.dp, colors.borderSubtle),
                     ) {
                         Column(
                             modifier = Modifier
@@ -314,21 +306,10 @@ internal fun ProgramBuilderSheet(
                             }
 
                             if (currentDay.exercises.isEmpty()) {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = colors.emeraldInset,
-                                    border = BorderStroke(1.dp, colors.emeraldBorder),
-                                ) {
-                                    Text(
-                                        text = "В этом дне пока нет упражнений. Нажмите «Добавить упражнение», чтобы собрать сплит и подобрать стартовый вес.",
-                                        color = colors.emeraldTextSecondary,
-                                        fontSize = 12.sp,
-                                        lineHeight = 16.sp,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(12.dp),
-                                    )
-                                }
+                                FormInlineEmptyState(
+                                    title = "В этом дне пока нет упражнений",
+                                    subtitle = "Нажмите кнопку ниже, чтобы собрать сплит и подобрать стартовый вес.",
+                                )
                             } else {
                                 currentDay.exercises.forEachIndexed { exIdx, ex ->
                                     BuilderExerciseRow(
@@ -348,11 +329,11 @@ internal fun ProgramBuilderSheet(
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(FormTokens.controlCornerRadius))
                                     .clickable { pickerDayIndex = currentDayIndex },
-                                shape = RoundedCornerShape(12.dp),
-                                color = colors.navActivePill,
-                                border = BorderStroke(1.dp, colors.mintGlowBorder),
+                                shape = RoundedCornerShape(FormTokens.controlCornerRadius),
+                                color = colors.inspectorCompletedBg,
+                                border = BorderStroke(1.dp, colors.inspectorCompletedBorder),
                             ) {
                                 Row(
                                     modifier = Modifier.padding(vertical = 10.dp),
@@ -362,13 +343,13 @@ internal fun ProgramBuilderSheet(
                                     Icon(
                                         imageVector = Icons.Rounded.Add,
                                         contentDescription = null,
-                                        tint = colors.emeraldAccent,
+                                        tint = colors.mintPrimary,
                                         modifier = Modifier.size(16.dp),
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = "Добавить упражнение из каталога",
-                                        color = colors.emeraldTextPrimary,
+                                        color = colors.mintPrimary,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
                                     )
@@ -380,96 +361,18 @@ internal fun ProgramBuilderSheet(
             }
 
             // Options switches
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { onUpdateMeta(null, null, null, !draft.syncToSchedule, null) }
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text(
-                        text = "Синхронизировать с недельным расписанием",
-                        color = colors.emeraldTextPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = "Назначит выбранные дни Пн–Вс в Обзоре для отслеживания пропусков",
-                        color = colors.emeraldSubCaption,
-                        fontSize = 11.sp,
-                    )
-                }
-                Switch(
-                    checked = draft.syncToSchedule,
-                    onCheckedChange = { onUpdateMeta(null, null, null, it, null) },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = colors.canvasBg,
-                        checkedTrackColor = colors.mintPrimary,
-                        uncheckedThumbColor = colors.emeraldTextSecondary,
-                        uncheckedTrackColor = colors.emeraldInset,
-                        uncheckedBorderColor = colors.emeraldBorder,
-                    ),
-                )
-            }
+            FormSwitchRow(
+                title = "Синхронизировать с недельным расписанием",
+                subtitle = "Назначит выбранные дни Пн–Вс в Обзоре для отслеживания пропусков",
+                checked = draft.syncToSchedule,
+                onCheckedChange = { onUpdateMeta(null, null, null, it, null) },
+            )
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { onUpdateMeta(null, null, null, null, !draft.makePrimaryActive) }
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Сделать основной активной программой",
-                    color = colors.emeraldTextPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f).padding(end = 12.dp),
-                )
-                Switch(
-                    checked = draft.makePrimaryActive,
-                    onCheckedChange = { onUpdateMeta(null, null, null, null, it) },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = colors.canvasBg,
-                        checkedTrackColor = colors.mintPrimary,
-                        uncheckedThumbColor = colors.emeraldTextSecondary,
-                        uncheckedTrackColor = colors.emeraldInset,
-                        uncheckedBorderColor = colors.emeraldBorder,
-                    ),
-                )
-            }
-
-            draft.validationError?.let { err ->
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = colors.inspectorSkippedBg,
-                    border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.5f)),
-                ) {
-                    Text(
-                        text = err,
-                        color = colors.danger,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(10.dp),
-                    )
-                }
-            }
-
-            FormPrimaryMintButton(onClick = onSave) {
-                Text(
-                    text = "Сохранить программу",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
+            FormSwitchRow(
+                title = "Сделать основной активной программой",
+                checked = draft.makePrimaryActive,
+                onCheckedChange = { onUpdateMeta(null, null, null, null, it) },
+            )
         }
     }
 
@@ -497,9 +400,9 @@ private fun BuilderExerciseRow(
 ) {
     val colors = FormTheme.colors
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = colors.emeraldInset,
-        border = BorderStroke(1.dp, colors.emeraldBorder),
+        shape = RoundedCornerShape(FormTokens.controlCornerRadius),
+        color = colors.surfaceCard,
+        border = BorderStroke(1.dp, colors.borderSubtle),
     ) {
         Column(
             modifier = Modifier
@@ -515,7 +418,7 @@ private fun BuilderExerciseRow(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = exercise.name,
-                        color = colors.emeraldTextPrimary,
+                        color = colors.textPrimary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
@@ -528,7 +431,7 @@ private fun BuilderExerciseRow(
                     }
                     Text(
                         text = "${MuscleNormalizer.displayNameRu(exercise.targetMuscle)} • $bwTag",
-                        color = colors.emeraldSubCaption,
+                        color = colors.textSecondary,
                         fontSize = 11.sp,
                     )
                 }
@@ -537,7 +440,7 @@ private fun BuilderExerciseRow(
                         Icon(
                             imageVector = Icons.Rounded.KeyboardArrowUp,
                             contentDescription = "Вверх",
-                            tint = if (canMoveUp) colors.emeraldTextSecondary else colors.emeraldBorder,
+                            tint = if (canMoveUp) colors.textSecondary else colors.borderSubtle,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -545,7 +448,7 @@ private fun BuilderExerciseRow(
                         Icon(
                             imageVector = Icons.Rounded.KeyboardArrowDown,
                             contentDescription = "Вниз",
-                            tint = if (canMoveDown) colors.emeraldTextSecondary else colors.emeraldBorder,
+                            tint = if (canMoveDown) colors.textSecondary else colors.borderSubtle,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -685,9 +588,9 @@ private fun CompactNumberStepper(
     val colors = FormTheme.colors
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(10.dp),
-        color = colors.emeraldCardBottom,
-        border = BorderStroke(1.dp, colors.emeraldBorder),
+        shape = RoundedCornerShape(FormTokens.chipCornerRadius),
+        color = colors.surfaceElevated,
+        border = BorderStroke(1.dp, colors.borderSubtle),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
@@ -696,7 +599,7 @@ private fun CompactNumberStepper(
         ) {
             Text(
                 text = label,
-                color = colors.emeraldSubCaption,
+                color = colors.textSecondary,
                 fontSize = 9.sp,
                 maxLines = 1,
             )
@@ -706,7 +609,7 @@ private fun CompactNumberStepper(
             ) {
                 Text(
                     text = "−",
-                    color = colors.emeraldAccent,
+                    color = colors.mintPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
@@ -716,13 +619,13 @@ private fun CompactNumberStepper(
                 )
                 Text(
                     text = value,
-                    color = colors.emeraldTextPrimary,
+                    color = colors.textPrimary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
                     text = "+",
-                    color = colors.emeraldAccent,
+                    color = colors.mintPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
@@ -735,7 +638,6 @@ private fun CompactNumberStepper(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CatalogExercisePickerSheet(
     allExercises: List<ExerciseLibraryItem>,
@@ -743,7 +645,6 @@ private fun CatalogExercisePickerSheet(
     onDismiss: () -> Unit,
 ) {
     val colors = FormTheme.colors
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by remember { mutableStateOf("") }
     var selectedMuscle by remember { mutableStateOf<MuscleGroup?>(null) }
 
@@ -773,78 +674,35 @@ private fun CatalogExercisePickerSheet(
         }.take(80)
     }
 
-    ModalBottomSheet(
+    FormCardSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = colors.emeraldCanvas,
-        contentColor = colors.emeraldTextPrimary,
+        title = "Выбор упражнения",
+        leadingIcon = Icons.Rounded.Search,
+        size = FormCardSheetSize.LARGE,
+        footer = null,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .miuixOverscroll(allowTop = false)
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(
+                    horizontal = FormTokens.sheetContentPaddingHorizontal,
+                    vertical = FormTokens.sheetBodyPaddingVertical,
+                ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Выбор упражнения",
-                    color = colors.emeraldTextPrimary,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Закрыть",
-                        tint = colors.emeraldTextSecondary,
-                    )
-                }
-            }
-
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = colors.emeraldInset,
-                border = BorderStroke(1.dp, colors.emeraldBorder),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+            FormSheetTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = "Поиск по названию или инвентарю...",
+                leadingIcon = {
                     Icon(
                         imageVector = Icons.Rounded.Search,
                         contentDescription = null,
-                        tint = colors.emeraldSubCaption,
-                        modifier = Modifier.size(16.dp),
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(18.dp),
                     )
-                    BasicTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        singleLine = true,
-                        textStyle = TextStyle(color = colors.emeraldTextPrimary, fontSize = 13.sp),
-                        cursorBrush = SolidColor(colors.emeraldAccent),
-                        modifier = Modifier.weight(1f),
-                        decorationBox = { inner ->
-                            if (query.isEmpty()) {
-                                Text(
-                                    text = "Поиск по названию или инвентарю...",
-                                    color = colors.emeraldSubCaption,
-                                    fontSize = 13.sp,
-                                )
-                            }
-                            inner()
-                        },
-                    )
-                }
-            }
+                },
+            )
 
             Row(
                 modifier = Modifier
@@ -866,52 +724,33 @@ private fun CatalogExercisePickerSheet(
                 }
             }
 
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 380.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                items(filtered, key = { it.id }) { item ->
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onSelect(item) },
-                        shape = RoundedCornerShape(12.dp),
-                        color = colors.emeraldCardTop,
-                        border = BorderStroke(1.dp, colors.emeraldBorder),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = item.name,
-                                    color = colors.emeraldTextPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+            if (filtered.isEmpty()) {
+                FormInlineEmptyState(
+                    title = "Ничего не найдено",
+                    subtitle = "Попробуйте изменить запрос или фильтр по мышцам.",
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .miuixOverscroll(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(filtered, key = { it.id }) { item ->
+                        FormListRow(
+                            title = item.name,
+                            subtitle = "${MuscleNormalizer.displayNameRu(item.primaryMuscle)} • ${item.equipmentNameRu}",
+                            onClick = { onSelect(item) },
+                            trailingContent = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = "Добавить",
+                                    tint = colors.mintPrimary,
+                                    modifier = Modifier.size(18.dp),
                                 )
-                                Text(
-                                    text = "${MuscleNormalizer.displayNameRu(item.primaryMuscle)} • ${item.equipmentNameRu}",
-                                    color = colors.emeraldSubCaption,
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = "Добавить",
-                                tint = colors.emeraldAccent,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
+                            },
+                        )
                     }
                 }
             }
@@ -930,43 +769,16 @@ internal fun BuilderInputField(
     maxLines: Int = 1,
     keyboardType: KeyboardType = KeyboardType.Text,
 ) {
-    val colors = FormTheme.colors
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = label,
-            color = colors.emeraldTextSecondary,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = colors.emeraldInset,
-            border = BorderStroke(1.dp, colors.emeraldBorder),
-        ) {
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = singleLine,
-                maxLines = maxLines,
-                keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-                textStyle = TextStyle(color = colors.emeraldTextPrimary, fontSize = 13.sp),
-                cursorBrush = SolidColor(colors.emeraldAccent),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                decorationBox = { inner ->
-                    if (value.isEmpty() && placeholder.isNotEmpty()) {
-                        Text(
-                            text = placeholder,
-                            color = colors.emeraldSubCaption,
-                            fontSize = 13.sp,
-                        )
-                    }
-                    inner()
-                },
-            )
-        }
-    }
+    FormSheetTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = label,
+        placeholder = placeholder,
+        singleLine = singleLine,
+        maxLines = maxLines,
+        keyboardType = keyboardType,
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -975,28 +787,9 @@ internal fun BuilderChoiceChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val colors = FormTheme.colors
-    Box(
-        modifier = Modifier
-            .defaultMinSize(minHeight = 32.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) colors.navActivePill else colors.emeraldInset)
-            .border(
-                width = 1.dp,
-                color = if (selected) colors.mintGlowBorder else colors.emeraldBorder,
-                shape = RoundedCornerShape(10.dp),
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            color = if (selected) colors.mintPrimary else colors.emeraldTextSecondary,
-            fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+    FormChoiceChip(
+        label = label,
+        selected = selected,
+        onClick = onClick,
+    )
 }

@@ -10,27 +10,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -42,7 +32,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.formcore.core.designsystem.FormChoiceChip
+import com.formcore.core.designsystem.FormSheetTextField
+import com.formcore.core.designsystem.FormSwitchRow
 import com.formcore.core.designsystem.FormTheme
+import com.formcore.core.designsystem.FormTokens
 
 internal val WORKOUT_GOALS_PRESETS: List<String> = listOf(
     "Сила",
@@ -75,71 +69,18 @@ internal val WEEKDAY_SHORT_NAMES: List<String> = listOf(
 )
 
 @Composable
-internal fun EmeraldModalHeader(
-    title: String,
-    subtitle: String? = null,
-    onClose: () -> Unit,
-    leadingAction: (@Composable () -> Unit)? = null,
-) {
-    val colors = FormTheme.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (leadingAction != null) {
-                leadingAction()
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = title,
-                    color = colors.emeraldTextPrimary,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Black,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        text = subtitle,
-                        color = colors.emeraldSubCaption,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-        IconButton(onClick = onClose) {
-            Icon(
-                imageVector = Icons.Rounded.Close,
-                contentDescription = "Закрыть",
-                tint = colors.emeraldTextSecondary,
-            )
-        }
-    }
-}
-
-@Composable
 internal fun EmeraldSectionLabel(
     text: String,
     modifier: Modifier = Modifier,
 ) {
     val colors = FormTheme.colors
     Text(
-        text = text.uppercase(),
-        color = colors.emeraldSubCaption,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 0.8.sp,
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = colors.textSecondary,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         modifier = modifier,
     )
 }
@@ -156,46 +97,16 @@ internal fun EmeraldInputField(
     keyboardType: KeyboardType = KeyboardType.Text,
     trailingIcon: (@Composable () -> Unit)? = null,
 ) {
-    val colors = FormTheme.colors
-    OutlinedTextField(
+    FormSheetTextField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier.fillMaxWidth(),
-        label = {
-            Text(
-                text = label,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        placeholder = if (placeholder.isNotBlank()) {
-            {
-                Text(
-                    text = placeholder,
-                    color = colors.emeraldSubCaption,
-                    fontSize = 13.sp,
-                )
-            }
-        } else {
-            null
-        },
+        label = label,
+        placeholder = placeholder,
         singleLine = singleLine,
         maxLines = maxLines,
-        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        keyboardType = keyboardType,
         trailingIcon = trailingIcon,
-        shape = RoundedCornerShape(14.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = colors.emeraldAccent,
-            unfocusedBorderColor = colors.emeraldBorder,
-            focusedContainerColor = colors.emeraldInset,
-            unfocusedContainerColor = colors.emeraldInset,
-            focusedTextColor = colors.emeraldTextPrimary,
-            unfocusedTextColor = colors.emeraldTextPrimary,
-            focusedLabelColor = colors.emeraldAccent,
-            unfocusedLabelColor = colors.emeraldSubCaption,
-            cursorColor = colors.emeraldAccent,
-        ),
     )
 }
 
@@ -205,49 +116,50 @@ internal fun EmeraldSelectChip(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    accentColor: Color = FormTheme.colors.emeraldAccent,
+    accentColor: Color = FormTheme.colors.mintPrimary,
     inModalSheet: Boolean = true,
 ) {
-    val colors = FormTheme.colors
-    val isWarningAccent = accentColor == colors.warning || accentColor == colors.danger
-    val container = when {
-        selected && isWarningAccent -> accentColor.copy(alpha = 0.14f)
-        selected -> colors.navActivePill
-        inModalSheet -> colors.emeraldInset
-        else -> colors.surfaceCard
-    }
-    val border = when {
-        selected -> accentColor
-        inModalSheet -> colors.emeraldBorder
-        else -> colors.borderSubtle
-    }
-    val textColor = when {
-        selected -> accentColor
-        inModalSheet -> colors.emeraldTextSecondary
-        else -> colors.textSecondary
-    }
+    if (inModalSheet) {
+        FormChoiceChip(
+            label = label,
+            selected = selected,
+            onClick = onClick,
+            modifier = modifier,
+            accentColor = accentColor,
+        )
+    } else {
+        val colors = FormTheme.colors
+        val isWarningAccent = accentColor == colors.warning || accentColor == colors.danger
+        val container = when {
+            selected && isWarningAccent -> accentColor.copy(alpha = 0.14f)
+            selected -> colors.inspectorCompletedBg
+            else -> colors.surfaceCard
+        }
+        val border = if (selected) accentColor else colors.borderSubtle
+        val textColor = if (selected) accentColor else colors.textSecondary
 
-    Surface(
-        modifier = modifier
-            .defaultMinSize(minHeight = 36.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        color = container,
-        border = BorderStroke(1.dp, border),
-    ) {
-        Box(
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-            contentAlignment = Alignment.Center,
+        Surface(
+            modifier = modifier
+                .defaultMinSize(minHeight = 36.dp)
+                .clip(RoundedCornerShape(FormTokens.chipCornerRadius))
+                .clickable(onClick = onClick),
+            shape = RoundedCornerShape(FormTokens.chipCornerRadius),
+            color = container,
+            border = BorderStroke(1.dp, border),
         ) {
-            Text(
-                text = label,
-                color = textColor,
-                fontSize = 12.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Box(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    color = textColor,
+                    fontSize = 12.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -268,19 +180,19 @@ internal fun WeekdayIndicesSelector(
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 38.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(if (selected) colors.mintPrimary else colors.emeraldInset)
+                    .clip(RoundedCornerShape(FormTokens.controlCornerRadius))
+                    .background(if (selected) colors.mintPrimary else colors.surfaceElevated)
                     .border(
                         width = 1.dp,
-                        color = if (selected) colors.mintPrimary else colors.emeraldBorder,
-                        shape = RoundedCornerShape(11.dp),
+                        color = if (selected) colors.mintPrimary else colors.borderSubtle,
+                        shape = RoundedCornerShape(FormTokens.controlCornerRadius),
                     )
                     .clickable { onToggleDayIndex(idx) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = label,
-                    color = if (selected) colors.canvasBg else colors.emeraldTextSecondary,
+                    color = if (selected) colors.canvasBg else colors.textSecondary,
                     fontSize = 12.sp,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 )
@@ -305,19 +217,19 @@ internal fun WeekdayNamesSelector(
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 38.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(if (selected) colors.mintPrimary else colors.emeraldInset)
+                    .clip(RoundedCornerShape(FormTokens.controlCornerRadius))
+                    .background(if (selected) colors.mintPrimary else colors.surfaceElevated)
                     .border(
                         width = 1.dp,
-                        color = if (selected) colors.mintPrimary else colors.emeraldBorder,
-                        shape = RoundedCornerShape(11.dp),
+                        color = if (selected) colors.mintPrimary else colors.borderSubtle,
+                        shape = RoundedCornerShape(FormTokens.controlCornerRadius),
                     )
                     .clickable { onToggleDayName(dayName) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = dayName,
-                    color = if (selected) colors.canvasBg else colors.emeraldTextSecondary,
+                    color = if (selected) colors.canvasBg else colors.textSecondary,
                     fontSize = 12.sp,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 )
@@ -353,57 +265,12 @@ internal fun EmeraldSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    val colors = FormTheme.colors
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .clickable { onCheckedChange(!checked) },
-        shape = RoundedCornerShape(14.dp),
-        color = colors.emeraldInset,
-        border = BorderStroke(1.dp, colors.emeraldBorder),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = title,
-                    color = colors.emeraldTextPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        text = subtitle,
-                        color = colors.emeraldSubCaption,
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp,
-                    )
-                }
-            }
-            Switch(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = colors.canvasBg,
-                    checkedTrackColor = colors.mintPrimary,
-                    uncheckedThumbColor = colors.emeraldTextSecondary,
-                    uncheckedTrackColor = colors.emeraldCanvas,
-                    uncheckedBorderColor = colors.emeraldBorder,
-                ),
-            )
-        }
-    }
+    FormSwitchRow(
+        title = title,
+        subtitle = subtitle,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+    )
 }
 
 @Composable
@@ -418,7 +285,7 @@ internal fun SafetyNoticeCard(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (vetoReasons.isNotEmpty()) {
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(FormTokens.cardCornerRadius),
                 color = colors.inspectorSkippedBg,
                 border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.55f)),
             ) {
@@ -448,7 +315,7 @@ internal fun SafetyNoticeCard(
                     vetoReasons.distinct().forEach { reason ->
                         Text(
                             text = "• $reason",
-                            color = colors.emeraldTextPrimary,
+                            color = colors.textPrimary,
                             fontSize = 12.sp,
                             lineHeight = 17.sp,
                         )
@@ -459,7 +326,7 @@ internal fun SafetyNoticeCard(
 
         if (advisories.isNotEmpty() || conservativeMode) {
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(FormTokens.cardCornerRadius),
                 color = colors.warning.copy(alpha = 0.10f),
                 border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.40f)),
             ) {
@@ -493,7 +360,7 @@ internal fun SafetyNoticeCard(
                     if (conservativeMode && advisories.isEmpty()) {
                         Text(
                             text = "• Активен щадящий режим подбора рабочих весов без отказов.",
-                            color = colors.emeraldTextSecondary,
+                            color = colors.textSecondary,
                             fontSize = 12.sp,
                             lineHeight = 16.sp,
                         )
@@ -501,7 +368,7 @@ internal fun SafetyNoticeCard(
                     advisories.distinct().forEach { adv ->
                         Text(
                             text = "• $adv",
-                            color = colors.emeraldTextSecondary,
+                            color = colors.textSecondary,
                             fontSize = 12.sp,
                             lineHeight = 16.sp,
                         )
@@ -521,9 +388,9 @@ internal fun StatusBadgePill(
     val colors = FormTheme.colors
     Box(
         modifier = Modifier
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(FormTokens.chipCornerRadius))
             .background(backgroundColor)
-            .border(1.dp, colors.borderElevated, CircleShape)
+            .border(1.dp, colors.borderElevated, RoundedCornerShape(FormTokens.chipCornerRadius))
             .padding(horizontal = 9.dp, vertical = 3.dp),
     ) {
         Text(
