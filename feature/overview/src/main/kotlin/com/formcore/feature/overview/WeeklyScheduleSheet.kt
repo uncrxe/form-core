@@ -59,6 +59,7 @@ import com.formcore.core.designsystem.FormEmeraldSheetCard
 import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.TabularMetricStyle
+import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.MuscleNormalizer
 import com.formcore.core.model.ActivityIntensity
 import com.formcore.core.model.DEFAULT_WEEKLY_SCHEDULE
@@ -95,6 +96,7 @@ fun WeeklyScheduleSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .miuixOverscroll(allowTop = false)
             .verticalScroll(rememberScrollState())
             .navigationBarsPadding()
             .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
@@ -232,7 +234,12 @@ fun WeeklyScheduleSheetContent(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(11.dp))
-                        .background(if (isSelected) colors.surfaceElevatedHover else Color.Transparent)
+                        .background(if (isSelected) colors.navActivePill else Color.Transparent)
+                        .border(
+                            width = 1.dp,
+                            color = if (isSelected) colors.mintGlowBorder else Color.Transparent,
+                            shape = RoundedCornerShape(11.dp),
+                        )
                         .clickable { selectedDayIdx = idx }
                         .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -240,7 +247,7 @@ fun WeeklyScheduleSheetContent(
                 ) {
                     Text(
                         text = day.dayName,
-                        color = if (isSelected) Color.White else colors.textSecondary,
+                        color = if (isSelected) colors.mintPrimary else colors.textSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -314,12 +321,12 @@ fun WeeklyScheduleSheetContent(
                             Icon(
                                 imageVector = Icons.Rounded.Add,
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = colors.canvasBg,
                                 modifier = Modifier.size(14.dp),
                             )
                             Text(
                                 text = "Добавить",
-                                color = Color.White,
+                                color = colors.canvasBg,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                             )

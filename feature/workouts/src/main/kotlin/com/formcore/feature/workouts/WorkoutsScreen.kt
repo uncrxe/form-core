@@ -86,10 +86,10 @@ import com.formcore.core.designsystem.AnimatedCountText
 import com.formcore.core.designsystem.FormElevatedActionButton
 import com.formcore.core.designsystem.FormEmeraldSheetCard
 import com.formcore.core.designsystem.FormPrimaryMintButton
-import com.formcore.core.designsystem.FormSegmentedControl
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.TabularMetricStyle
+import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.MuscleNormalizer
 import com.formcore.core.domain.StartingWeightRecommendation
 import com.formcore.core.domain.WorkoutDurationCalculator
@@ -208,12 +208,17 @@ fun WorkoutsScreen(
         return
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(colors.canvasBg)
             .statusBarsPadding(),
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .miuixOverscroll(),
+        ) {
         // Header + Quick action chips
         Column(
             modifier = Modifier
@@ -230,9 +235,9 @@ fun WorkoutsScreen(
                     Text(
                         text = "Тренировки",
                         color = colors.textPrimary,
-                        fontSize = FormTheme.tokens.screenTitleSize,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.2).sp,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = (-0.4).sp,
                     )
                     Text(
                         text = "Программы, генератор и каталог (${state.allCatalogExercises.size})",
@@ -257,12 +262,46 @@ fun WorkoutsScreen(
             }
 
             // Segmented Main Tabs
-            FormSegmentedControl(
-                options = WorkoutsMainSubTab.entries,
-                selectedOption = state.activeSubTab,
-                labelSelector = { it.labelRu },
-                onSelectOption = viewModel::onSelectSubTab,
-            )
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = colors.surfaceCard,
+                border = BorderStroke(1.dp, colors.borderSubtle),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    WorkoutsMainSubTab.entries.forEach { tab ->
+                        val selected = state.activeSubTab == tab
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { viewModel.onSelectSubTab(tab) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) colors.navActivePill else Color.Transparent,
+                            border = if (selected) BorderStroke(1.dp, colors.mintGlowBorder) else null,
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = tab.labelRu,
+                                    color = if (selected) colors.mintPrimary else colors.textSecondary,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
 
             AnimatedVisibility(visible = !state.noticeBanner.isNullOrBlank()) {
                 state.noticeBanner?.let { banner ->
@@ -369,6 +408,7 @@ fun WorkoutsScreen(
                 onDeleteCustomExercise = viewModel::onDeleteCustomExercise,
             )
         }
+    }
     }
 
     // Active Sheets & Dialogs
@@ -725,9 +765,9 @@ private fun ProgramsSubTabContent(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(FormTheme.tokens.cardRadius))
+                    .clip(RoundedCornerShape(18.dp))
                     .clickable(onClick = onOpenProgramEngine),
-                shape = RoundedCornerShape(FormTheme.tokens.cardRadius),
+                shape = RoundedCornerShape(18.dp),
                 color = colors.surfaceCard,
                 border = BorderStroke(1.dp, colors.borderElevated),
             ) {
@@ -842,7 +882,7 @@ private fun ProgramsSubTabContent(
                         Icon(
                             imageVector = Icons.Rounded.PlayArrow,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = colors.canvasBg,
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -1112,7 +1152,7 @@ private fun TodayProgramLaunchCard(
             Icon(
                 imageVector = Icons.Rounded.PlayArrow,
                 contentDescription = null,
-                tint = Color.White,
+                tint = colors.canvasBg,
                 modifier = Modifier.size(18.dp),
             )
             Spacer(modifier = Modifier.width(6.dp))
@@ -1411,7 +1451,7 @@ private fun ProgramDayCard(
                     Icon(
                         imageVector = Icons.Rounded.PlayArrow,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = colors.canvasBg,
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -1456,6 +1496,7 @@ private fun ProgramManagementSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .miuixOverscroll(allowTop = false)
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -1675,6 +1716,7 @@ private fun WorkoutLaunchPreviewSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .miuixOverscroll(allowTop = false)
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -1812,7 +1854,7 @@ private fun WorkoutLaunchPreviewSheet(
                 Icon(
                     imageVector = Icons.Rounded.PlayArrow,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = colors.canvasBg,
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))

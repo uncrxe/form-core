@@ -1,16 +1,11 @@
 package com.formcore.app.navigation
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccessibilityNew
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.FitnessCenter
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.ShowChart
-import androidx.compose.material.icons.outlined.AccessibilityNew
-import androidx.compose.material.icons.outlined.CalendarToday
-import androidx.compose.material.icons.outlined.FitnessCenter
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.ShowChart
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
+import androidx.compose.material.icons.rounded.AccessibilityNew
+import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.Person
 import com.formcore.core.designsystem.FormNavTabItem
 import kotlinx.serialization.Serializable
 
@@ -39,31 +34,26 @@ val FORM_MAIN_TABS: List<FormNavTabItem<FormDestination>> = listOf(
     FormNavTabItem(
         route = OverviewRoute,
         label = "Обзор",
-        icon = Icons.Outlined.CalendarToday,
-        selectedIcon = Icons.Filled.CalendarToday,
+        icon = Icons.Rounded.CalendarToday,
     ),
     FormNavTabItem(
         route = WorkoutsRoute,
         label = "Тренировки",
-        icon = Icons.Outlined.FitnessCenter,
-        selectedIcon = Icons.Filled.FitnessCenter,
+        icon = Icons.Rounded.FitnessCenter,
     ),
     FormNavTabItem(
         route = AnatomyRoute,
         label = "Анатомия",
-        icon = Icons.Outlined.AccessibilityNew,
-        selectedIcon = Icons.Filled.AccessibilityNew,
+        icon = Icons.Rounded.AccessibilityNew,
     ),
     FormNavTabItem(
         route = StatisticsRoute,
         label = "Статистика",
-        icon = Icons.Outlined.ShowChart,
-        selectedIcon = Icons.Filled.ShowChart,
+        icon = Icons.AutoMirrored.Rounded.ShowChart,
     ),
     FormNavTabItem(
         route = ProfileRoute,
         label = "Профиль",
-        icon = Icons.Outlined.Person,
-        selectedIcon = Icons.Filled.Person,
+        icon = Icons.Rounded.Person,
     ),
 )

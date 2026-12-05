@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
+import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.MuscleNormalizer
 import com.formcore.core.model.EQUIPMENT_OPTIONS_CONFIG
 import com.formcore.core.model.EquipmentCategory
@@ -183,12 +184,12 @@ internal fun ExerciseCatalogContent(
                             Icon(
                                 imageVector = Icons.Rounded.Add,
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = colors.canvasBg,
                                 modifier = Modifier.size(16.dp),
                             )
                             Text(
                                 text = "Своё",
-                                color = Color.White,
+                                color = colors.canvasBg,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -676,6 +677,7 @@ internal fun CustomExerciseCreatorSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .miuixOverscroll(allowTop = false)
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -882,6 +884,7 @@ internal fun ExercisePickerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .miuixOverscroll(allowTop = false)
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp),
         ) {

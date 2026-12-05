@@ -41,6 +41,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -59,9 +61,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.formcore.core.designsystem.FormMiuixSwitch
 import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormTheme
+import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.MuscleNormalizer
 import com.formcore.core.model.ExerciseLibraryItem
 import com.formcore.core.model.MuscleGroup
@@ -107,6 +109,7 @@ internal fun ProgramBuilderSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .miuixOverscroll(allowTop = false)
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -215,7 +218,7 @@ internal fun ProgramBuilderSheet(
                             ) {
                                 Text(
                                     text = label,
-                                    color = if (active) Color.White else colors.emeraldTextSecondary,
+                                    color = if (active) colors.canvasBg else colors.emeraldTextSecondary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                 )
@@ -247,8 +250,8 @@ internal fun ProgramBuilderSheet(
                             .clip(CircleShape)
                             .clickable(onClick = onAddDay),
                         shape = CircleShape,
-                        color = colors.surfaceElevatedHover,
-                        border = BorderStroke(1.dp, colors.borderElevated),
+                        color = colors.navActivePill,
+                        border = BorderStroke(1.dp, colors.mintGlowBorder),
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
@@ -348,8 +351,8 @@ internal fun ProgramBuilderSheet(
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable { pickerDayIndex = currentDayIndex },
                                 shape = RoundedCornerShape(12.dp),
-                                color = colors.surfaceElevatedHover,
-                                border = BorderStroke(1.dp, colors.borderElevated),
+                                color = colors.navActivePill,
+                                border = BorderStroke(1.dp, colors.mintGlowBorder),
                             ) {
                                 Row(
                                     modifier = Modifier.padding(vertical = 10.dp),
@@ -399,9 +402,16 @@ internal fun ProgramBuilderSheet(
                         fontSize = 11.sp,
                     )
                 }
-                FormMiuixSwitch(
+                Switch(
                     checked = draft.syncToSchedule,
                     onCheckedChange = { onUpdateMeta(null, null, null, it, null) },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = colors.canvasBg,
+                        checkedTrackColor = colors.mintPrimary,
+                        uncheckedThumbColor = colors.emeraldTextSecondary,
+                        uncheckedTrackColor = colors.emeraldInset,
+                        uncheckedBorderColor = colors.emeraldBorder,
+                    ),
                 )
             }
 
@@ -421,9 +431,16 @@ internal fun ProgramBuilderSheet(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f).padding(end = 12.dp),
                 )
-                FormMiuixSwitch(
+                Switch(
                     checked = draft.makePrimaryActive,
                     onCheckedChange = { onUpdateMeta(null, null, null, null, it) },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = colors.canvasBg,
+                        checkedTrackColor = colors.mintPrimary,
+                        uncheckedThumbColor = colors.emeraldTextSecondary,
+                        uncheckedTrackColor = colors.emeraldInset,
+                        uncheckedBorderColor = colors.emeraldBorder,
+                    ),
                 )
             }
 
@@ -765,6 +782,7 @@ private fun CatalogExercisePickerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .miuixOverscroll(allowTop = false)
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -961,12 +979,12 @@ internal fun BuilderChoiceChip(
     Box(
         modifier = Modifier
             .defaultMinSize(minHeight = 32.dp)
-            .clip(CircleShape)
-            .background(if (selected) colors.surfaceElevatedHover else colors.emeraldInset)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) colors.navActivePill else colors.emeraldInset)
             .border(
                 width = 1.dp,
-                color = if (selected) colors.mintPrimary else colors.emeraldBorder,
-                shape = CircleShape,
+                color = if (selected) colors.mintGlowBorder else colors.emeraldBorder,
+                shape = RoundedCornerShape(10.dp),
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -974,7 +992,7 @@ internal fun BuilderChoiceChip(
     ) {
         Text(
             text = label,
-            color = if (selected) Color.White else colors.emeraldTextSecondary,
+            color = if (selected) colors.mintPrimary else colors.emeraldTextSecondary,
             fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,

@@ -81,8 +81,15 @@ fun AdaptiveLoadBanner(
     }
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(FormTheme.tokens.cardRadius),
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(
+                elevation = 8.dp,
+                shape = RoundedCornerShape(24.dp),
+                ambientColor = borderColor.copy(alpha = 0.25f),
+                spotColor = borderColor.copy(alpha = 0.25f),
+            ),
+        shape = RoundedCornerShape(24.dp),
         color = colors.surfaceCard,
         border = BorderStroke(1.dp, borderColor),
     ) {
@@ -236,7 +243,7 @@ fun AdaptiveLoadBanner(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(colors.surfaceElevated)
+                        .background(colors.danger.copy(alpha = 0.08f))
                         .border(1.dp, colors.danger, RoundedCornerShape(14.dp))
                         .padding(12.dp),
                 ) {
@@ -255,7 +262,7 @@ fun AdaptiveLoadBanner(
                     Icon(
                         imageVector = Icons.Rounded.Check,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = colors.canvasBg,
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))

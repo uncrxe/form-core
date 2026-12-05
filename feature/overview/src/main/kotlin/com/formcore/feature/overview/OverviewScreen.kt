@@ -56,6 +56,7 @@ import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.TabularMetricStyle
+import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.model.SportType
 import com.formcore.core.model.WorkoutSessionStatus
 
@@ -75,7 +76,8 @@ fun OverviewScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colors.canvasBg)
-            .statusBarsPadding(),
+            .statusBarsPadding()
+            .miuixOverscroll(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -92,7 +94,7 @@ fun OverviewScreen(
                 AnimatedVisibility(visible = state.statusMessage != null) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(FormTheme.tokens.compactCardRadius),
+                        shape = RoundedCornerShape(16.dp),
                         color = colors.surfaceCard,
                         border = BorderStroke(1.dp, colors.borderElevated),
                     ) {
@@ -285,9 +287,9 @@ private fun OverviewHeader(dateText: String) {
             Text(
                 text = "FORM",
                 color = colors.textPrimary,
-                fontSize = FormTheme.tokens.screenTitleSize,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.3).sp,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = (-0.5).sp,
             )
             Box(
                 modifier = Modifier
@@ -671,7 +673,7 @@ private fun QuickStartCard(
             Icon(
                 imageVector = Icons.Rounded.PlayArrow,
                 contentDescription = null,
-                tint = Color.White,
+                tint = colors.canvasBg,
                 modifier = Modifier.size(18.dp),
             )
             Spacer(modifier = Modifier.width(6.dp))

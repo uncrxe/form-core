@@ -71,7 +71,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -108,13 +112,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.formcore.core.data.StorageHealthSummary
-import com.formcore.core.designsystem.FormMiuixSlider
-import com.formcore.core.designsystem.FormMiuixSwitch
 import com.formcore.core.designsystem.FormPrimaryMintButton
-import com.formcore.core.designsystem.FormSegmentedControl
-import com.formcore.core.designsystem.FormSettingsDropdownRow
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.TabularMetricStyle
+import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.DateUtils
 import com.formcore.core.domain.EquipmentPreset
 import com.formcore.core.domain.ExerciseProgressKpiStats
@@ -124,12 +125,14 @@ import com.formcore.core.domain.HealthRestrictionPresets
 import com.formcore.core.domain.ProfileEngine
 import com.formcore.core.domain.ProfileLiftProgressionSummary
 import com.formcore.core.domain.ReminderScheduleCalculator
+import com.formcore.core.model.AccentColorMode
 import com.formcore.core.model.AppSettings
 import com.formcore.core.model.BodyMeasurement
 import com.formcore.core.model.EquipmentCategory
 import com.formcore.core.model.EquipmentItem
 import com.formcore.core.model.MuscleDefinitions
 import com.formcore.core.model.TextSizeMode
+import com.formcore.core.model.ThemeMode
 import com.formcore.core.model.UserProfile
 import com.formcore.core.model.WeightUnit
 import com.formcore.core.model.WellbeingCheckin
@@ -175,6 +178,7 @@ fun EditProfileSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .miuixOverscroll(allowTop = false)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -332,6 +336,7 @@ fun EquipmentSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .miuixOverscroll(allowTop = false)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -427,7 +432,7 @@ fun EquipmentSheet(
                                         Icon(
                                             imageVector = Icons.Rounded.Check,
                                             contentDescription = null,
-                                            tint = Color.White,
+                                            tint = colors.canvasBg,
                                             modifier = Modifier.size(15.dp),
                                         )
                                     }
@@ -529,7 +534,7 @@ fun EquipmentSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsSheet(
     settings: AppSettings,
@@ -588,6 +593,7 @@ fun SettingsSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .miuixOverscroll(allowTop = false)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -624,33 +630,140 @@ fun SettingsSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            // 1. Interface (No Theme / Accent switchers — Miuix is sole visual system)
+            // 1. Interface, Theme & Accent
             if (ProfileEngine.matchesSettingsSearch(
                     searchQuery,
-                    "интерфейс", "размер шрифта", "шрифт", "текст", "движение", "анимация",
+                    "интерфейс", "оформление", "тема", "тёмная", "светлая", "акцент", "цвет",
+                    "изумруд", "мята", "янтарь", "размер шрифта", "шрифт", "текст", "движение", "анимация",
                 )
             ) {
-                SectionLabel("Интерфейс")
+                SectionLabel("Интерфейс и оформление")
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = colors.surfaceElevated,
                     border = BorderStroke(1.dp, colors.borderElevated),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        FormSettingsDropdownRow(
-                            leadingIcon = Icons.Rounded.TextFields,
-                            title = "Размер шрифта",
-                            options = listOf(
-                                TextSizeMode.COMPACT to "Компактный",
-                                TextSizeMode.NORMAL to "Стандартный",
-                                TextSizeMode.LARGE to "Крупный",
-                            ),
-                            selected = settings.textSize,
-                            onSelect = { nextSize ->
-                                onUpdateSettings { it.copy(textSize = nextSize) }
-                            },
-                        )
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Тема интерфейса",
+                                color = colors.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                listOf(
+                                    ThemeMode.DARK to "Тёмная",
+                                    ThemeMode.LIGHT to "Светлая",
+                                    ThemeMode.SYSTEM to "Авто",
+                                ).forEach { (mode, label) ->
+                                    SelectableChip(
+                                        label = label,
+                                        selected = settings.theme == mode,
+                                        onClick = { onUpdateSettings { it.copy(theme = mode) } },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = colors.borderSubtle)
+
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Акцентный цвет",
+                                color = colors.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                listOf(
+                                    Triple(AccentColorMode.EMERALD, "Изумруд", Color(0xFF10B981)),
+                                    Triple(AccentColorMode.MINT, "Мята", Color(0xFF2DD4BF)),
+                                    Triple(AccentColorMode.AMBER, "Янтарь", Color(0xFFF59E0B)),
+                                ).forEach { (accentMode, label, dotColor) ->
+                                    val isSelected = settings.accentColor == accentMode
+                                    Surface(
+                                        onClick = { onUpdateSettings { it.copy(accentColor = accentMode) } },
+                                        shape = RoundedCornerShape(11.dp),
+                                        color = if (isSelected) colors.inspectorCompletedBg else colors.surfaceCard,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isSelected) colors.mintGlowBorder else colors.borderElevated,
+                                        ),
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(8.dp)
+                                                    .clip(CircleShape)
+                                                    .background(dotColor),
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = label,
+                                                color = if (isSelected) colors.mintPrimary else colors.textSecondary,
+                                                fontSize = 12.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = colors.borderSubtle)
+
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.TextFields,
+                                    contentDescription = null,
+                                    tint = colors.mintPrimary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = "Размер шрифта",
+                                    color = colors.textPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                listOf(
+                                    TextSizeMode.COMPACT to "Комп.",
+                                    TextSizeMode.NORMAL to "Станд.",
+                                    TextSizeMode.LARGE to "Крупн.",
+                                ).forEach { (sizeMode, label) ->
+                                    SelectableChip(
+                                        label = label,
+                                        selected = settings.textSize == sizeMode,
+                                        onClick = { onUpdateSettings { it.copy(textSize = sizeMode) } },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                        }
 
                         HorizontalDivider(color = colors.borderSubtle)
 
@@ -681,22 +794,45 @@ fun SettingsSheet(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        FormSettingsDropdownRow(
-                            leadingIcon = Icons.Rounded.FitnessCenter,
-                            title = "Единица веса",
-                            options = listOf(
-                                WeightUnit.KG to "Кг",
-                                WeightUnit.LBS to "Lbs",
-                            ),
-                            selected = settings.weightUnit,
-                            onSelect = { nextUnit ->
-                                onUpdateSettings { it.copy(weightUnit = nextUnit) }
-                            },
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.FitnessCenter,
+                                    contentDescription = null,
+                                    tint = colors.mintPrimary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = "Единица веса",
+                                    color = colors.textPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                listOf(
+                                    WeightUnit.KG to "Килограммы (кг)",
+                                    WeightUnit.LBS to "Фунты (lbs)",
+                                ).forEach { (unitOption, label) ->
+                                    SelectableChip(
+                                        label = label,
+                                        selected = settings.weightUnit == unitOption,
+                                        onClick = { onUpdateSettings { it.copy(weightUnit = unitOption) } },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                        }
 
                         HorizontalDivider(color = colors.borderSubtle)
 
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -735,14 +871,19 @@ fun SettingsSheet(
                                     ),
                                 )
                             }
-                            FormMiuixSlider(
+                            Slider(
                                 value = settings.defaultRestSeconds.toFloat().coerceIn(30f, 180f),
                                 onValueChange = { raw ->
                                     val snapped = ((raw / 15f).roundToInt() * 15).coerceIn(30, 180)
                                     onUpdateSettings { it.copy(defaultRestSeconds = snapped) }
                                 },
                                 valueRange = 30f..180f,
-                                step = 15f,
+                                steps = 9,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = colors.mintPrimary,
+                                    activeTrackColor = colors.mintPrimary,
+                                    inactiveTrackColor = colors.borderElevated,
+                                ),
                             )
                         }
 
@@ -880,24 +1021,45 @@ fun SettingsSheet(
                                     },
                                 )
                                 HorizontalDivider(color = colors.borderSubtle)
-                                val timeOptions = buildList {
-                                    presetTimes.forEach { add(it to it) }
-                                    if (isCustomTime) add(settings.reminderTime to "${settings.reminderTime} (своё)")
-                                    add("__custom__" to "Выбрать другое время...")
-                                }
-                                FormSettingsDropdownRow(
-                                    leadingIcon = Icons.Rounded.Schedule,
-                                    title = "Время напоминания",
-                                    options = timeOptions,
-                                    selected = settings.reminderTime,
-                                    onSelect = { chosen ->
-                                        if (chosen == "__custom__") {
-                                            showCustomTimeDialog = true
-                                        } else {
-                                            onUpdateSettings { it.copy(reminderTime = chosen) }
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Schedule,
+                                            contentDescription = null,
+                                            tint = colors.mintPrimary,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = "Время напоминания",
+                                            color = colors.textPrimary,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        presetTimes.forEach { preset ->
+                                            SelectableChip(
+                                                label = preset,
+                                                selected = settings.reminderTime == preset,
+                                                onClick = {
+                                                    onUpdateSettings { it.copy(reminderTime = preset) }
+                                                },
+                                            )
                                         }
-                                    },
-                                )
+                                        SelectableChip(
+                                            label = if (isCustomTime) "${settings.reminderTime} (своё)" else "Другое...",
+                                            selected = isCustomTime,
+                                            onClick = { showCustomTimeDialog = true },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1178,6 +1340,7 @@ fun ProfileExerciseProgressSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .miuixOverscroll(allowTop = false)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -1190,19 +1353,25 @@ fun ProfileExerciseProgressSheet(
             )
 
             // Metric tabs
-            FormSegmentedControl(
-                options = availableMetrics,
-                selectedOption = metric,
-                labelSelector = { m ->
-                    when (m) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                availableMetrics.forEach { m ->
+                    val label = when (m) {
                         ExerciseProgressMetric.WEIGHT -> "Макс. вес"
                         ExerciseProgressMetric.REPS -> "Повт."
                         ExerciseProgressMetric.VOLUME -> "Объём"
                         ExerciseProgressMetric.ESTIMATED_1RM -> "1ПМ"
                     }
-                },
-                onSelectOption = onSelectMetric,
-            )
+                    SelectableChip(
+                        label = label,
+                        selected = m == metric,
+                        onClick = { onSelectMetric(m) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
 
             // KPI Strip
             if (kpiStats != null) {
@@ -1481,6 +1650,7 @@ fun BodyMeasurementsSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .miuixOverscroll(allowTop = false)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1661,6 +1831,7 @@ fun WellbeingCheckinSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .miuixOverscroll(allowTop = false)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -2091,19 +2262,19 @@ private fun SelectableChip(
     val colors = FormTheme.colors
     Surface(
         onClick = onClick,
-        shape = CircleShape,
-        color = if (selected) colors.surfaceElevatedHover else colors.surfaceElevated,
+        shape = RoundedCornerShape(11.dp),
+        color = if (selected) colors.inspectorCompletedBg else colors.surfaceElevated,
         border = BorderStroke(
             1.dp,
-            if (selected) colors.mintPrimary else colors.borderElevated,
+            if (selected) colors.mintGlowBorder else colors.borderElevated,
         ),
         modifier = modifier,
     ) {
         Text(
             text = label,
-            color = if (selected) Color.White else colors.textSecondary,
+            color = if (selected) colors.mintPrimary else colors.textSecondary,
             fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -2156,9 +2327,16 @@ private fun SettingSwitchRow(
                 )
             }
         }
-        FormMiuixSwitch(
+        Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = colors.canvasBg,
+                checkedTrackColor = colors.mintPrimary,
+                uncheckedThumbColor = colors.textSecondary,
+                uncheckedTrackColor = colors.surfaceCard,
+                uncheckedBorderColor = colors.borderElevated,
+            ),
         )
     }
 }

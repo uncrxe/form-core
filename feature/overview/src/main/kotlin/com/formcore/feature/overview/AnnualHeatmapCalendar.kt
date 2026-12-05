@@ -221,7 +221,7 @@ fun AnnualHeatmapCalendar(
                             val isSelected = inspectingDay?.dateStr == sq.dateStr
                             if (sq.isToday || isSelected) {
                                 drawRoundRect(
-                                    color = Color.White,
+                                    color = colors.textPrimary,
                                     topLeft = Offset(left - 1f, top - 1f),
                                     size = Size(cellSizePx + 2f, cellSizePx + 2f),
                                     cornerRadius = corner,
@@ -243,7 +243,7 @@ fun AnnualHeatmapCalendar(
             ) {
                 Text(
                     text = "Days",
-                    color = Color.White,
+                    color = colors.textPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.ExtraBold,
                 )
@@ -359,9 +359,9 @@ private fun DayInspectorCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(FormTheme.tokens.cardRadius))
+            .clip(RoundedCornerShape(22.dp))
             .clickable(onClick = onOpenDetails),
-        shape = RoundedCornerShape(FormTheme.tokens.cardRadius),
+        shape = RoundedCornerShape(22.dp),
         color = colors.surfaceCard,
         border = BorderStroke(1.dp, colors.borderElevated),
     ) {
@@ -399,7 +399,7 @@ private fun DayInspectorCard(
                 ) {
                     Text(
                         text = DateUtils.formatRussianFullDate(day.dateStr),
-                        color = Color.White,
+                        color = colors.textPrimary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -439,11 +439,12 @@ private fun DayInspectorCard(
                     .clip(RoundedCornerShape(10.dp))
                     .clickable(onClick = onOpenDetails),
                 shape = RoundedCornerShape(10.dp),
-                color = colors.surfaceElevatedHover,
+                color = colors.navActivePill,
+                border = BorderStroke(1.dp, colors.mintGlowBorder),
             ) {
                 Text(
                     text = "Детали",
-                    color = Color.White,
+                    color = colors.mintPrimary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),

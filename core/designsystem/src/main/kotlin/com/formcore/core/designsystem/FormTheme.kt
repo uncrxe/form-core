@@ -1,5 +1,7 @@
 package com.formcore.core.designsystem
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalOverscrollConfiguration
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -8,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
@@ -19,8 +22,8 @@ import androidx.compose.ui.unit.dp
 val FormShapes = Shapes(
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(18.dp),
-    extraLarge = RoundedCornerShape(22.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 private val FormRippleAlpha = RippleAlpha(
@@ -30,34 +33,46 @@ private val FormRippleAlpha = RippleAlpha(
     pressedAlpha = 0.12f,
 )
 
-private fun formDarkColorScheme(palette: FormColorPalette) = darkColorScheme(
-    primary = palette.mintPrimary,
-    onPrimary = androidx.compose.ui.graphics.Color.White,
-    secondary = palette.mintSoft,
-    onSecondary = androidx.compose.ui.graphics.Color.White,
-    background = palette.canvasBg,
-    onBackground = palette.textPrimary,
-    surface = palette.surfaceCard,
-    onSurface = palette.textPrimary,
-    surfaceVariant = palette.surfaceElevated,
-    onSurfaceVariant = palette.textSecondary,
-    outline = palette.borderSubtle,
-    error = palette.danger,
-)
+private fun formColorScheme(palette: FormColorPalette, darkTheme: Boolean) = if (darkTheme) {
+    darkColorScheme(
+        primary = palette.mintPrimary,
+        onPrimary = palette.canvasBg,
+        secondary = palette.mintSoft,
+        onSecondary = palette.canvasBg,
+        background = palette.canvasBg,
+        onBackground = palette.textPrimary,
+        surface = palette.surfaceCard,
+        onSurface = palette.textPrimary,
+        surfaceVariant = palette.surfaceElevated,
+        onSurfaceVariant = palette.textSecondary,
+        outline = palette.borderSubtle,
+        error = palette.danger,
+    )
+} else {
+    lightColorScheme(
+        primary = palette.mintPrimary,
+        onPrimary = androidx.compose.ui.graphics.Color.White,
+        secondary = palette.mintSoft,
+        onSecondary = androidx.compose.ui.graphics.Color.White,
+        background = palette.canvasBg,
+        onBackground = palette.textPrimary,
+        surface = palette.surfaceCard,
+        onSurface = palette.textPrimary,
+        surfaceVariant = palette.surfaceElevated,
+        onSurfaceVariant = palette.textSecondary,
+        outline = palette.borderSubtle,
+        error = palette.danger,
+    )
+}
 
 object FormTheme {
     val colors: FormColorPalette
         @Composable
         @ReadOnlyComposable
         get() = LocalFormColors.current
-
-    val tokens: FormDesignTokens
-        @Composable
-        @ReadOnlyComposable
-        get() = LocalFormTokens.current
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun FormTheme(
     reducedMotion: Boolean = false,
@@ -66,9 +81,10 @@ fun FormTheme(
     fontScale: Float = 1f,
     content: @Composable () -> Unit,
 ) {
-    val palette = remember { formColorPalette() }
-    val tokens = remember { FormDesignTokens() }
-    val colorScheme = remember(palette) { formDarkColorScheme(palette) }
+    val palette = remember(darkTheme, accent) {
+        formColorPalette(darkTheme = darkTheme, accent = accent)
+    }
+    val colorScheme = remember(palette, darkTheme) { formColorScheme(palette, darkTheme) }
     val rippleConfiguration = remember(palette.mintPrimary) {
         RippleConfiguration(
             color = palette.mintPrimary,
@@ -87,7 +103,6 @@ fun FormTheme(
 
     CompositionLocalProvider(
         LocalFormColors provides palette,
-        LocalFormTokens provides tokens,
         LocalReducedMotion provides reducedMotion,
         LocalDensity provides scaledDensity,
     ) {
@@ -98,6 +113,7 @@ fun FormTheme(
         ) {
             CompositionLocalProvider(
                 LocalRippleConfiguration provides rippleConfiguration,
+                LocalOverscrollConfiguration provides null,
                 content = content,
             )
         }

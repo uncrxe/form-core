@@ -52,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -62,11 +63,11 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.formcore.core.designsystem.AnimatedCountText
 import com.formcore.core.designsystem.FormMotion
-import com.formcore.core.designsystem.FormSegmentedControl
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.LocalReducedMotion
 import com.formcore.core.designsystem.TabularMetricStyle
+import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.EquipmentPreset
 import com.formcore.core.domain.ProfileEngine
 import com.formcore.core.domain.ProfileLiftKey
@@ -92,7 +93,9 @@ fun ProfileScreen(
             .statusBarsPadding(),
     ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .miuixOverscroll(),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
@@ -113,9 +116,9 @@ fun ProfileScreen(
                     Text(
                         text = "Профиль",
                         color = colors.textPrimary,
-                        fontSize = FormTheme.tokens.screenTitleSize,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.2).sp,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = (-0.4).sp,
                     )
 
                     Surface(
@@ -488,7 +491,7 @@ fun ProfileScreen(
                                     fontWeight = FontWeight.Bold,
                                 )
                                 Text(
-                                    text = "Шрифт, единицы, таймер отдыха, данные",
+                                    text = "Тема, акцент, шрифт, таймер отдыха, данные",
                                     color = colors.textSecondary,
                                     fontSize = 11.sp,
                                     maxLines = 1,
@@ -838,12 +841,46 @@ private fun LiftProgressionCard(
         Spacer(modifier = Modifier.height(12.dp))
 
         // Lift Selector Tabs
-        FormSegmentedControl(
-            options = ProfileLiftKey.entries,
-            selectedOption = selectedLift,
-            labelSelector = { it.shortLabelRu },
-            onSelectOption = onSelectLift,
-        )
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            color = colors.surfaceElevated,
+            border = BorderStroke(1.dp, colors.borderElevated),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                ProfileLiftKey.entries.forEach { lift ->
+                    val isSelected = lift == selectedLift
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onSelectLift(lift) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isSelected) colors.navActivePill else Color.Transparent,
+                        border = if (isSelected) BorderStroke(1.dp, colors.mintGlowBorder) else null,
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = lift.shortLabelRu,
+                                color = if (isSelected) colors.mintPrimary else colors.textSecondary,
+                                fontSize = 11.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
         Spacer(modifier = Modifier.height(12.dp))
 

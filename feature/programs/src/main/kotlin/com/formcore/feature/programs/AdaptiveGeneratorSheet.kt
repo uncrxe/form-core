@@ -28,6 +28,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -38,9 +40,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.formcore.core.designsystem.FormMiuixSwitch
 import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormTheme
+import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.HealthRestrictionPresets
 import com.formcore.core.domain.MuscleNormalizer
 import com.formcore.core.model.MuscleGroup
@@ -86,6 +88,7 @@ internal fun AdaptiveGeneratorSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .miuixOverscroll(allowTop = false)
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -333,7 +336,7 @@ internal fun AdaptiveGeneratorSheet(
                             ) {
                                 Text(
                                     text = label,
-                                    color = if (active) Color.White else colors.emeraldTextSecondary,
+                                    color = if (active) colors.canvasBg else colors.emeraldTextSecondary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                 )
@@ -475,9 +478,16 @@ internal fun AdaptiveGeneratorSheet(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f).padding(end = 12.dp),
                 )
-                FormMiuixSwitch(
+                Switch(
                     checked = draft.syncToSchedule,
                     onCheckedChange = { checked -> onUpdateDraft { it.copy(syncToSchedule = checked) } },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = colors.canvasBg,
+                        checkedTrackColor = colors.mintPrimary,
+                        uncheckedThumbColor = colors.emeraldTextSecondary,
+                        uncheckedTrackColor = colors.emeraldInset,
+                        uncheckedBorderColor = colors.emeraldBorder,
+                    ),
                 )
             }
 
@@ -504,7 +514,7 @@ internal fun AdaptiveGeneratorSheet(
             ) {
                 if (isGenerating) {
                     CircularProgressIndicator(
-                        color = Color.White,
+                        color = colors.canvasBg,
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(18.dp),
                     )

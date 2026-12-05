@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import com.formcore.core.designsystem.FormEmeraldSheetCard
 import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormTheme
+import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.DirectionsCatalog
 import com.formcore.core.domain.ProgramStatsCalculator
 import com.formcore.core.model.ActiveDirection
@@ -96,6 +97,7 @@ internal fun DirectionsCatalogSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .miuixOverscroll(allowTop = false)
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp),
             ) {
@@ -119,10 +121,10 @@ internal fun DirectionsCatalogSheet(
                                 .clip(RoundedCornerShape(16.dp))
                                 .clickable { activeDirection = meta.id },
                             shape = RoundedCornerShape(16.dp),
-                            color = if (isSelected) colors.surfaceElevatedHover else colors.emeraldInset,
+                            color = if (isSelected) colors.navActivePill else colors.emeraldInset,
                             border = BorderStroke(
                                 1.dp,
-                                if (isSelected) colors.mintPrimary else colors.emeraldBorder,
+                                if (isSelected) metaAccent else colors.emeraldBorder,
                             ),
                         ) {
                             Column(
@@ -131,7 +133,7 @@ internal fun DirectionsCatalogSheet(
                             ) {
                                 Text(
                                     text = meta.name,
-                                    color = if (isSelected) Color.White else colors.emeraldTextPrimary,
+                                    color = if (isSelected) metaAccent else colors.emeraldTextPrimary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Black,
                                     maxLines = 1,
@@ -259,6 +261,7 @@ internal fun DirectionsCatalogSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .miuixOverscroll(allowTop = false)
                     .verticalScroll(rememberScrollState())
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 8.dp),

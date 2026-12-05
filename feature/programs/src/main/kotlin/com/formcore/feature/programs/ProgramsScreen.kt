@@ -51,6 +51,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -68,12 +70,11 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.formcore.core.designsystem.AnimatedCountText
 import com.formcore.core.designsystem.FormElevatedActionButton
-import com.formcore.core.designsystem.FormMiuixSwitch
 import com.formcore.core.designsystem.FormPrimaryMintButton
-import com.formcore.core.designsystem.FormSegmentedControl
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.TabularMetricStyle
+import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.CoreMath
 import com.formcore.core.domain.DateUtils
 import com.formcore.core.domain.DayProgressionPlan
@@ -102,12 +103,17 @@ fun ProgramsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = FormTheme.colors
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(colors.canvasBg)
             .statusBarsPadding(),
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .miuixOverscroll(),
+        ) {
         // Header
         Column(
             modifier = Modifier
@@ -147,9 +153,9 @@ fun ProgramsScreen(
                         Text(
                             text = "Движок программ",
                             color = colors.textPrimary,
-                            fontSize = FormTheme.tokens.screenTitleSize,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.2).sp,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = (-0.3).sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -266,12 +272,46 @@ fun ProgramsScreen(
                         }
 
                         item(key = "detail_tabs") {
-                            FormSegmentedControl(
-                                options = ProgramsDetailTab.entries,
-                                selectedOption = state.selectedDetailTab,
-                                labelSelector = { it.labelRu },
-                                onSelectOption = viewModel::selectDetailTab,
-                            )
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                color = colors.surfaceCard,
+                                border = BorderStroke(1.dp, colors.borderSubtle),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    ProgramsDetailTab.entries.forEach { tab ->
+                                        val selected = state.selectedDetailTab == tab
+                                        Surface(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable { viewModel.selectDetailTab(tab) },
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = if (selected) colors.navActivePill else Color.Transparent,
+                                            border = if (selected) BorderStroke(1.dp, colors.mintGlowBorder) else null,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier.padding(vertical = 8.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text(
+                                                    text = tab.labelRu,
+                                                    color = if (selected) colors.mintPrimary else colors.textSecondary,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
 
                         when (state.selectedDetailTab) {
@@ -402,6 +442,7 @@ fun ProgramsScreen(
                 }
             }
         }
+    }
     }
 
     // Builder Sheet
@@ -677,15 +718,15 @@ private fun FilterTabChip(
     val colors = FormTheme.colors
     Surface(
         modifier = Modifier
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(11.dp))
             .clickable(onClick = onClick),
-        shape = CircleShape,
-        color = if (selected) colors.surfaceElevatedHover else colors.surfaceCard,
-        border = BorderStroke(1.dp, if (selected) colors.mintPrimary else colors.borderSubtle),
+        shape = RoundedCornerShape(11.dp),
+        color = if (selected) colors.navActivePill else colors.surfaceCard,
+        border = BorderStroke(1.dp, if (selected) colors.mintGlowBorder else colors.borderSubtle),
     ) {
         Text(
             text = label,
-            color = if (selected) Color.White else colors.textSecondary,
+            color = if (selected) colors.mintPrimary else colors.textSecondary,
             fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -755,10 +796,10 @@ private fun ProgramSelectorCard(
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onSelect),
         shape = RoundedCornerShape(18.dp),
-        color = if (isSelected) colors.surfaceElevatedHover else colors.surfaceCard,
+        color = if (isSelected) colors.navActivePill else colors.surfaceCard,
         border = BorderStroke(
             width = 1.dp,
-            color = if (isSelected) colors.mintPrimary else colors.borderSubtle,
+            color = if (isSelected) colors.mintGlowBorder else colors.borderSubtle,
         ),
     ) {
         Column(
@@ -1044,7 +1085,7 @@ private fun ProgramWeekdayMappingCard(
                     ) {
                         Text(
                             text = label,
-                            color = if (active) Color.White else colors.textSecondary,
+                            color = if (active) colors.canvasBg else colors.textSecondary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                         )
@@ -1104,12 +1145,12 @@ private fun ProgramWorkoutDayCard(
                     Icon(
                         imageVector = Icons.Rounded.PlayArrow,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = colors.canvasBg,
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
                         text = "Начать",
-                        color = Color.White,
+                        color = colors.canvasBg,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -1398,8 +1439,8 @@ private fun MesocycleTimelineCard(
                     .clip(RoundedCornerShape(12.dp))
                     .clickable { onSelectWeek(w.weekNumber) },
                 shape = RoundedCornerShape(12.dp),
-                color = if (selected) colors.surfaceElevatedHover else colors.surfaceElevated,
-                border = BorderStroke(1.dp, if (selected) colors.mintPrimary else colors.borderSubtle),
+                color = if (selected) colors.navActivePill else colors.surfaceElevated,
+                border = BorderStroke(1.dp, if (selected) colors.mintGlowBorder else colors.borderSubtle),
             ) {
                 Row(
                     modifier = Modifier
@@ -1411,7 +1452,7 @@ private fun MesocycleTimelineCard(
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = w.headlineRu,
-                            color = if (selected) Color.White else colors.textPrimary,
+                            color = if (selected) colors.mintPrimary else colors.textPrimary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                         )
@@ -1534,11 +1575,18 @@ private fun ProgressionConfiguratorCard(
                     fontSize = 10.sp,
                 )
             }
-            FormMiuixSwitch(
+            Switch(
                 checked = prog.autoApplyBodyweightExternalLoad,
                 onCheckedChange = { checked ->
                     onUpdateProgression(prog.copy(autoApplyBodyweightExternalLoad = checked))
                 },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = colors.canvasBg,
+                    checkedTrackColor = colors.mintPrimary,
+                    uncheckedThumbColor = colors.textSecondary,
+                    uncheckedTrackColor = colors.surfaceElevated,
+                    uncheckedBorderColor = colors.borderElevated,
+                ),
             )
         }
 
@@ -1797,7 +1845,7 @@ private fun AdherenceSummaryCard(
                             ) {
                                 Text(
                                     text = "Наверстать",
-                                    color = Color.White,
+                                    color = colors.canvasBg,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),

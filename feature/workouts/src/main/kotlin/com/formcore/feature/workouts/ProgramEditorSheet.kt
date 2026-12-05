@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormTheme
+import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.MuscleNormalizer
 import com.formcore.core.model.ExerciseLibraryItem
 import com.formcore.core.model.MuscleGroup
@@ -94,6 +95,7 @@ internal fun ProgramEditorSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .miuixOverscroll(allowTop = false)
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -364,8 +366,8 @@ internal fun ProgramEditorSheet(
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable { pickerTargetDayIndex = dayIdx },
                             shape = RoundedCornerShape(12.dp),
-                            color = colors.surfaceElevatedHover,
-                            border = BorderStroke(1.dp, colors.borderElevated),
+                            color = colors.navActivePill,
+                            border = BorderStroke(1.dp, colors.mintGlowBorder),
                         ) {
                             Row(
                                 modifier = Modifier.padding(vertical = 10.dp),

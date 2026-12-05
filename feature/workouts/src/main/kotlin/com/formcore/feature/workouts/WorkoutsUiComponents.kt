@@ -29,6 +29,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -40,7 +42,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.formcore.core.designsystem.FormMiuixSwitch
 import com.formcore.core.designsystem.FormTheme
 
 internal val WORKOUT_GOALS_PRESETS: List<String> = listOf(
@@ -100,8 +101,8 @@ internal fun EmeraldModalHeader(
                 Text(
                     text = title,
                     color = colors.emeraldTextPrimary,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Black,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -210,8 +211,8 @@ internal fun EmeraldSelectChip(
     val colors = FormTheme.colors
     val isWarningAccent = accentColor == colors.warning || accentColor == colors.danger
     val container = when {
-        selected && isWarningAccent -> colors.surfaceElevatedHover
-        selected -> colors.surfaceElevatedHover
+        selected && isWarningAccent -> accentColor.copy(alpha = 0.14f)
+        selected -> colors.navActivePill
         inModalSheet -> colors.emeraldInset
         else -> colors.surfaceCard
     }
@@ -221,8 +222,7 @@ internal fun EmeraldSelectChip(
         else -> colors.borderSubtle
     }
     val textColor = when {
-        selected && isWarningAccent -> accentColor
-        selected -> Color.White
+        selected -> accentColor
         inModalSheet -> colors.emeraldTextSecondary
         else -> colors.textSecondary
     }
@@ -230,9 +230,9 @@ internal fun EmeraldSelectChip(
     Surface(
         modifier = modifier
             .defaultMinSize(minHeight = 36.dp)
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick),
-        shape = CircleShape,
+        shape = RoundedCornerShape(12.dp),
         color = container,
         border = BorderStroke(1.dp, border),
     ) {
@@ -280,7 +280,7 @@ internal fun WeekdayIndicesSelector(
             ) {
                 Text(
                     text = label,
-                    color = if (selected) Color.White else colors.emeraldTextSecondary,
+                    color = if (selected) colors.canvasBg else colors.emeraldTextSecondary,
                     fontSize = 12.sp,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 )
@@ -317,7 +317,7 @@ internal fun WeekdayNamesSelector(
             ) {
                 Text(
                     text = dayName,
-                    color = if (selected) Color.White else colors.emeraldTextSecondary,
+                    color = if (selected) colors.canvasBg else colors.emeraldTextSecondary,
                     fontSize = 12.sp,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 )
@@ -391,9 +391,16 @@ internal fun EmeraldSwitchRow(
                     )
                 }
             }
-            FormMiuixSwitch(
+            Switch(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = colors.canvasBg,
+                    checkedTrackColor = colors.mintPrimary,
+                    uncheckedThumbColor = colors.emeraldTextSecondary,
+                    uncheckedTrackColor = colors.emeraldCanvas,
+                    uncheckedBorderColor = colors.emeraldBorder,
+                ),
             )
         }
     }

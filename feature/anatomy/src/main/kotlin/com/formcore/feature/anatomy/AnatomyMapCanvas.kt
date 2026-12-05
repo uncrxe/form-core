@@ -140,7 +140,7 @@ fun AnatomyMapCanvas(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(FormTheme.tokens.cardRadius))
+                .clip(RoundedCornerShape(18.dp))
                 .background(colors.surfaceCard),
             contentAlignment = Alignment.Center,
         ) {
@@ -343,7 +343,7 @@ fun AnatomyMapCanvas(
                             val titleLayout = textMeasurer.measure(
                                 text = selected.nameRu,
                                 style = TextStyle(
-                                    color = Color.White,
+                                    color = colors.textPrimary,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                 ),

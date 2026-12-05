@@ -559,6 +559,7 @@ fun ExerciseProgressionLineChart(
     val mintColor = colors.mintPrimary
     val surfaceBg = colors.surfaceCard
     val gridLineColor = colors.borderSubtle
+    val textPrimaryColor = colors.textPrimary
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
@@ -722,7 +723,7 @@ fun ExerciseProgressionLineChart(
                             style = Stroke(width = if (isSelected) 2.5.dp.toPx() else 2.dp.toPx()),
                         )
                         drawCircle(
-                            color = if (isSelected) Color.White else mintColor,
+                            color = if (isSelected) textPrimaryColor else mintColor,
                             radius = if (isSelected) 2.5.dp.toPx() else 1.8.dp.toPx(),
                             center = pt,
                         )

@@ -114,6 +114,7 @@ import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.TabularMetricStyle
+import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.ActiveWorkoutEngine
 import com.formcore.core.domain.CoreMath
 import com.formcore.core.domain.MuscleNormalizer
@@ -413,18 +414,18 @@ fun ActiveWorkoutPlayerScreen(
                 val isSkipped = ex.skipped == true
                 val allDone = !isSkipped && ex.sets.isNotEmpty() && ex.sets.all { it.completed }
                 val bgColor = when {
-                    isSelected -> colors.surfaceElevatedHover
+                    isSelected -> colors.navActivePill
                     allDone -> colors.surfaceElevated
                     isSkipped -> colors.inspectorSkippedBg
                     else -> colors.surfaceCard
                 }
                 val borderColor = when {
-                    isSelected -> colors.mintPrimary
+                    isSelected -> colors.mintGlowBorder
                     allDone -> colors.borderElevated
                     else -> colors.borderSubtle
                 }
                 val labelColor = when {
-                    isSelected -> Color.White
+                    isSelected -> colors.mintPrimary
                     allDone -> colors.mintSoft
                     isSkipped -> colors.textSecondary
                     else -> colors.textPrimary
@@ -541,6 +542,7 @@ fun ActiveWorkoutPlayerScreen(
         Column(
             modifier = Modifier
                 .weight(1f)
+                .miuixOverscroll()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -586,7 +588,7 @@ fun ActiveWorkoutPlayerScreen(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     FormPrimaryMintButton(onClick = onOpenAddExerciseSheet) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White)
+                        Icon(Icons.Rounded.Add, contentDescription = null, tint = colors.canvasBg)
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Добавить упражнение", fontWeight = FontWeight.ExtraBold)
                     }
@@ -1076,8 +1078,8 @@ fun ActiveWorkoutPlayerScreen(
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable { onStartRestTimer(currentIdx) },
                             shape = RoundedCornerShape(14.dp),
-                            color = colors.surfaceElevatedHover,
-                            border = BorderStroke(1.dp, colors.borderElevated),
+                            color = colors.navActivePill,
+                            border = BorderStroke(1.dp, colors.mintGlowBorder),
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -1333,7 +1335,9 @@ fun ActiveWorkoutPlayerScreen(
             },
             text = {
                 Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    modifier = Modifier
+                        .miuixOverscroll()
+                        .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(
@@ -1549,7 +1553,7 @@ private fun PlayerTopHeaderBar(
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = colors.mintPrimary,
-                contentColor = Color.White,
+                contentColor = colors.canvasBg,
             ),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         ) {
@@ -1677,7 +1681,7 @@ private fun ActiveSetRowCard(
                 ) {
                     Text(
                         text = "${setIndex + 1}",
-                        color = if (set.completed) Color.White else colors.textPrimary,
+                        color = if (set.completed) colors.canvasBg else colors.textPrimary,
                         style = TabularMetricStyle.copy(
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
@@ -1865,7 +1869,7 @@ private fun ActiveSetRowCard(
                     Icon(
                         imageVector = Icons.Rounded.Check,
                         contentDescription = if (set.completed) "Снять отметку подхода" else "Отметить подход выполненным",
-                        tint = if (set.completed) Color.White else colors.textSecondary,
+                        tint = if (set.completed) colors.canvasBg else colors.textSecondary,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -2117,7 +2121,7 @@ private fun FooterNavButton(
         else -> colors.surfaceElevated
     }
     val content = when {
-        highlighted -> Color.White
+        highlighted -> colors.canvasBg
         enabled -> colors.textPrimary
         else -> colors.textSecondary.copy(alpha = 0.45f)
     }
@@ -2274,6 +2278,7 @@ private fun ExerciseJumpBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .miuixOverscroll(allowTop = false)
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -2300,10 +2305,10 @@ private fun ExerciseJumpBottomSheet(
                             .clip(RoundedCornerShape(14.dp))
                             .clickable { onSelectIndex(idx) },
                         shape = RoundedCornerShape(14.dp),
-                        color = if (isCurrent) colors.surfaceElevatedHover else colors.emeraldInset,
+                        color = if (isCurrent) colors.navActivePill else colors.emeraldInset,
                         border = BorderStroke(
                             1.dp,
-                            if (isCurrent) colors.mintPrimary else colors.emeraldBorder,
+                            if (isCurrent) colors.mintGlowBorder else colors.emeraldBorder,
                         ),
                     ) {
                         Row(
@@ -2352,7 +2357,7 @@ private fun ExerciseJumpBottomSheet(
             }
 
             FormPrimaryMintButton(onClick = onOpenAddExercise) {
-                Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White)
+                Icon(Icons.Rounded.Add, contentDescription = null, tint = colors.canvasBg)
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("Добавить упражнение из каталога", fontWeight = FontWeight.ExtraBold)
             }
@@ -2393,6 +2398,7 @@ private fun AddExerciseToWorkoutBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .miuixOverscroll(allowTop = false)
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -2534,7 +2540,9 @@ private fun FinishWorkoutSummaryDialog(
         ) {
             FormEmeraldSheetCard {
                 Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    modifier = Modifier
+                        .miuixOverscroll()
+                        .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     EmeraldModalHeader(
@@ -2834,7 +2842,7 @@ fun WorkoutCompletionDialog(
                                     Box(contentAlignment = Alignment.Center) {
                                         Text(
                                             text = "$score",
-                                            color = if (active) Color.White else colors.emeraldTextPrimary,
+                                            color = if (active) colors.canvasBg else colors.emeraldTextPrimary,
                                             fontSize = 16.sp,
                                             fontWeight = FontWeight.ExtraBold,
                                         )

@@ -173,6 +173,7 @@ fun EditWorkoutSessionModalSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .miuixOverscroll(allowTop = false)
                     .verticalScroll(rememberScrollState())
                     .navigationBarsPadding()
                     .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
@@ -340,12 +341,12 @@ fun EditWorkoutSessionModalSheet(
                             Icon(
                                 imageVector = Icons.Rounded.Add,
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = colors.canvasBg,
                                 modifier = Modifier.size(16.dp),
                             )
                             Text(
                                 text = "Добавить упражнение",
-                                color = Color.White,
+                                color = colors.canvasBg,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -1018,6 +1019,7 @@ private fun EditSessionExerciseCatalogPicker(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .miuixOverscroll(allowTop = false)
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),

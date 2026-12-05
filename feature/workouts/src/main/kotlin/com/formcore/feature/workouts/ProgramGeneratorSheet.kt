@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormTheme
+import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.GeneratorParams
 import com.formcore.core.domain.HealthRestrictionPresets
 import com.formcore.core.domain.MuscleNormalizer
@@ -122,6 +123,7 @@ internal fun ProgramGeneratorSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .miuixOverscroll(allowTop = false)
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -413,7 +415,7 @@ internal fun ProgramGeneratorSheet(
             ) {
                 if (isGenerating) {
                     CircularProgressIndicator(
-                        color = Color.White,
+                        color = colors.canvasBg,
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(18.dp),
                     )
@@ -427,7 +429,7 @@ internal fun ProgramGeneratorSheet(
                     Icon(
                         imageVector = Icons.Rounded.Bolt,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = colors.canvasBg,
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))

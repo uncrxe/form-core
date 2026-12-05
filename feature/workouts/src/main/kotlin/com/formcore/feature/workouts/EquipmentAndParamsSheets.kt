@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormTheme
+import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.HealthRestrictionPresets
 import com.formcore.core.domain.MuscleNormalizer
 import com.formcore.core.model.EquipmentCategory
@@ -74,6 +75,7 @@ internal fun EquipmentSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .miuixOverscroll(allowTop = false)
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -117,10 +119,10 @@ internal fun EquipmentSheet(
                 val isSelected = item.selected || item.owned == true
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = if (isSelected) colors.surfaceElevatedHover else colors.emeraldInset,
+                    color = if (isSelected) colors.inspectorCompletedBg else colors.emeraldInset,
                     border = BorderStroke(
                         1.dp,
-                        if (isSelected) colors.mintPrimary else colors.emeraldBorder,
+                        if (isSelected) colors.mintGlowBorder else colors.emeraldBorder,
                     ),
                 ) {
                     Column(
@@ -315,6 +317,7 @@ internal fun UserParametersSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .miuixOverscroll(allowTop = false)
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp),

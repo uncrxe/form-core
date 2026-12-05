@@ -87,11 +87,11 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.formcore.core.designsystem.EditWorkoutSessionModalSheet
 import com.formcore.core.designsystem.FormPrimaryMintButton
-import com.formcore.core.designsystem.FormSegmentedControl
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.SharedSportSessionSheetContent
 import com.formcore.core.designsystem.TabularMetricStyle
+import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.AdaptiveLoadAnalysis
 import com.formcore.core.domain.AdaptiveLoadOverallStatus
 import com.formcore.core.domain.DateUtils
@@ -140,12 +140,17 @@ fun StatisticsScreen(
         }
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(colors.canvasBg)
             .statusBarsPadding(),
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .miuixOverscroll(),
+        ) {
         // Header + SubTab Switcher
         Column(
             modifier = Modifier
@@ -162,9 +167,9 @@ fun StatisticsScreen(
                     Text(
                         text = "Статистика и история",
                         color = colors.textPrimary,
-                        fontSize = FormTheme.tokens.screenTitleSize,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.2).sp,
+                        fontSize = 23.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = (-0.4).sp,
                     )
                     Text(
                         text = "Объём, прогресс весов, PR и журнал тренировок",
@@ -236,12 +241,46 @@ fun StatisticsScreen(
             }
 
             // Segmented SubTab Switcher: Аналитика | История
-            FormSegmentedControl(
-                options = StatisticsSubTab.entries,
-                selectedOption = state.activeSubTab,
-                labelSelector = { it.labelRu },
-                onSelectOption = viewModel::onSelectSubTab,
-            )
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = colors.surfaceCard,
+                border = BorderStroke(1.dp, colors.borderSubtle),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    StatisticsSubTab.entries.forEach { tab ->
+                        val selected = state.activeSubTab == tab
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { viewModel.onSelectSubTab(tab) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) colors.navActivePill else Color.Transparent,
+                            border = if (selected) BorderStroke(1.dp, colors.mintGlowBorder) else null,
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = tab.labelRu,
+                                    color = if (selected) colors.mintPrimary else colors.textSecondary,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         when (state.activeSubTab) {
@@ -279,6 +318,7 @@ fun StatisticsScreen(
                 )
             }
         }
+    }
     }
 
     // Exercise Selector Sheet
@@ -655,21 +695,21 @@ private fun PeriodSelectorRow(
         StatisticsPeriod.entries.forEach { period ->
             val isSelected = period == selected
             Surface(
-                shape = CircleShape,
-                color = if (isSelected) colors.surfaceElevatedHover else colors.surfaceCard,
+                shape = RoundedCornerShape(12.dp),
+                color = if (isSelected) colors.inspectorCompletedBg else colors.surfaceCard,
                 border = BorderStroke(
                     width = 1.dp,
-                    color = if (isSelected) colors.mintPrimary else colors.borderSubtle,
+                    color = if (isSelected) colors.mintGlowBorder else colors.borderSubtle,
                 ),
                 modifier = Modifier
-                    .clip(CircleShape)
+                    .clip(RoundedCornerShape(12.dp))
                     .clickable { onSelect(period) },
             ) {
                 Text(
                     text = period.labelRu,
-                    color = if (isSelected) Color.White else colors.textSecondary,
+                    color = if (isSelected) colors.mintPrimary else colors.textSecondary,
                     fontSize = 12.sp,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                 )
             }
@@ -1168,21 +1208,21 @@ private fun ExerciseProgressionCard(
             availableMetrics.forEach { metric ->
                 val isSelected = metric == selectedMetric
                 Surface(
-                    shape = CircleShape,
-                    color = if (isSelected) colors.surfaceElevatedHover else colors.surfaceElevated,
+                    shape = RoundedCornerShape(11.dp),
+                    color = if (isSelected) colors.inspectorCompletedBg else colors.surfaceElevated,
                     border = BorderStroke(
                         1.dp,
-                        if (isSelected) colors.mintPrimary else colors.borderSubtle,
+                        if (isSelected) colors.mintGlowBorder else colors.borderSubtle,
                     ),
                     modifier = Modifier
-                        .clip(CircleShape)
+                        .clip(RoundedCornerShape(11.dp))
                         .clickable { onSelectMetric(metric) },
                 ) {
                     Text(
                         text = metric.labelRu,
-                        color = if (isSelected) Color.White else colors.textSecondary,
+                        color = if (isSelected) colors.mintPrimary else colors.textSecondary,
                         fontSize = 11.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     )
                 }
@@ -1859,7 +1899,7 @@ private fun StatisticsAdaptiveBanner(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(FormTheme.tokens.cardRadius),
+        shape = RoundedCornerShape(22.dp),
         color = colors.surfaceCard,
         border = BorderStroke(1.dp, borderColor),
     ) {
@@ -1916,13 +1956,13 @@ private fun StatisticsAdaptiveBanner(
                     Icon(
                         imageVector = Icons.Rounded.Check,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = colors.canvasBg,
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Принять",
-                        color = Color.White,
+                        color = colors.canvasBg,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -2098,14 +2138,14 @@ private fun HistorySubTabContent(
                             val isSelected = state.historySportTypeFilter == sportType
                             val def = SportDefinitions.of(sportType)
                             Surface(
-                                shape = CircleShape,
-                                color = if (isSelected) colors.surfaceElevatedHover else colors.surfaceCard,
+                                shape = RoundedCornerShape(11.dp),
+                                color = if (isSelected) colors.inspectorCompletedBg else colors.surfaceCard,
                                 border = BorderStroke(
                                     1.dp,
-                                    if (isSelected) colors.mintPrimary else colors.borderSubtle,
+                                    if (isSelected) colors.mintGlowBorder else colors.borderSubtle,
                                 ),
                                 modifier = Modifier
-                                    .clip(CircleShape)
+                                    .clip(RoundedCornerShape(11.dp))
                                     .clickable { onSelectSportType(sportType) },
                             ) {
                                 Row(
@@ -2121,9 +2161,9 @@ private fun HistorySubTabContent(
                                     )
                                     Text(
                                         text = def.nameRu,
-                                        color = if (isSelected) Color.White else colors.textSecondary,
+                                        color = if (isSelected) colors.mintPrimary else colors.textSecondary,
                                         fontSize = 11.sp,
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                     )
                                 }
                             }
@@ -2236,18 +2276,18 @@ private fun FilterChipPill(
 ) {
     val colors = FormTheme.colors
     Surface(
-        shape = CircleShape,
-        color = if (selected) colors.surfaceElevatedHover else colors.surfaceCard,
-        border = BorderStroke(1.dp, if (selected) colors.mintPrimary else colors.borderSubtle),
+        shape = RoundedCornerShape(11.dp),
+        color = if (selected) colors.inspectorCompletedBg else colors.surfaceCard,
+        border = BorderStroke(1.dp, if (selected) colors.mintGlowBorder else colors.borderSubtle),
         modifier = Modifier
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(11.dp))
             .clickable(onClick = onClick),
     ) {
         Text(
             text = text,
-            color = if (selected) Color.White else colors.textSecondary,
+            color = if (selected) colors.mintPrimary else colors.textSecondary,
             fontSize = 11.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
         )
     }
@@ -2595,6 +2635,7 @@ private fun ExercisePickerSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .miuixOverscroll(allowTop = false)
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -2666,10 +2707,10 @@ private fun ExercisePickerSheetContent(
                 val isSelected = name.equals(selectedExercise, ignoreCase = true)
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (isSelected) colors.surfaceElevatedHover else colors.emeraldCardTop,
+                    color = if (isSelected) colors.inspectorCompletedBg else colors.emeraldCardTop,
                     border = BorderStroke(
                         1.dp,
-                        if (isSelected) colors.mintPrimary else colors.emeraldBorder,
+                        if (isSelected) colors.mintGlowBorder else colors.emeraldBorder,
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2683,9 +2724,9 @@ private fun ExercisePickerSheetContent(
                     ) {
                         Text(
                             text = name,
-                            color = if (isSelected) Color.White else colors.emeraldTextPrimary,
+                            color = if (isSelected) colors.mintPrimary else colors.emeraldTextPrimary,
                             fontSize = 13.sp,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -2721,6 +2762,7 @@ private fun StrengthSessionDetailsSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .miuixOverscroll(allowTop = false)
             .verticalScroll(rememberScrollState())
             .navigationBarsPadding()
             .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
@@ -2932,11 +2974,11 @@ private fun StrengthSessionDetailsSheetContent(
                         )
                     }
                     Surface(
-                        shape = CircleShape,
-                        color = colors.surfaceElevatedHover,
-                        border = BorderStroke(1.dp, colors.mintPrimary),
+                        shape = RoundedCornerShape(11.dp),
+                        color = colors.sportActionBg,
+                        border = BorderStroke(1.dp, colors.sportActionBorder),
                         modifier = Modifier
-                            .clip(CircleShape)
+                            .clip(RoundedCornerShape(11.dp))
                             .clickable { onInspectExercise(ex.name) },
                     ) {
                         Row(
@@ -2947,14 +2989,14 @@ private fun StrengthSessionDetailsSheetContent(
                             Icon(
                                 imageVector = Icons.Rounded.ShowChart,
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = colors.mintPrimary,
                                 modifier = Modifier.size(13.dp),
                             )
                             Text(
                                 text = "График",
-                                color = Color.White,
+                                color = colors.mintPrimary,
                                 fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                             )
                         }
                     }
@@ -3044,6 +3086,7 @@ private fun SportSessionDetailsSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .miuixOverscroll(allowTop = false)
             .verticalScroll(rememberScrollState())
             .navigationBarsPadding()
             .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),

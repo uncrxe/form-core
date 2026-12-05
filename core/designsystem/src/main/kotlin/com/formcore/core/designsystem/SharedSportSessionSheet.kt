@@ -39,6 +39,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -167,6 +169,7 @@ fun SharedSportSessionSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .miuixOverscroll(allowTop = false)
             .verticalScroll(rememberScrollState())
             .navigationBarsPadding()
             .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
@@ -458,11 +461,16 @@ fun SharedSportSessionSheetContent(
                         }
                     }
 
-                    FormMiuixSlider(
+                    Slider(
                         value = rpe.toFloat(),
                         onValueChange = { rpe = it.toInt().coerceIn(1, 10) },
                         valueRange = 1f..10f,
-                        step = 1f,
+                        steps = 8,
+                        colors = SliderDefaults.colors(
+                            thumbColor = colors.mintPrimary,
+                            activeTrackColor = colors.mintPrimary,
+                            inactiveTrackColor = colors.surfaceElevated,
+                        ),
                     )
                 }
 

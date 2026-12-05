@@ -46,6 +46,7 @@ import com.formcore.core.designsystem.FormEmeraldSheetCard
 import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.TabularMetricStyle
+import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.DateUtils
 import com.formcore.core.model.ActivityIntensity
 import com.formcore.core.model.CalendarDayStatus
@@ -83,6 +84,7 @@ fun DayDetailsSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .miuixOverscroll(allowTop = false)
             .verticalScroll(rememberScrollState())
             .navigationBarsPadding()
             .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
@@ -307,7 +309,7 @@ fun DayDetailsSheetContent(
                                 ) {
                                     Text(
                                         text = "Начать",
-                                        color = Color.White,
+                                        color = colors.canvasBg,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -319,11 +321,12 @@ fun DayDetailsSheetContent(
                                         .clip(RoundedCornerShape(10.dp))
                                         .clickable { onAddSportSession(dateStr) },
                                     shape = RoundedCornerShape(10.dp),
-                                    color = colors.surfaceElevatedHover,
+                                    color = colors.navActivePill,
+                                    border = BorderStroke(1.dp, colors.mintGlowBorder),
                                 ) {
                                     Text(
                                         text = "Записать",
-                                        color = Color.White,
+                                        color = colors.mintPrimary,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -711,7 +714,7 @@ fun DayDetailsSheetContent(
                 Icon(
                     imageVector = Icons.Rounded.PlayArrow,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = colors.canvasBg,
                     modifier = Modifier.size(16.dp),
                 )
                 Spacer(modifier = Modifier.width(4.dp))
