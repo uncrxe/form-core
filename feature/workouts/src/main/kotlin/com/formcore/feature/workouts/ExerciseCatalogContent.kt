@@ -67,6 +67,7 @@ import com.formcore.core.designsystem.FormSheetTextField
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.FormTokens
+import com.formcore.core.designsystem.formBottomNavContentPadding
 import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.MuscleNormalizer
 import com.formcore.core.model.EQUIPMENT_OPTIONS_CONFIG
@@ -99,7 +100,7 @@ internal fun ExerciseCatalogContent(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = formBottomNavContentPadding()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(key = "catalog_controls") {

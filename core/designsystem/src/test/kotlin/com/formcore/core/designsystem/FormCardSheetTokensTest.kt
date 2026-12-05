@@ -36,4 +36,11 @@ class FormCardSheetTokensTest {
         assertTrue(FormTokens.listRowMinHeight.value in 52f..60f)
         assertTrue(FormTokens.tileMinHeight.value in 44f..52f)
     }
+
+    @Test
+    fun `floating bottom nav capsule tokens match specification`() {
+        assertEquals(64f, FormTokens.bottomNavHeight.value, 0.01f)
+        assertEquals(16f, FormTokens.bottomNavHorizontalMargin.value, 0.01f)
+        assertEquals(12f, FormTokens.bottomNavBottomMargin.value, 0.01f)
+    }
 }

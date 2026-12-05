@@ -94,6 +94,7 @@ import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.SharedSportSessionSheetContent
 import com.formcore.core.designsystem.TabularMetricStyle
+import com.formcore.core.designsystem.formBottomNavContentPadding
 import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.AdaptiveLoadAnalysis
 import com.formcore.core.domain.AdaptiveLoadOverallStatus
@@ -450,7 +451,7 @@ private fun AnalyticsSubTabContent(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = formBottomNavContentPadding()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (!state.isLoading && !state.hasAnyCompletedData) {
@@ -1983,7 +1984,7 @@ private fun HistorySubTabContent(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = formBottomNavContentPadding()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // Search + Filters Card

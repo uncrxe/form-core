@@ -17,13 +17,19 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -635,6 +641,12 @@ data class FormNavTabItem<T>(
 )
 
 @Composable
+fun formBottomNavContentPadding(extraSpacing: Dp = 12.dp): Dp {
+    val navBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    return FormTokens.bottomNavHeight + FormTokens.bottomNavBottomMargin + navBarInset + extraSpacing
+}
+
+@Composable
 fun <T> FormBottomNavigationBar(
     tabs: List<FormNavTabItem<T>>,
     currentRoute: T,
@@ -646,17 +658,26 @@ fun <T> FormBottomNavigationBar(
     val isDenseBar = tabs.size >= 5
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(
+                start = FormTokens.bottomNavHorizontalMargin,
+                end = FormTokens.bottomNavHorizontalMargin,
+                bottom = FormTokens.bottomNavBottomMargin,
+            )
+            .height(FormTokens.bottomNavHeight),
         color = colors.surfaceCard,
         border = BorderStroke(1.dp, colors.borderSubtle),
-        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+        shape = CircleShape,
+        shadowElevation = FormTokens.bottomNavShadowElevation,
+        tonalElevation = 0.dp,
     ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = if (isDenseBar) 6.dp else 10.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                .fillMaxSize()
+                .padding(horizontal = if (isDenseBar) 6.dp else 10.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (isDenseBar) 2.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             tabs.forEach { tab ->
@@ -670,12 +691,13 @@ fun <T> FormBottomNavigationBar(
                 Column(
                     modifier = Modifier
                         .weight(1f)
+                        .fillMaxHeight()
                         .defaultMinSize(minHeight = 48.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(CircleShape)
                         .background(if (isSelected) colors.navActivePill else Color.Transparent)
                         .then(
                             if (isSelected) {
-                                Modifier.border(1.dp, colors.mintGlowBorder, RoundedCornerShape(14.dp))
+                                Modifier.border(1.dp, colors.mintGlowBorder, CircleShape)
                             } else {
                                 Modifier
                             },
@@ -684,9 +706,9 @@ fun <T> FormBottomNavigationBar(
                             role = Role.Tab,
                             onClick = { onSelectTab(tab.route) },
                         )
-                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                        .padding(horizontal = 2.dp, vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                 ) {
                     Icon(
                         imageVector = if (isSelected) tab.selectedIcon else tab.icon,

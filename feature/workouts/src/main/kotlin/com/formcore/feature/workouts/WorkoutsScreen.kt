@@ -90,6 +90,7 @@ import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.TabularMetricStyle
+import com.formcore.core.designsystem.formBottomNavContentPadding
 import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.MuscleNormalizer
 import com.formcore.core.domain.StartingWeightRecommendation
@@ -695,7 +696,7 @@ private fun ProgramsSubTabContent(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = formBottomNavContentPadding()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // Quick creation tools bar

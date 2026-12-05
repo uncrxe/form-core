@@ -67,6 +67,7 @@ import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.LocalReducedMotion
 import com.formcore.core.designsystem.TabularMetricStyle
+import com.formcore.core.designsystem.formBottomNavContentPadding
 import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.EquipmentPreset
 import com.formcore.core.domain.ProfileEngine
@@ -100,7 +101,7 @@ fun ProfileScreen(
                 start = 16.dp,
                 end = 16.dp,
                 top = 12.dp,
-                bottom = 112.dp,
+                bottom = formBottomNavContentPadding(),
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {

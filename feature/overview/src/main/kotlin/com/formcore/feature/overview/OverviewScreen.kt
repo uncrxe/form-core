@@ -53,6 +53,7 @@ import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.TabularMetricStyle
+import com.formcore.core.designsystem.formBottomNavContentPadding
 import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.model.SportType
 import com.formcore.core.model.WorkoutSessionStatus
@@ -74,7 +75,7 @@ fun OverviewScreen(
             .background(colors.canvasBg)
             .statusBarsPadding()
             .miuixOverscroll(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = formBottomNavContentPadding()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // 1. Header: FORM + glowing mint dot + localized date
