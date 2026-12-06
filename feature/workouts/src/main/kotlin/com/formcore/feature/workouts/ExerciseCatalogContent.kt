@@ -69,6 +69,7 @@ import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.formBottomNavContentPadding
 import com.formcore.core.designsystem.miuixOverscroll
+import com.formcore.core.designsystem.preventParentHorizontalSwipe
 import com.formcore.core.domain.MuscleNormalizer
 import com.formcore.core.model.EQUIPMENT_OPTIONS_CONFIG
 import com.formcore.core.model.EquipmentCategory
@@ -202,7 +203,10 @@ internal fun ExerciseCatalogContent(
                 }
 
                 // Category chips
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(
+                    modifier = Modifier.preventParentHorizontalSwipe(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     item(key = "cat_all") {
                         EmeraldSelectChip(
                             label = "Все (${state.allCatalogExercises.size})",
@@ -225,7 +229,10 @@ internal fun ExerciseCatalogContent(
 
                 // Subcategory chips
                 if (state.availableSubCategories.isNotEmpty()) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(
+                        modifier = Modifier.preventParentHorizontalSwipe(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         item(key = "sub_all") {
                             EmeraldSelectChip(
                                 label = "Все подгруппы",

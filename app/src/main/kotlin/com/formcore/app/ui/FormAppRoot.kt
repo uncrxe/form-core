@@ -1,80 +1,99 @@
 package com.formcore.app.ui
 
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.navigation.NavDestination.Companion.hasRoute
-import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.navigation.compose.rememberNavController
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.formcore.app.navigation.AnatomyRoute
 import com.formcore.app.navigation.FORM_MAIN_TABS
 import com.formcore.app.navigation.FormDestination
 import com.formcore.app.navigation.OverviewRoute
 import com.formcore.app.navigation.ProfileRoute
-import com.formcore.app.navigation.ProgramsRoute
 import com.formcore.app.navigation.StatisticsRoute
 import com.formcore.app.navigation.WorkoutsRoute
+import com.formcore.app.navigation.routeForTabIndex
+import com.formcore.app.navigation.tabIndexForRoute
 import com.formcore.core.designsystem.FormBottomNavigationBar
 import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormTheme
+import com.formcore.core.designsystem.LocalReducedMotion
 import com.formcore.feature.anatomy.AnatomyScreen
 import com.formcore.feature.overview.OverviewScreen
 import com.formcore.feature.profile.ProfileScreen
-import com.formcore.feature.programs.ProgramsScreen
 import com.formcore.feature.statistics.StatisticsScreen
 import com.formcore.feature.statistics.StatisticsSubTab
+import com.formcore.feature.workouts.ActiveWorkoutPlayerOverlay
 import com.formcore.feature.workouts.WorkoutsExternalRequest
 import com.formcore.feature.workouts.WorkoutsScreen
+import com.formcore.feature.workouts.WorkoutsViewModel
+import kotlinx.coroutines.launch
 
 @Composable
-fun FormAppRoot(modifier: Modifier = Modifier) {
-    val navController = rememberNavController()
-    val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentDestination = backStackEntry?.destination
+fun FormAppRoot(
+    modifier: Modifier = Modifier,
+    workoutsViewModel: WorkoutsViewModel = hiltViewModel(),
+) {
     val colors = FormTheme.colors
-    var isWorkoutPlayerOpen by remember { mutableStateOf(false) }
+    val reducedMotion = LocalReducedMotion.current
+    val coroutineScope = rememberCoroutineScope()
+    val pagerState = rememberPagerState(
+        initialPage = 0,
+        pageCount = { FORM_MAIN_TABS.size },
+    )
+    val workoutsState by workoutsViewModel.uiState.collectAsStateWithLifecycle()
+    val isWorkoutPlayerOpen = workoutsState.isPlayerOpen && workoutsState.activePlayerState != null
+    val isCompletionDialogOpen = workoutsState.completedSummarySession != null
+    val isSwipeBlockedByOverlay = isWorkoutPlayerOpen || isCompletionDialogOpen
+
     var nextExternalRequestId by remember { mutableLongStateOf(1L) }
     var pendingWorkoutsRequest by remember { mutableStateOf<WorkoutsExternalRequest?>(null) }
     var pendingStatisticsSubTab by remember { mutableStateOf<StatisticsSubTab?>(null) }
 
-    val isInProgramsEngine = currentDestination?.hasRoute<ProgramsRoute>() == true
-    val activeTab: FormDestination = when {
-        currentDestination?.hasRoute<WorkoutsRoute>() == true -> WorkoutsRoute
-        currentDestination?.hasRoute<AnatomyRoute>() == true -> AnatomyRoute
-        currentDestination?.hasRoute<StatisticsRoute>() == true -> StatisticsRoute
-        currentDestination?.hasRoute<ProfileRoute>() == true -> ProfileRoute
-        else -> OverviewRoute
+    val settledTab: FormDestination = routeForTabIndex(pagerState.settledPage)
+    val pageSnapSpec = remember(reducedMotion) {
+        if (reducedMotion) {
+            tween<Float>(durationMillis = 0)
+        } else {
+            FormMotion.enterTween(durationMs = 180)
+        }
     }
+    val pagerFlingBehavior = PagerDefaults.flingBehavior(
+        state = pagerState,
+        snapAnimationSpec = pageSnapSpec,
+    )
 
     fun navigateToTab(route: FormDestination) {
-        val navOptions: androidx.navigation.NavOptionsBuilder.() -> Unit = {
-            popUpTo(navController.graph.findStartDestination().id) {
-                saveState = true
+        val targetPage = tabIndexForRoute(route)
+        if (pagerState.currentPage == targetPage && pagerState.settledPage == targetPage) return
+        coroutineScope.launch {
+            if (reducedMotion) {
+                pagerState.scrollToPage(targetPage)
+            } else {
+                pagerState.animateScrollToPage(
+                    page = targetPage,
+                    animationSpec = pageSnapSpec,
+                )
             }
-            launchSingleTop = true
-            restoreState = true
         }
-        when (route) {
-            OverviewRoute -> navController.navigate(OverviewRoute, navOptions)
-            WorkoutsRoute -> navController.navigate(WorkoutsRoute, navOptions)
-            AnatomyRoute -> navController.navigate(AnatomyRoute, navOptions)
-            StatisticsRoute -> navController.navigate(StatisticsRoute, navOptions)
-            ProfileRoute -> navController.navigate(ProfileRoute, navOptions)
-            is ProgramsRoute -> navController.navigate(route)
-        }
+    }
+
+    BackHandler(enabled = pagerState.currentPage != 0 && !isSwipeBlockedByOverlay) {
+        navigateToTab(OverviewRoute)
     }
 
     Box(
@@ -82,91 +101,87 @@ fun FormAppRoot(modifier: Modifier = Modifier) {
             .fillMaxSize()
             .background(colors.canvasBg),
     ) {
-        NavHost(
-            navController = navController,
-            startDestination = OverviewRoute,
+        HorizontalPager(
+            state = pagerState,
+            beyondViewportPageCount = 1,
+            userScrollEnabled = !isSwipeBlockedByOverlay,
+            flingBehavior = pagerFlingBehavior,
+            key = { pageIndex -> FORM_MAIN_TABS[pageIndex].route::class.qualifiedName ?: pageIndex },
             modifier = Modifier.fillMaxSize(),
-            enterTransition = { fadeIn(FormMotion.enterTween(190)) },
-            exitTransition = { fadeOut(FormMotion.exitTween(110)) },
-        ) {
-            composable<OverviewRoute> {
-                OverviewScreen(
-                    onCreateProgram = {
-                        val reqId = nextExternalRequestId++
-                        pendingWorkoutsRequest = WorkoutsExternalRequest.CreateProgram(requestId = reqId)
-                        navigateToTab(WorkoutsRoute)
-                    },
-                    onQuickStartWorkout = { dateIso ->
-                        val reqId = nextExternalRequestId++
-                        pendingWorkoutsRequest = WorkoutsExternalRequest.QuickStart(
-                            requestId = reqId,
-                            dateIso = dateIso,
-                        )
-                        navigateToTab(WorkoutsRoute)
-                    },
-                    onStartPlannedWorkout = { programId, dayId, dateIso ->
-                        val reqId = nextExternalRequestId++
-                        pendingWorkoutsRequest = WorkoutsExternalRequest.StartPlannedWorkout(
-                            requestId = reqId,
-                            programId = programId,
-                            dayId = dayId,
-                            dateIso = dateIso,
-                        )
-                        navigateToTab(WorkoutsRoute)
-                    },
-                )
-            }
-            composable<WorkoutsRoute> {
-                WorkoutsScreen(
-                    onPlayerVisibilityChanged = { open -> isWorkoutPlayerOpen = open },
-                    externalRequest = pendingWorkoutsRequest,
-                    onConsumeExternalRequest = { pendingWorkoutsRequest = null },
-                    onOpenProgramEngine = { programId ->
-                        navController.navigate(ProgramsRoute(programId = programId))
-                    },
-                    onGoToHistory = {
-                        pendingStatisticsSubTab = StatisticsSubTab.HISTORY
-                        navigateToTab(StatisticsRoute)
-                    },
-                )
-            }
-            composable<ProgramsRoute> {
-                ProgramsScreen(
-                    onBack = { navController.popBackStack() },
-                    onStartWorkoutDay = { programId, dayId, dateIso ->
-                        val reqId = nextExternalRequestId++
-                        pendingWorkoutsRequest = WorkoutsExternalRequest.StartPlannedWorkout(
-                            requestId = reqId,
-                            programId = programId,
-                            dayId = dayId,
-                            dateIso = dateIso,
-                        )
-                        navigateToTab(WorkoutsRoute)
-                    },
-                )
-            }
-            composable<AnatomyRoute> {
-                AnatomyScreen()
-            }
-            composable<StatisticsRoute> {
-                StatisticsScreen(
-                    requestedSubTab = pendingStatisticsSubTab,
-                    onConsumeRequestedSubTab = { pendingStatisticsSubTab = null },
-                )
-            }
-            composable<ProfileRoute> {
-                ProfileScreen()
+        ) { pageIndex ->
+            when (FORM_MAIN_TABS[pageIndex].route) {
+                OverviewRoute -> {
+                    OverviewScreen(
+                        onCreateProgram = {
+                            val reqId = nextExternalRequestId++
+                            pendingWorkoutsRequest = WorkoutsExternalRequest.CreateProgram(requestId = reqId)
+                            navigateToTab(WorkoutsRoute)
+                        },
+                        onQuickStartWorkout = { dateIso ->
+                            val reqId = nextExternalRequestId++
+                            pendingWorkoutsRequest = WorkoutsExternalRequest.QuickStart(
+                                requestId = reqId,
+                                dateIso = dateIso,
+                            )
+                            navigateToTab(WorkoutsRoute)
+                        },
+                        onStartPlannedWorkout = { programId, dayId, dateIso ->
+                            val reqId = nextExternalRequestId++
+                            pendingWorkoutsRequest = WorkoutsExternalRequest.StartPlannedWorkout(
+                                requestId = reqId,
+                                programId = programId,
+                                dayId = dayId,
+                                dateIso = dateIso,
+                            )
+                            navigateToTab(WorkoutsRoute)
+                        },
+                    )
+                }
+
+                WorkoutsRoute -> {
+                    WorkoutsScreen(
+                        showPlayerInline = false,
+                        externalRequest = pendingWorkoutsRequest,
+                        onConsumeExternalRequest = { pendingWorkoutsRequest = null },
+                        onGoToHistory = {
+                            pendingStatisticsSubTab = StatisticsSubTab.HISTORY
+                            navigateToTab(StatisticsRoute)
+                        },
+                        viewModel = workoutsViewModel,
+                    )
+                }
+
+                AnatomyRoute -> {
+                    AnatomyScreen()
+                }
+
+                StatisticsRoute -> {
+                    StatisticsScreen(
+                        requestedSubTab = pendingStatisticsSubTab,
+                        onConsumeRequestedSubTab = { pendingStatisticsSubTab = null },
+                    )
+                }
+
+                ProfileRoute -> {
+                    ProfileScreen()
+                }
             }
         }
 
-        if (!(activeTab == WorkoutsRoute && isWorkoutPlayerOpen) && !isInProgramsEngine) {
+        if (!isSwipeBlockedByOverlay) {
             FormBottomNavigationBar(
                 tabs = FORM_MAIN_TABS,
-                currentRoute = activeTab,
+                currentRoute = settledTab,
                 onSelectTab = ::navigateToTab,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+
+        ActiveWorkoutPlayerOverlay(
+            viewModel = workoutsViewModel,
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }
+
 

@@ -52,7 +52,7 @@ data class AnatomyUiState(
         rightTonnageKg = 0,
         diffPercentText = "0.0",
     ),
-    val selectedMuscle: MuscleGroup? = null,
+    val selectedMuscleId: String? = null,
     val activeAnchor: AtlasAnchor? = null,
     val isDetailsExpanded: Boolean = false,
     val isDirectoryOpen: Boolean = false,
@@ -63,6 +63,9 @@ data class AnatomyUiState(
     val hasActiveReset: Boolean = false,
     val isMotionReduced: Boolean = false,
 ) {
+    val selectedMuscle: MuscleGroup?
+        get() = selectedMuscleId?.let { MuscleGroup.fromRaw(it) }
+
     val selectedMuscleData: AnatomyMuscleItemUi?
         get() = selectedMuscle?.let { target -> musclesList.firstOrNull { it.key == target } }
 

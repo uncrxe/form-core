@@ -96,6 +96,7 @@ import com.formcore.core.designsystem.SharedSportSessionSheetContent
 import com.formcore.core.designsystem.TabularMetricStyle
 import com.formcore.core.designsystem.formBottomNavContentPadding
 import com.formcore.core.designsystem.miuixOverscroll
+import com.formcore.core.designsystem.preventParentHorizontalSwipe
 import com.formcore.core.domain.AdaptiveLoadAnalysis
 import com.formcore.core.domain.AdaptiveLoadOverallStatus
 import com.formcore.core.domain.DateUtils
@@ -652,6 +653,7 @@ private fun PeriodSelectorRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .preventParentHorizontalSwipe()
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -1165,6 +1167,7 @@ private fun ExerciseProgressionCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .preventParentHorizontalSwipe()
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -2056,6 +2059,7 @@ private fun HistorySubTabContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .preventParentHorizontalSwipe()
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -2094,6 +2098,7 @@ private fun HistorySubTabContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .preventParentHorizontalSwipe()
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {

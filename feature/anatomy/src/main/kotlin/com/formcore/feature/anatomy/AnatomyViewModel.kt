@@ -26,7 +26,7 @@ import kotlin.math.hypot
 private data class AnatomyControls(
     val period: MusclePeriod = MusclePeriod.DAYS_7,
     val viewMode: AnatomyAtlasViewMode = AnatomyAtlasViewMode.DUAL,
-    val selectedMuscle: MuscleGroup? = null,
+    val selectedMuscleId: String? = null,
     val activeAnchor: AtlasAnchor? = null,
     val isDetailsExpanded: Boolean = false,
     val isDirectoryOpen: Boolean = false,
@@ -160,6 +160,11 @@ class AnatomyViewModel @Inject constructor(
         }
 
         val isMotionReduced = settings.reducedMotion || settings.animationMode == AnimationMode.OFF
+        val validSelectedId = ctrl.selectedMuscleId?.takeIf { id ->
+            musclesList.any { it.key.rawKey == id }
+        }
+        val validAnchor = if (validSelectedId != null) ctrl.activeAnchor else null
+        val validDetailsExpanded = if (validSelectedId != null) ctrl.isDetailsExpanded else false
 
         AnatomyUiState(
             period = ctrl.period,
@@ -168,9 +173,9 @@ class AnatomyViewModel @Inject constructor(
             musclesList = musclesList,
             topTwoMuscles = topTwo,
             symmetry = symmetry,
-            selectedMuscle = ctrl.selectedMuscle,
-            activeAnchor = ctrl.activeAnchor,
-            isDetailsExpanded = ctrl.isDetailsExpanded,
+            selectedMuscleId = validSelectedId,
+            activeAnchor = validAnchor,
+            isDetailsExpanded = validDetailsExpanded,
             isDirectoryOpen = ctrl.isDirectoryOpen,
             directorySearchQuery = ctrl.directorySearchQuery,
             filteredDirectoryMuscles = filtered,
@@ -198,11 +203,11 @@ class AnatomyViewModel @Inject constructor(
         mappingData: AtlasMappingData? = null,
     ) {
         controls.update { cur ->
-            if (cur.selectedMuscle == muscle) {
-                cur.copy(selectedMuscle = null, activeAnchor = null, isDetailsExpanded = false)
+            if (cur.selectedMuscleId == muscle.rawKey) {
+                cur.copy(selectedMuscleId = null, activeAnchor = null, isDetailsExpanded = false)
             } else {
                 cur.copy(
-                    selectedMuscle = muscle,
+                    selectedMuscleId = muscle.rawKey,
                     activeAnchor = AnatomyAtlasGeometry.resolveAnchorForMuscle(muscle, mappingData),
                     isDetailsExpanded = false,
                 )
@@ -216,7 +221,7 @@ class AnatomyViewModel @Inject constructor(
     ) {
         controls.update { cur ->
             cur.copy(
-                selectedMuscle = muscle,
+                selectedMuscleId = muscle.rawKey,
                 activeAnchor = AnatomyAtlasGeometry.resolveAnchorForMuscle(muscle, mappingData),
                 isDetailsExpanded = false,
                 isDirectoryOpen = false,
@@ -230,11 +235,7 @@ class AnatomyViewModel @Inject constructor(
         clickX: Int,
         clickY: Int,
     ) {
-        val target = AnatomyAtlasGeometry.resolveMuscleFromRegion(region)
-        if (target == null) {
-            onClearSelection()
-            return
-        }
+        val target = AnatomyAtlasGeometry.resolveMuscleFromRegion(region) ?: return
         val normalizedTarget = if (target == MuscleGroup.REAR_DELTS_CAMEL) {
             MuscleGroup.REAR_DELTS
         } else {
@@ -244,15 +245,15 @@ class AnatomyViewModel @Inject constructor(
         val tappedY = region?.center?.y ?: clickY
         controls.update { cur ->
             val currentAnchor = cur.activeAnchor
-            val clickedSameSide = cur.selectedMuscle == normalizedTarget &&
+            val clickedSameSide = cur.selectedMuscleId == normalizedTarget.rawKey &&
                 currentAnchor != null &&
                 hypot(currentAnchor.x - tappedX.toFloat(), currentAnchor.y - tappedY.toFloat()) < 40f
 
             if (clickedSameSide) {
-                cur.copy(selectedMuscle = null, activeAnchor = null, isDetailsExpanded = false)
+                cur.copy(selectedMuscleId = null, activeAnchor = null, isDetailsExpanded = false)
             } else {
                 cur.copy(
-                    selectedMuscle = normalizedTarget,
+                    selectedMuscleId = normalizedTarget.rawKey,
                     activeAnchor = AnatomyAtlasGeometry.resolveAnchorForMuscle(
                         muscle = normalizedTarget,
                         mappingData = mappingData,
@@ -267,7 +268,7 @@ class AnatomyViewModel @Inject constructor(
 
     fun onClearSelection() {
         controls.update {
-            it.copy(selectedMuscle = null, activeAnchor = null, isDetailsExpanded = false)
+            it.copy(selectedMuscleId = null, activeAnchor = null, isDetailsExpanded = false)
         }
     }
 
@@ -302,7 +303,7 @@ class AnatomyViewModel @Inject constructor(
             controls.update {
                 it.copy(
                     showResetDialog = false,
-                    selectedMuscle = null,
+                    selectedMuscleId = null,
                     activeAnchor = null,
                     isDetailsExpanded = false,
                 )

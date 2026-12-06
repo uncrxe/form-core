@@ -27,9 +27,6 @@ data object StatisticsRoute : FormDestination
 @Serializable
 data object ProfileRoute : FormDestination
 
-@Serializable
-data class ProgramsRoute(val programId: String? = null) : FormDestination
-
 val FORM_MAIN_TABS: List<FormNavTabItem<FormDestination>> = listOf(
     FormNavTabItem(
         route = OverviewRoute,
@@ -57,3 +54,10 @@ val FORM_MAIN_TABS: List<FormNavTabItem<FormDestination>> = listOf(
         icon = Icons.Rounded.Person,
     ),
 )
+
+fun tabIndexForRoute(route: FormDestination): Int =
+    FORM_MAIN_TABS.indexOfFirst { it.route == route }.coerceAtLeast(0)
+
+fun routeForTabIndex(index: Int): FormDestination =
+    FORM_MAIN_TABS.getOrElse(index) { FORM_MAIN_TABS.first() }.route
+

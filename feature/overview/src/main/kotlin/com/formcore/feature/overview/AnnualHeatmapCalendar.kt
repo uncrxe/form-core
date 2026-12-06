@@ -53,6 +53,7 @@ import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.TabularMetricStyle
+import com.formcore.core.designsystem.preventParentHorizontalSwipe
 import com.formcore.core.domain.CalendarCalculator
 import com.formcore.core.domain.DateUtils
 import com.formcore.core.model.AnnualCalendarData
@@ -171,6 +172,7 @@ fun AnnualHeatmapCalendar(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(gridHeightDp)
+                            .preventParentHorizontalSwipe()
                             .pointerInput(calendarData.squares, columnsCount, cellSizePx, gapPx) {
                                 detectTapGestures { offset ->
                                     val stride = cellSizePx + gapPx

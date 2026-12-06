@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -92,6 +93,7 @@ import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.TabularMetricStyle
 import com.formcore.core.designsystem.formBottomNavContentPadding
 import com.formcore.core.designsystem.miuixOverscroll
+import com.formcore.core.designsystem.preventParentHorizontalSwipe
 import com.formcore.core.domain.MuscleNormalizer
 import com.formcore.core.domain.StartingWeightRecommendation
 import com.formcore.core.domain.WorkoutDurationCalculator
@@ -105,44 +107,20 @@ import kotlin.math.roundToInt
 @Composable
 fun WorkoutsScreen(
     modifier: Modifier = Modifier,
+    showPlayerInline: Boolean = true,
     onPlayerVisibilityChanged: (Boolean) -> Unit = {},
     externalRequest: WorkoutsExternalRequest? = null,
     onConsumeExternalRequest: () -> Unit = {},
-    onOpenProgramEngine: (String?) -> Unit = {},
     onGoToHistory: () -> Unit = {},
     viewModel: WorkoutsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = FormTheme.colors
-    val haptic = LocalHapticFeedback.current
-    val vibrateOnTimerEnd by rememberUpdatedState(state.appSettings.vibrateOnTimerEnd)
-    var restTimerSoundEnabled by rememberSaveable { mutableStateOf(true) }
-    val currentSoundEnabled by rememberUpdatedState(restTimerSoundEnabled)
-    val restTimerAudioPlayer = rememberRestTimerAudioPlayer()
 
     LaunchedEffect(externalRequest?.requestId) {
         val req = externalRequest ?: return@LaunchedEffect
         viewModel.handleExternalRequest(req)
         onConsumeExternalRequest()
-    }
-
-    LaunchedEffect(viewModel.effects) {
-        viewModel.effects.collect { effect ->
-            when (effect) {
-                ActiveWorkoutEffect.SetCompletedHaptic -> {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                }
-                ActiveWorkoutEffect.RestTimerFinished -> {
-                    if (vibrateOnTimerEnd) {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    }
-                    if (currentSoundEnabled) {
-                        restTimerAudioPlayer.playTimerFinishedChime()
-                    }
-                }
-                is ActiveWorkoutEffect.ValidationError -> Unit
-            }
-        }
     }
 
     LaunchedEffect(state.isPlayerOpen, state.completedSummarySession != null) {
@@ -152,62 +130,14 @@ fun WorkoutsScreen(
         onDispose { onPlayerVisibilityChanged(false) }
     }
 
-    val activePlayer = state.activePlayerState
-    if (state.isPlayerOpen && activePlayer != null) {
-        ActiveWorkoutPlayerScreen(
-            playerState = activePlayer,
-            allCatalogExercises = state.allCatalogExercises,
-            profileBodyWeightKg = state.profile?.weightKg,
-            appSettings = state.appSettings,
-            effects = viewModel.effects,
-            onCollapse = viewModel::onCollapseWorkoutPlayer,
-            onSelectExerciseIndex = viewModel::onSelectExerciseIndex,
-            onPreviousExercise = viewModel::onPreviousExercise,
-            onNextExercise = viewModel::onNextExercise,
-            onToggleWorkoutPause = viewModel::onToggleWorkoutTimerPause,
-            onWeightChanged = viewModel::onWeightInputChanged,
-            onCommitWeight = viewModel::onCommitSetWeight,
-            onAdjustWeight = viewModel::onAdjustSetWeight,
-            onConfirmPendingWeightJump = viewModel::onConfirmPendingWeightJump,
-            onDismissPendingWeightJump = viewModel::onDismissPendingWeightJump,
-            onRepsChanged = viewModel::onRepsInputChanged,
-            onAdjustReps = viewModel::onAdjustSetReps,
-            onSetNoteChanged = viewModel::onSetNoteChanged,
-            onToggleSetComplete = viewModel::onToggleSetComplete,
-            onAddSet = viewModel::onAddSet,
-            onDeleteSet = viewModel::onDeleteSet,
-            onUndoDeleteSet = viewModel::onUndoDeleteSet,
-            onDismissUndoDeleteSet = viewModel::onDismissUndoDeleteSet,
-            onDismissSafetyVeto = viewModel::onDismissSafetyVeto,
-            onToggleSkipExercise = viewModel::onToggleSkipExercise,
-            onUpdateExerciseRestSeconds = viewModel::onUpdateExerciseRestSeconds,
-            onStartExerciseRestTimerWithDuration = viewModel::onStartExerciseRestTimerWithDuration,
-            onOpenJumpSheet = viewModel::onOpenExerciseJumpSheet,
-            onDismissJumpSheet = viewModel::onDismissExerciseJumpSheet,
-            onOpenAddExerciseSheet = viewModel::onOpenAddExerciseSheet,
-            onDismissAddExerciseSheet = viewModel::onDismissAddExerciseSheet,
-            onAddExerciseToWorkout = viewModel::onAddExerciseToActiveWorkout,
-            onRemoveExercise = viewModel::onRemoveExerciseFromActiveWorkout,
-            onStartRestTimer = viewModel::onStartRestTimer,
-            onToggleRestTimerPause = viewModel::onToggleRestTimerPause,
-            onAdjustRestTimer = viewModel::onAdjustRestTimer,
-            onSetRestTimerPreset = { sec -> viewModel.onSetRestTimerPreset(sec, null) },
-            onSkipRestTimer = viewModel::onSkipRestTimer,
-            onUpdateNotes = viewModel::onUpdateWorkoutNotes,
-            onUpdateSessionRpe = viewModel::onUpdateWorkoutSessionRpe,
-            onRequestFinish = viewModel::onRequestFinishWorkout,
-            onConfirmFinish = viewModel::onConfirmFinishWorkout,
-            onDismissFinish = viewModel::onDismissFinishWorkout,
-            onRequestCancel = viewModel::onRequestCancelWorkout,
-            onConfirmCancel = viewModel::onConfirmCancelWorkout,
-            onDismissCancel = viewModel::onDismissCancelWorkout,
-            onFlushState = viewModel::onFlushPlayerState,
-            soundEnabled = restTimerSoundEnabled,
-            onToggleSound = { restTimerSoundEnabled = !restTimerSoundEnabled },
+    if (showPlayerInline) {
+        ActiveWorkoutPlayerOverlay(
+            viewModel = viewModel,
             modifier = modifier,
-            storageWarning = state.storageWarning,
         )
-        return
+        if (state.isPlayerOpen && state.activePlayerState != null) {
+            return
+        }
     }
 
     Box(
@@ -379,7 +309,6 @@ fun WorkoutsScreen(
             WorkoutsMainSubTab.PROGRAMS -> ProgramsSubTabContent(
                 state = state,
                 computeLiveStats = viewModel::computeLiveStatsFor,
-                onOpenProgramEngine = { onOpenProgramEngine(state.selectedProgram?.id) },
                 onOpenDirections = viewModel::onOpenDirectionsSheet,
                 onOpenGenerator = viewModel::onOpenGeneratorSheet,
                 onOpenCreateProgram = viewModel::onOpenCreateNewProgram,
@@ -603,6 +532,104 @@ fun WorkoutsScreen(
 }
 
 @Composable
+fun ActiveWorkoutPlayerOverlay(
+    modifier: Modifier = Modifier,
+    viewModel: WorkoutsViewModel = hiltViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val haptic = LocalHapticFeedback.current
+    val vibrateOnTimerEnd by rememberUpdatedState(state.appSettings.vibrateOnTimerEnd)
+    var restTimerSoundEnabled by rememberSaveable { mutableStateOf(true) }
+    val currentSoundEnabled by rememberUpdatedState(restTimerSoundEnabled)
+    val restTimerAudioPlayer = rememberRestTimerAudioPlayer()
+
+    LaunchedEffect(viewModel.effects) {
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                ActiveWorkoutEffect.SetCompletedHaptic -> {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
+                ActiveWorkoutEffect.RestTimerFinished -> {
+                    if (vibrateOnTimerEnd) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
+                    if (currentSoundEnabled) {
+                        restTimerAudioPlayer.playTimerFinishedChime()
+                    }
+                }
+                is ActiveWorkoutEffect.ValidationError -> Unit
+            }
+        }
+    }
+
+    val activePlayer = state.activePlayerState
+    if (state.isPlayerOpen && activePlayer != null) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                ),
+        ) {
+            ActiveWorkoutPlayerScreen(
+                playerState = activePlayer,
+                allCatalogExercises = state.allCatalogExercises,
+                profileBodyWeightKg = state.profile?.weightKg,
+                appSettings = state.appSettings,
+                effects = viewModel.effects,
+                onCollapse = viewModel::onCollapseWorkoutPlayer,
+                onSelectExerciseIndex = viewModel::onSelectExerciseIndex,
+                onPreviousExercise = viewModel::onPreviousExercise,
+                onNextExercise = viewModel::onNextExercise,
+                onToggleWorkoutPause = viewModel::onToggleWorkoutTimerPause,
+                onWeightChanged = viewModel::onWeightInputChanged,
+                onCommitWeight = viewModel::onCommitSetWeight,
+                onAdjustWeight = viewModel::onAdjustSetWeight,
+                onConfirmPendingWeightJump = viewModel::onConfirmPendingWeightJump,
+                onDismissPendingWeightJump = viewModel::onDismissPendingWeightJump,
+                onRepsChanged = viewModel::onRepsInputChanged,
+                onAdjustReps = viewModel::onAdjustSetReps,
+                onSetNoteChanged = viewModel::onSetNoteChanged,
+                onToggleSetComplete = viewModel::onToggleSetComplete,
+                onAddSet = viewModel::onAddSet,
+                onDeleteSet = viewModel::onDeleteSet,
+                onUndoDeleteSet = viewModel::onUndoDeleteSet,
+                onDismissUndoDeleteSet = viewModel::onDismissUndoDeleteSet,
+                onDismissSafetyVeto = viewModel::onDismissSafetyVeto,
+                onToggleSkipExercise = viewModel::onToggleSkipExercise,
+                onUpdateExerciseRestSeconds = viewModel::onUpdateExerciseRestSeconds,
+                onStartExerciseRestTimerWithDuration = viewModel::onStartExerciseRestTimerWithDuration,
+                onOpenJumpSheet = viewModel::onOpenExerciseJumpSheet,
+                onDismissJumpSheet = viewModel::onDismissExerciseJumpSheet,
+                onOpenAddExerciseSheet = viewModel::onOpenAddExerciseSheet,
+                onDismissAddExerciseSheet = viewModel::onDismissAddExerciseSheet,
+                onAddExerciseToWorkout = viewModel::onAddExerciseToActiveWorkout,
+                onRemoveExercise = viewModel::onRemoveExerciseFromActiveWorkout,
+                onStartRestTimer = viewModel::onStartRestTimer,
+                onToggleRestTimerPause = viewModel::onToggleRestTimerPause,
+                onAdjustRestTimer = viewModel::onAdjustRestTimer,
+                onSetRestTimerPreset = { sec -> viewModel.onSetRestTimerPreset(sec, null) },
+                onSkipRestTimer = viewModel::onSkipRestTimer,
+                onUpdateNotes = viewModel::onUpdateWorkoutNotes,
+                onUpdateSessionRpe = viewModel::onUpdateWorkoutSessionRpe,
+                onRequestFinish = viewModel::onRequestFinishWorkout,
+                onConfirmFinish = viewModel::onConfirmFinishWorkout,
+                onDismissFinish = viewModel::onDismissFinishWorkout,
+                onRequestCancel = viewModel::onRequestCancelWorkout,
+                onConfirmCancel = viewModel::onConfirmCancelWorkout,
+                onDismissCancel = viewModel::onDismissCancelWorkout,
+                onFlushState = viewModel::onFlushPlayerState,
+                soundEnabled = restTimerSoundEnabled,
+                onToggleSound = { restTimerSoundEnabled = !restTimerSoundEnabled },
+                storageWarning = state.storageWarning,
+            )
+        }
+    }
+}
+
+@Composable
 private fun HeaderIconPill(
     label: String,
     icon: ImageVector,
@@ -643,7 +670,6 @@ private fun HeaderIconPill(
 private fun ProgramsSubTabContent(
     state: WorkoutsUiState,
     computeLiveStats: (WorkoutProgram) -> ProgramCompletionStats,
-    onOpenProgramEngine: () -> Unit,
     onOpenDirections: () -> Unit,
     onOpenGenerator: () -> Unit,
     onOpenCreateProgram: () -> Unit,
@@ -656,7 +682,7 @@ private fun ProgramsSubTabContent(
     onDiscardActiveDraft: () -> Unit,
 ) {
     val colors = FormTheme.colors
-    var expandedDayId by remember(state.selectedProgram?.id) {
+    var expandedDayId by rememberSaveable(state.selectedProgram?.id) {
         mutableStateOf(state.selectedProgram?.workouts?.firstOrNull()?.id)
     }
     var showDiscardDraftDialog by remember { mutableStateOf(false) }
@@ -729,49 +755,6 @@ private fun ProgramsSubTabContent(
                     onClick = onOpenCreateProgram,
                     modifier = Modifier.weight(1f),
                 )
-            }
-        }
-
-        item(key = "program_engine_entry") {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .clickable(onClick = onOpenProgramEngine),
-                shape = RoundedCornerShape(18.dp),
-                color = colors.surfaceCard,
-                border = BorderStroke(1.dp, colors.borderElevated),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = "Движок программ и периодизация",
-                            color = colors.textPrimary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = "Мезоциклы, прогрессия весов, конструктор недель и учёт пропусков",
-                            color = colors.textSecondary,
-                            fontSize = 11.sp,
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Rounded.Tune,
-                        contentDescription = null,
-                        tint = colors.mintPrimary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
             }
         }
 
@@ -887,7 +870,10 @@ private fun ProgramsSubTabContent(
 
         // Status filter pills
         item(key = "program_status_filters") {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(
+                modifier = Modifier.preventParentHorizontalSwipe(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 items(ProgramFilterStatus.entries, key = { it.name }) { filterStatus ->
                     val count = state.statusCounts[filterStatus] ?: 0
                     EmeraldSelectChip(
@@ -930,7 +916,10 @@ private fun ProgramsSubTabContent(
         } else {
             // Horizontal selector if multiple programs
             item(key = "program_selector_carousel") {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyRow(
+                    modifier = Modifier.preventParentHorizontalSwipe(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     items(state.filteredPrograms, key = { it.id }) { prog ->
                         val isSelected = prog.id == state.selectedProgram?.id
                         val statusAccent = programStatusColor(prog.status)

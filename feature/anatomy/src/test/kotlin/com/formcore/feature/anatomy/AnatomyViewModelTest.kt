@@ -292,4 +292,38 @@ class AnatomyViewModelTest {
 
         collectJob.cancel()
     }
+
+    @Test
+    fun `tapping empty space on atlas preserves current selection and switching period keeps valid selection`() = runTest {
+        val repo = FakeAnatomyRepository(sampleSnapshot())
+        val vm = AnatomyViewModel(repo, FakeSettingsRepository()).apply {
+            nowProvider = { today }
+            nowMsProvider = { nowMs }
+        }
+        val collectJob = launch { vm.uiState.collect {} }
+        runCurrent()
+
+        vm.onSelectMuscle(MuscleGroup.CHEST_MID)
+        runCurrent()
+        assertEquals("chest_mid", vm.uiState.value.selectedMuscleId)
+
+        // Tapping empty space (region == null) must NOT change selection
+        vm.onAtlasRegionTapped(region = null, mappingData = null, clickX = 10, clickY = 10)
+        runCurrent()
+        assertEquals("chest_mid", vm.uiState.value.selectedMuscleId)
+
+        // Changing period preserves selection when muscle exists in dataset
+        vm.onSelectPeriod(MusclePeriod.ALL)
+        runCurrent()
+        assertEquals(MusclePeriod.ALL, vm.uiState.value.period)
+        assertEquals("chest_mid", vm.uiState.value.selectedMuscleId)
+
+        // Tapping the same card muscle again clears selection
+        vm.onSelectMuscle(MuscleGroup.CHEST_MID)
+        runCurrent()
+        assertNull(vm.uiState.value.selectedMuscleId)
+        assertNull(vm.uiState.value.selectedMuscle)
+
+        collectJob.cancel()
+    }
 }

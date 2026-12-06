@@ -49,6 +49,7 @@ import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.LocalReducedMotion
 import com.formcore.core.designsystem.TabularMetricStyle
+import com.formcore.core.designsystem.preventParentHorizontalSwipe
 import com.formcore.core.domain.ExerciseProgressMetric
 import com.formcore.core.domain.ExerciseProgressPoint
 import com.formcore.core.domain.MonthlyDynamicsBar
@@ -77,7 +78,8 @@ fun WeeklyFrequencyBarChart(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(124.dp)
-                .padding(top = 4.dp),
+                .padding(top = 4.dp)
+                .preventParentHorizontalSwipe(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
@@ -233,7 +235,8 @@ fun MonthlyVolumeBarChart(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(124.dp)
-                .padding(top = 4.dp),
+                .padding(top = 4.dp)
+                .preventParentHorizontalSwipe(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
@@ -381,7 +384,8 @@ fun WellbeingMiniBarChart(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(74.dp),
+            .height(74.dp)
+            .preventParentHorizontalSwipe(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
@@ -602,6 +606,7 @@ fun ExerciseProgressionLineChart(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
+                    .preventParentHorizontalSwipe()
                     .pointerInput(points) {
                         detectTapGestures { offset ->
                             val padX = 12.dp.toPx()

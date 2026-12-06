@@ -88,7 +88,6 @@ dependencies {
     implementation(project(":feature:workouts"))
     implementation(project(":feature:anatomy"))
     implementation(project(":feature:statistics"))
-    implementation(project(":feature:programs"))
     implementation(project(":feature:profile"))
 
     implementation(libs.androidx.core.ktx)
