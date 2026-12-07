@@ -87,6 +87,7 @@ class FormPreferencesDataStore @Inject constructor(
         val ACCENT_COLOR = stringPreferencesKey("accent_color")
         val ANIMATION_MODE = stringPreferencesKey("animation_mode")
         val REDUCED_MOTION = booleanPreferencesKey("reduced_motion")
+        val REFRESH_RATE_HZ = intPreferencesKey("refresh_rate_hz")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         val WORKOUT_REMINDERS = booleanPreferencesKey("workout_reminders")
         val SCHEDULED_ACTIVITY_REMINDERS = booleanPreferencesKey("scheduled_activity_reminders")
@@ -113,6 +114,7 @@ class FormPreferencesDataStore @Inject constructor(
             accentColor = enumValueOrDefault(prefs[Keys.ACCENT_COLOR], AccentColorMode.EMERALD),
             animationMode = enumValueOrDefault(prefs[Keys.ANIMATION_MODE], AnimationMode.FULL),
             reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
+            refreshRateHz = (prefs[Keys.REFRESH_RATE_HZ] ?: 0).coerceAtLeast(0),
             notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
             workoutReminders = prefs[Keys.WORKOUT_REMINDERS] ?: true,
             scheduledActivityReminders = prefs[Keys.SCHEDULED_ACTIVITY_REMINDERS] ?: true,
@@ -167,6 +169,7 @@ class FormPreferencesDataStore @Inject constructor(
                 accentColor = enumValueOrDefault(prefs[Keys.ACCENT_COLOR], AccentColorMode.EMERALD),
                 animationMode = enumValueOrDefault(prefs[Keys.ANIMATION_MODE], AnimationMode.FULL),
                 reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
+                refreshRateHz = (prefs[Keys.REFRESH_RATE_HZ] ?: 0).coerceAtLeast(0),
                 notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
                 workoutReminders = prefs[Keys.WORKOUT_REMINDERS] ?: true,
                 scheduledActivityReminders = prefs[Keys.SCHEDULED_ACTIVITY_REMINDERS] ?: true,
@@ -183,6 +186,7 @@ class FormPreferencesDataStore @Inject constructor(
             prefs[Keys.ACCENT_COLOR] = updated.accentColor.name
             prefs[Keys.ANIMATION_MODE] = updated.animationMode.name
             prefs[Keys.REDUCED_MOTION] = updated.reducedMotion
+            prefs[Keys.REFRESH_RATE_HZ] = updated.refreshRateHz.coerceAtLeast(0)
             prefs[Keys.NOTIFICATIONS_ENABLED] = updated.notificationsEnabled
             prefs[Keys.WORKOUT_REMINDERS] = updated.workoutReminders
             prefs[Keys.SCHEDULED_ACTIVITY_REMINDERS] = updated.scheduledActivityReminders

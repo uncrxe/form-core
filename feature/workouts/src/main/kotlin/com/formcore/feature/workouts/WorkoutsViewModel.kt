@@ -1,5 +1,6 @@
 package com.formcore.feature.workouts
 
+import android.os.SystemClock
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -109,13 +110,17 @@ private data class PlayerLocalControls(
 private sealed interface RestTimerLocalState {
     data object Unhydrated : RestTimerLocalState
     data object Cleared : RestTimerLocalState
-    data class Active(val timer: RestTimerState) : RestTimerLocalState
+    data class Active(
+        val timer: RestTimerState,
+        val monotonicEndMs: Long?,
+    ) : RestTimerLocalState
 }
 
 private data class BaseWorkoutsComputedState(
     val baseUiState: WorkoutsUiState,
     val effectiveDraft: WorkoutSession?,
     val effectiveRestTimer: RestTimerState?,
+    val restMonotonicEndMs: Long?,
 )
 
 @HiltViewModel
@@ -124,6 +129,7 @@ class WorkoutsViewModel internal constructor(
     private val savedStateHandle: SavedStateHandle,
     private val computeDispatcher: CoroutineDispatcher,
     private val nowProvider: () -> Long = { System.currentTimeMillis() },
+    private val elapsedRealtimeProvider: () -> Long = nowProvider,
 ) : ViewModel() {
 
     @Inject
@@ -135,6 +141,7 @@ class WorkoutsViewModel internal constructor(
         savedStateHandle = savedStateHandle,
         computeDispatcher = Dispatchers.Default,
         nowProvider = { System.currentTimeMillis() },
+        elapsedRealtimeProvider = { SystemClock.elapsedRealtime() },
     )
 
     private companion object {
@@ -153,6 +160,7 @@ class WorkoutsViewModel internal constructor(
     private val localDraft = MutableStateFlow<WorkoutSession?>(null)
     private val localRestTimerState = MutableStateFlow<RestTimerLocalState>(RestTimerLocalState.Unhydrated)
     private val clockNowMs = MutableStateFlow(nowProvider())
+    private val monotonicNowMs = MutableStateFlow(elapsedRealtimeProvider())
     private val latestSnapshot = MutableStateFlow<WorkoutsSnapshot?>(null)
     private val _effects = MutableSharedFlow<ActiveWorkoutEffect>(
         replay = 0,
@@ -195,11 +203,23 @@ class WorkoutsViewModel internal constructor(
                         val storeTimer = snapshot.activeRestTimer
                         if (storeTimer != null) {
                             val now = nowProvider()
+                            val monoNow = elapsedRealtimeProvider()
+                            monotonicNowMs.value = monoNow
                             if (RestTimerEngine.isExpired(storeTimer, now)) {
                                 localRestTimerState.value = RestTimerLocalState.Cleared
                                 repository.enqueueSaveRestTimerState(null)
                             } else {
-                                localRestTimerState.value = RestTimerLocalState.Active(storeTimer)
+                                val monoEnd = if (RestTimerEngine.isPaused(storeTimer)) {
+                                    null
+                                } else {
+                                    storeTimer.endTimestampMs?.let { wallEnd ->
+                                        monoNow + (wallEnd - now).coerceAtLeast(0L)
+                                    }
+                                }
+                                localRestTimerState.value = RestTimerLocalState.Active(
+                                    timer = storeTimer,
+                                    monotonicEndMs = monoEnd,
+                                )
                             }
                         } else {
                             localRestTimerState.value = RestTimerLocalState.Cleared
@@ -253,13 +273,16 @@ class WorkoutsViewModel internal constructor(
                 .collectLatest { shouldTick ->
                     if (!shouldTick) return@collectLatest
                     clockNowMs.value = nowProvider()
+                    monotonicNowMs.value = elapsedRealtimeProvider()
                     while (isActive) {
                         delay(500L)
-                        val now = nowProvider()
-                        clockNowMs.value = now
+                        val wallNow = nowProvider()
+                        val monoNow = elapsedRealtimeProvider()
+                        clockNowMs.value = wallNow
+                        monotonicNowMs.value = monoNow
                         val currentRest = localRestTimerState.value
                         if (currentRest is RestTimerLocalState.Active &&
-                            RestTimerEngine.isExpired(currentRest.timer, now)
+                            RestTimerEngine.isExpired(currentRest.asMonotonicTimer(), monoNow)
                         ) {
                             localRestTimerState.value = RestTimerLocalState.Cleared
                             repository.enqueueSaveRestTimerState(null)
@@ -289,7 +312,8 @@ class WorkoutsViewModel internal constructor(
     val uiState: StateFlow<WorkoutsUiState> = combine(
         baseComputedState,
         clockNowMs,
-    ) { base, nowMs ->
+        monotonicNowMs,
+    ) { base, nowMs, monoNowMs ->
         val draftElapsed = base.effectiveDraft?.let { draft ->
             WorkoutDurationCalculator.calculateElapsedSeconds(
                 startTimestampMs = draft.startTimestamp,
@@ -300,7 +324,15 @@ class WorkoutsViewModel internal constructor(
                 nowMs = nowMs,
             )
         } ?: 0
-        val restRemaining = RestTimerEngine.remainingSeconds(base.effectiveRestTimer, nowMs)
+        val effectiveRestForCountdown = base.effectiveRestTimer?.let { timer ->
+            if (base.restMonotonicEndMs != null) {
+                timer.copy(endTimestampMs = base.restMonotonicEndMs)
+            } else {
+                timer
+            }
+        }
+        val evalNowMs = if (base.restMonotonicEndMs != null) monoNowMs else nowMs
+        val restRemaining = RestTimerEngine.remainingSeconds(effectiveRestForCountdown, evalNowMs)
         val updatedPlayer = base.baseUiState.activePlayerState?.copy(
             elapsedSeconds = draftElapsed,
             restRemainingSeconds = restRemaining,
@@ -416,6 +448,7 @@ class WorkoutsViewModel internal constructor(
                 RestTimerEngine.isExpired(it, nowProvider())
             }
         }
+        val restMonotonicEndMs = (restState as? RestTimerLocalState.Active)?.monotonicEndMs
 
         val playerState = if (effectiveDraft != null && playerUi.isPlayerOpen) {
             val safeIndex = if (effectiveDraft.exercises.isEmpty()) {
@@ -524,6 +557,7 @@ class WorkoutsViewModel internal constructor(
             ),
             effectiveDraft = effectiveDraft,
             effectiveRestTimer = effectiveRestTimer,
+            restMonotonicEndMs = restMonotonicEndMs,
         )
     }
 
@@ -2147,50 +2181,57 @@ class WorkoutsViewModel internal constructor(
     }
 
     fun onToggleRestTimerPause() {
-        val current = currentActiveRestTimer() ?: return
-        val now = nowProvider()
-        clockNowMs.value = now
-        if (RestTimerEngine.isExpired(current, now)) {
-            setRestTimerState(null)
+        val currentState = localRestTimerState.value as? RestTimerLocalState.Active ?: return
+        val monoNow = elapsedRealtimeProvider()
+        val wallNow = nowProvider()
+        clockNowMs.value = wallNow
+        monotonicNowMs.value = monoNow
+        val monoTimer = currentState.asMonotonicTimer()
+        if (RestTimerEngine.isExpired(monoTimer, monoNow)) {
+            setRestTimerState(timer = null, monotonicEndMs = null)
             _effects.tryEmit(ActiveWorkoutEffect.RestTimerFinished)
             return
         }
-        val next = if (RestTimerEngine.isPaused(current)) {
-            RestTimerEngine.resume(current, now)
+        val nextMono = if (RestTimerEngine.isPaused(monoTimer)) {
+            RestTimerEngine.resume(monoTimer, monoNow)
         } else {
-            RestTimerEngine.pause(current, now)
+            RestTimerEngine.pause(monoTimer, monoNow)
         }
-        setRestTimerState(next)
+        setRestTimerFromMonotonic(nextMono, monoNow = monoNow, wallNow = wallNow)
     }
 
     fun onAdjustRestTimer(deltaSeconds: Int) {
-        val current = currentActiveRestTimer() ?: return
-        val now = nowProvider()
-        clockNowMs.value = now
-        val next = RestTimerEngine.adjustRemaining(current, deltaSeconds, now)
-        setRestTimerState(next)
+        val currentState = localRestTimerState.value as? RestTimerLocalState.Active ?: return
+        val monoNow = elapsedRealtimeProvider()
+        val wallNow = nowProvider()
+        clockNowMs.value = wallNow
+        monotonicNowMs.value = monoNow
+        val nextMono = RestTimerEngine.adjustRemaining(currentState.asMonotonicTimer(), deltaSeconds, monoNow)
+        setRestTimerFromMonotonic(nextMono, monoNow = monoNow, wallNow = wallNow)
     }
 
     fun onSetRestTimerPreset(seconds: Int, exerciseIndex: Int? = null) {
-        val now = nowProvider()
-        clockNowMs.value = now
-        val current = currentActiveRestTimer()
+        val monoNow = elapsedRealtimeProvider()
+        val wallNow = nowProvider()
+        clockNowMs.value = wallNow
+        monotonicNowMs.value = monoNow
+        val currentState = localRestTimerState.value as? RestTimerLocalState.Active
         val targetEx = exerciseIndex?.let { localDraft.value?.exercises?.getOrNull(it) }
-        val next = if (current != null) {
-            RestTimerEngine.setDurationPreset(current, seconds, now)
+        val nextMono = if (currentState != null) {
+            RestTimerEngine.setDurationPreset(currentState.asMonotonicTimer(), seconds, monoNow)
         } else {
             RestTimerEngine.start(
                 durationSeconds = seconds,
                 exerciseId = targetEx?.exerciseId,
                 exerciseName = targetEx?.name.orEmpty(),
-                nowMs = now,
+                nowMs = monoNow,
             )
         }
-        setRestTimerState(next)
+        setRestTimerFromMonotonic(nextMono, monoNow = monoNow, wallNow = wallNow)
     }
 
     fun onSkipRestTimer() {
-        setRestTimerState(null)
+        setRestTimerState(timer = null, monotonicEndMs = null)
     }
 
     // Notes, RPE, Finish & Cancel Workout
@@ -2359,25 +2400,49 @@ class WorkoutsViewModel internal constructor(
         exerciseId: String?,
         exerciseName: String,
     ) {
-        val now = nowProvider()
-        clockNowMs.value = now
-        val next = RestTimerEngine.start(
+        val monoNow = elapsedRealtimeProvider()
+        val wallNow = nowProvider()
+        clockNowMs.value = wallNow
+        monotonicNowMs.value = monoNow
+        val nextMono = RestTimerEngine.start(
             durationSeconds = durationSeconds,
             exerciseId = exerciseId,
             exerciseName = exerciseName,
-            nowMs = now,
+            nowMs = monoNow,
         )
-        setRestTimerState(next)
+        setRestTimerFromMonotonic(nextMono, monoNow = monoNow, wallNow = wallNow)
     }
 
-    private fun currentActiveRestTimer(): RestTimerState? =
-        (localRestTimerState.value as? RestTimerLocalState.Active)?.timer
+    private fun RestTimerLocalState.Active.asMonotonicTimer(): RestTimerState =
+        if (monotonicEndMs != null) timer.copy(endTimestampMs = monotonicEndMs) else timer
 
-    private fun setRestTimerState(timer: RestTimerState?) {
+    private fun setRestTimerFromMonotonic(
+        monotonicTimer: RestTimerState?,
+        monoNow: Long,
+        wallNow: Long,
+    ) {
+        if (monotonicTimer == null) {
+            setRestTimerState(timer = null, monotonicEndMs = null)
+            return
+        }
+        val monoEnd = monotonicTimer.endTimestampMs
+        val persistedTimer = if (monoEnd != null) {
+            val remainingMs = (monoEnd - monoNow).coerceAtLeast(0L)
+            monotonicTimer.copy(endTimestampMs = wallNow + remainingMs)
+        } else {
+            monotonicTimer
+        }
+        setRestTimerState(timer = persistedTimer, monotonicEndMs = monoEnd)
+    }
+
+    private fun setRestTimerState(
+        timer: RestTimerState?,
+        monotonicEndMs: Long?,
+    ) {
         localRestTimerState.value = if (timer == null) {
             RestTimerLocalState.Cleared
         } else {
-            RestTimerLocalState.Active(timer)
+            RestTimerLocalState.Active(timer = timer, monotonicEndMs = monotonicEndMs)
         }
         repository.enqueueSaveRestTimerState(timer)
     }

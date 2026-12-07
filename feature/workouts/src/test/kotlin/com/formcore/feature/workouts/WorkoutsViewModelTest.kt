@@ -665,6 +665,52 @@ class WorkoutsViewModelTest {
     }
 
     @Test
+    fun `active rest timer tracks monotonic elapsedRealtimeProvider even when wall clock shifts`() = runTest {
+        var fakeWallNow = 2_000_000L
+        var fakeMonoNow = 10_000L
+        val repo = FakeWorkoutsRepository(
+            initialDraft = sampleDraft(pausedAt = 2_000_000L),
+        )
+        val vm = WorkoutsViewModel(
+            repository = repo,
+            savedStateHandle = SavedStateHandle(),
+            computeDispatcher = mainDispatcherRule.testDispatcher,
+            nowProvider = { fakeWallNow },
+            elapsedRealtimeProvider = { fakeMonoNow },
+        )
+        val effects = mutableListOf<ActiveWorkoutEffect>()
+        val uiCollector = backgroundScope.launch { vm.uiState.collect {} }
+        val fxCollector = backgroundScope.launch { vm.effects.collect { effects.add(it) } }
+        runCurrent()
+
+        vm.onResumeActiveDraft()
+        vm.onSetRestTimerPreset(seconds = 30)
+        runCurrent()
+        assertEquals(30, vm.uiState.value.activePlayerState?.restRemainingSeconds)
+
+        // Jump wall clock ahead by 1 hour while monotonic uptime advances only 5 seconds
+        fakeWallNow += 3_600_000L
+        fakeMonoNow += 5_000L
+        advanceTimeBy(600L)
+        runCurrent()
+
+        assertEquals(25, vm.uiState.value.activePlayerState?.restRemainingSeconds)
+        assertTrue(effects.isEmpty())
+
+        // Advance monotonic uptime past remaining 25s
+        fakeMonoNow += 25_000L
+        advanceTimeBy(600L)
+        runCurrent()
+
+        assertNull(vm.uiState.value.activePlayerState?.restTimer)
+        assertTrue(effects.contains(ActiveWorkoutEffect.RestTimerFinished))
+
+        uiCollector.cancel()
+        fxCollector.cancel()
+        vm.viewModelScope.cancel()
+    }
+
+    @Test
     fun `in-flight cancel blocks concurrent finish workout`() = runTest {
         val gate = CompletableDeferred<Unit>()
         val repo = FakeWorkoutsRepository(initialDraft = sampleDraft(pausedAt = 1_000_000L))

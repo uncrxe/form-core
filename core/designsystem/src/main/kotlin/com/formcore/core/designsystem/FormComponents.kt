@@ -335,23 +335,34 @@ fun FormChoiceChip(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     accentColor: Color = FormTheme.colors.mintPrimary,
 ) {
     val colors = FormTheme.colors
     val isWarningOrDanger = accentColor == colors.warning || accentColor == colors.danger
     val container = when {
+        !enabled -> colors.surfaceCard
         selected && isWarningOrDanger -> accentColor.copy(alpha = 0.14f)
         selected -> colors.inspectorCompletedBg
         else -> colors.surfaceElevated
     }
-    val border = if (selected) accentColor else colors.borderSubtle
-    val textColor = if (selected) accentColor else colors.textSecondary
+    val border = when {
+        !enabled && selected -> colors.borderElevated
+        !enabled -> colors.borderSubtle
+        selected -> accentColor
+        else -> colors.borderSubtle
+    }
+    val textColor = when {
+        !enabled -> colors.textMuted
+        selected -> accentColor
+        else -> colors.textSecondary
+    }
 
     Surface(
         modifier = modifier
             .defaultMinSize(minHeight = 36.dp)
             .clip(RoundedCornerShape(FormTokens.chipCornerRadius))
-            .clickable(onClick = onClick),
+            .clickable(enabled = enabled, onClick = onClick),
         shape = RoundedCornerShape(FormTokens.chipCornerRadius),
         color = container,
         border = BorderStroke(1.dp, border),

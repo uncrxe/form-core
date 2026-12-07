@@ -2,6 +2,9 @@ package com.formcore.feature.workouts
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -947,11 +950,16 @@ fun ActiveWorkoutPlayerScreen(
             ) {
                 if (playerState.restTimer != null) {
                     val timer = playerState.restTimer
-                    val progress = if (timer.totalSeconds > 0) {
+                    val targetProgress = if (timer.totalSeconds > 0) {
                         (playerState.restRemainingSeconds.toFloat() / timer.totalSeconds.toFloat()).coerceIn(0f, 1f)
                     } else {
                         0f
                     }
+                    val progress by animateFloatAsState(
+                        targetValue = targetProgress,
+                        animationSpec = tween(durationMillis = 300, easing = LinearEasing),
+                        label = "restProgress",
+                    )
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = colors.surfaceElevated,

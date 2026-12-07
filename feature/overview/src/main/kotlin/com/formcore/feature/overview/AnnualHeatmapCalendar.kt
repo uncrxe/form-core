@@ -65,6 +65,14 @@ import com.formcore.core.model.SportType
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
+private data class CachedHeatmapCell(
+    val dateStr: String,
+    val status: HeatmapDayStatus,
+    val isToday: Boolean,
+    val topLeft: Offset,
+    val highlightTopLeft: Offset,
+)
+
 @Composable
 fun AnnualHeatmapCalendar(
     calendarData: AnnualCalendarData,
@@ -167,7 +175,32 @@ fun AnnualHeatmapCalendar(
                         }
                     }
 
-                    // GPU-backed Canvas drawing 52/53 x 7 cells with touch hit-testing
+                    // GPU-backed Canvas drawing 52/53 x 7 cells with cached strokes & geometry
+                    val stride = cellSizePx + gapPx
+                    val cellCorner = remember(density) { CornerRadius(with(density) { 1.dp.toPx() }) }
+                    val strokeWidthPx = remember(density) { with(density) { 1.dp.toPx() } }
+                    val highlightStrokePx = remember(density) { with(density) { 1.5.dp.toPx() } }
+                    val baseCellStroke = remember(strokeWidthPx) { Stroke(width = strokeWidthPx) }
+                    val todayHighlightStroke = remember(highlightStrokePx) { Stroke(width = highlightStrokePx) }
+                    val selectedHighlightStroke = remember(highlightStrokePx) { Stroke(width = highlightStrokePx * 1.3f) }
+                    val cellRectSize = remember(cellSizePx) { Size(cellSizePx, cellSizePx) }
+                    val highlightRectSize = remember(cellSizePx) { Size(cellSizePx + 2f, cellSizePx + 2f) }
+
+                    val cachedDrawCells = remember(calendarData.squares, stride) {
+                        calendarData.squares.map { sq ->
+                            val left = sq.weekIndex * stride
+                            val top = sq.dayOfWeekIndex * stride
+                            CachedHeatmapCell(
+                                dateStr = sq.dateStr,
+                                status = sq.status,
+                                isToday = sq.isToday,
+                                topLeft = Offset(left, top),
+                                highlightTopLeft = Offset(left - 1f, top - 1f),
+                            )
+                        }
+                    }
+                    val inspectingDateStr = inspectingDay?.dateStr
+
                     Canvas(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -175,32 +208,22 @@ fun AnnualHeatmapCalendar(
                             .preventParentHorizontalSwipe()
                             .pointerInput(calendarData.squares, columnsCount, cellSizePx, gapPx) {
                                 detectTapGestures { offset ->
-                                    val stride = cellSizePx + gapPx
-                                    val col = floor(offset.x / stride).toInt()
-                                    val row = floor(offset.y / stride).toInt()
+                                    val tapStride = cellSizePx + gapPx
+                                    val col = floor(offset.x / tapStride).toInt()
+                                    val row = floor(offset.y / tapStride).toInt()
                                     if (col in 0 until columnsCount && row in 0 until 7) {
                                         squareLookup[col to row]?.let(onDayTapped)
                                     }
                                 }
                             },
                     ) {
-                        val stride = cellSizePx + gapPx
-                        val corner = CornerRadius(with(density) { 1.dp.toPx() })
-                        val strokeWidthPx = with(density) { 1.dp.toPx() }
-                        val highlightStrokePx = with(density) { 1.5.dp.toPx() }
-
-                        for (sq in calendarData.squares) {
-                            val left = sq.weekIndex * stride
-                            val top = sq.dayOfWeekIndex * stride
-                            val rectSize = Size(cellSizePx, cellSizePx)
-                            val topLeft = Offset(left, top)
-
-                            val fillColor = when (sq.status) {
+                        for (cell in cachedDrawCells) {
+                            val fillColor = when (cell.status) {
                                 HeatmapDayStatus.COMPLETED -> colors.heatmapCompleted
                                 HeatmapDayStatus.SKIPPED -> colors.heatmapSkipped
                                 HeatmapDayStatus.NONE, HeatmapDayStatus.FUTURE -> colors.heatmapCellEmptyBg
                             }
-                            val borderColor = when (sq.status) {
+                            val borderColor = when (cell.status) {
                                 HeatmapDayStatus.COMPLETED -> colors.heatmapCompleted
                                 HeatmapDayStatus.SKIPPED -> colors.heatmapSkipped
                                 HeatmapDayStatus.NONE, HeatmapDayStatus.FUTURE -> colors.heatmapCellEmptyBorder
@@ -208,26 +231,26 @@ fun AnnualHeatmapCalendar(
 
                             drawRoundRect(
                                 color = fillColor,
-                                topLeft = topLeft,
-                                size = rectSize,
-                                cornerRadius = corner,
+                                topLeft = cell.topLeft,
+                                size = cellRectSize,
+                                cornerRadius = cellCorner,
                             )
                             drawRoundRect(
                                 color = borderColor,
-                                topLeft = topLeft,
-                                size = rectSize,
-                                cornerRadius = corner,
-                                style = Stroke(width = strokeWidthPx),
+                                topLeft = cell.topLeft,
+                                size = cellRectSize,
+                                cornerRadius = cellCorner,
+                                style = baseCellStroke,
                             )
 
-                            val isSelected = inspectingDay?.dateStr == sq.dateStr
-                            if (sq.isToday || isSelected) {
+                            val isSelected = inspectingDateStr == cell.dateStr
+                            if (cell.isToday || isSelected) {
                                 drawRoundRect(
                                     color = colors.textPrimary,
-                                    topLeft = Offset(left - 1f, top - 1f),
-                                    size = Size(cellSizePx + 2f, cellSizePx + 2f),
-                                    cornerRadius = corner,
-                                    style = Stroke(width = if (isSelected) highlightStrokePx * 1.3f else highlightStrokePx),
+                                    topLeft = cell.highlightTopLeft,
+                                    size = highlightRectSize,
+                                    cornerRadius = cellCorner,
+                                    style = if (isSelected) selectedHighlightStroke else todayHighlightStroke,
                                 )
                             }
                         }

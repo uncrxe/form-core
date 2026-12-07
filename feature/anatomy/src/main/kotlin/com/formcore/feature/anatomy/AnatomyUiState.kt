@@ -1,5 +1,6 @@
 package com.formcore.feature.anatomy
 
+import androidx.compose.runtime.Immutable
 import com.formcore.core.domain.MuscleLoadLevel
 import com.formcore.core.domain.MuscleStateTone
 import com.formcore.core.domain.MuscleSymmetrySummary
@@ -15,6 +16,7 @@ enum class AnatomyAtlasViewMode(val labelRu: String) {
     BACK("Сзади"),
 }
 
+@Immutable
 data class AnatomyMuscleItemUi(
     val key: MuscleGroup,
     val nameRu: String,
@@ -39,6 +41,7 @@ data class AnatomyMuscleItemUi(
     val loadLevel: MuscleLoadLevel,
 )
 
+@Immutable
 data class AnatomyUiState(
     val period: MusclePeriod = MusclePeriod.DAYS_7,
     val viewMode: AnatomyAtlasViewMode = AnatomyAtlasViewMode.DUAL,

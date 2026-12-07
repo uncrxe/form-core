@@ -109,46 +109,57 @@ private data class LoadColorUiSpec(
     val badgeBg: Color,
 )
 
-private fun loadColorsForLevel(level: MuscleLoadLevel): LoadColorUiSpec = when (level) {
-    MuscleLoadLevel.REST -> LoadColorUiSpec(
+private val MAXIMUM_BAR_BRUSH = Brush.horizontalGradient(
+    colors = listOf(Color(0xFF58C995), Color(0xFF2CE89B), Color(0xFF00FFA3)),
+)
+
+private val LOAD_COLORS_BY_LEVEL: Map<MuscleLoadLevel, LoadColorUiSpec> = mapOf(
+    MuscleLoadLevel.REST to LoadColorUiSpec(
         textColor = Color(0xFF9CA3AF),
         barBrush = SolidColor(Color(0xFF2A3437)),
         badgeBorder = Color(0xFF263336),
         badgeBg = Color(0xFF121B1D),
-    )
-    MuscleLoadLevel.LIGHT -> LoadColorUiSpec(
+    ),
+    MuscleLoadLevel.LIGHT to LoadColorUiSpec(
         textColor = Color(0xFFA7C2AF),
         barBrush = SolidColor(Color(0xFF739680)),
         badgeBorder = Color(0xFF2A4234),
         badgeBg = Color(0xFF14231A),
-    )
-    MuscleLoadLevel.MODERATE -> LoadColorUiSpec(
+    ),
+    MuscleLoadLevel.MODERATE to LoadColorUiSpec(
         textColor = Color(0xFF58C995),
         barBrush = SolidColor(Color(0xFF58C995)),
         badgeBorder = Color(0xFF25573E),
         badgeBg = Color(0xFF122A20),
-    )
-    MuscleLoadLevel.OPTIMAL -> LoadColorUiSpec(
+    ),
+    MuscleLoadLevel.OPTIMAL to LoadColorUiSpec(
         textColor = Color(0xFF4ADE80),
         barBrush = SolidColor(Color(0xFF34D399)),
         badgeBorder = Color(0xFF1C5C3D),
         badgeBg = Color(0xFF103422),
-    )
-    MuscleLoadLevel.HIGH -> LoadColorUiSpec(
+    ),
+    MuscleLoadLevel.HIGH to LoadColorUiSpec(
         textColor = Color(0xFF58C995),
         barBrush = SolidColor(Color(0xFF58C995)),
         badgeBorder = Color(0xFF1E5638),
         badgeBg = Color(0xFF0E281B),
-    )
-    MuscleLoadLevel.MAXIMUM, MuscleLoadLevel.OVERLOAD -> LoadColorUiSpec(
+    ),
+    MuscleLoadLevel.MAXIMUM to LoadColorUiSpec(
         textColor = Color(0xFF00FFA3),
-        barBrush = Brush.horizontalGradient(
-            colors = listOf(Color(0xFF58C995), Color(0xFF2CE89B), Color(0xFF00FFA3)),
-        ),
+        barBrush = MAXIMUM_BAR_BRUSH,
         badgeBorder = Color(0x6600FFA3),
         badgeBg = Color(0xFF0A2E1D),
-    )
-}
+    ),
+    MuscleLoadLevel.OVERLOAD to LoadColorUiSpec(
+        textColor = Color(0xFF00FFA3),
+        barBrush = MAXIMUM_BAR_BRUSH,
+        badgeBorder = Color(0x6600FFA3),
+        badgeBg = Color(0xFF0A2E1D),
+    ),
+)
+
+private fun loadColorsForLevel(level: MuscleLoadLevel): LoadColorUiSpec =
+    LOAD_COLORS_BY_LEVEL.getValue(level)
 
 private data class ToneBadgeColors(
     val textColor: Color,
@@ -156,38 +167,41 @@ private data class ToneBadgeColors(
     val borderColor: Color,
 )
 
-private fun badgeColorsForTone(tone: MuscleStateTone): ToneBadgeColors = when (tone) {
-    MuscleStateTone.NEUTRAL -> ToneBadgeColors(
+private val BADGE_COLORS_BY_TONE: Map<MuscleStateTone, ToneBadgeColors> = mapOf(
+    MuscleStateTone.NEUTRAL to ToneBadgeColors(
         textColor = Color(0xFF9CA3AF),
         bgColor = Color(0xFF141C1E),
         borderColor = Color(0xFF252D2F),
-    )
-    MuscleStateTone.MINT -> ToneBadgeColors(
+    ),
+    MuscleStateTone.MINT to ToneBadgeColors(
         textColor = Color(0xFF58C995),
         bgColor = Color(0xFF142E23),
         borderColor = Color(0xFF244F38),
-    )
-    MuscleStateTone.POSITIVE -> ToneBadgeColors(
+    ),
+    MuscleStateTone.POSITIVE to ToneBadgeColors(
         textColor = Color(0xFF34D399),
         bgColor = Color(0xFF103020),
         borderColor = Color(0xFF1C5438),
-    )
-    MuscleStateTone.AMBER -> ToneBadgeColors(
+    ),
+    MuscleStateTone.AMBER to ToneBadgeColors(
         textColor = Color(0xFFF59E0B),
         bgColor = Color(0xFF241A0E),
         borderColor = Color(0xFF4A3315),
-    )
-    MuscleStateTone.ORANGE -> ToneBadgeColors(
+    ),
+    MuscleStateTone.ORANGE to ToneBadgeColors(
         textColor = Color(0xFFF97316),
         bgColor = Color(0xFF28170D),
         borderColor = Color(0xFF4D2813),
-    )
-    MuscleStateTone.DANGER -> ToneBadgeColors(
+    ),
+    MuscleStateTone.DANGER to ToneBadgeColors(
         textColor = Color(0xFFEF4444),
         bgColor = Color(0xFF2A1215),
         borderColor = Color(0xFF521B20),
-    )
-}
+    ),
+)
+
+private fun badgeColorsForTone(tone: MuscleStateTone): ToneBadgeColors =
+    BADGE_COLORS_BY_TONE.getValue(tone)
 
 @Composable
 fun AnatomyScreen(
@@ -1467,7 +1481,7 @@ private fun MuscleDirectorySheetContent(
                     contentPadding = PaddingValues(bottom = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(FormTokens.itemSpacing),
                 ) {
-                    item {
+                    item(key = "search_results_header") {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,

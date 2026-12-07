@@ -2,6 +2,7 @@ package com.formcore.app
 
 import android.graphics.Color
 import android.os.Bundle
+import android.view.Display
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -14,6 +15,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.formcore.app.ui.FormAppRoot
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.FormThemeAccent
+import com.formcore.core.designsystem.applyRefreshRateMode
+import com.formcore.core.designsystem.currentDisplayCompat
+import com.formcore.core.designsystem.inspectRefreshRateCapabilities
+import com.formcore.core.designsystem.resolveDisplayMode
 import com.formcore.core.model.AccentColorMode
 import com.formcore.core.model.TextSizeMode
 import com.formcore.core.model.ThemeMode
@@ -31,8 +36,11 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
 
+        applyPreferredRefreshRate(mainViewModel.persistedSettings.value?.refreshRateHz ?: 0)
+
         setContent {
             val settings by mainViewModel.appSettings.collectAsStateWithLifecycle()
+            val persistedSettings by mainViewModel.persistedSettings.collectAsStateWithLifecycle()
             val reducedMotion by mainViewModel.isReducedMotion.collectAsStateWithLifecycle()
             val systemDark = isSystemInDarkTheme()
             val darkTheme = when (settings.theme) {
@@ -49,6 +57,11 @@ class MainActivity : ComponentActivity() {
                 TextSizeMode.COMPACT -> 0.92f
                 TextSizeMode.NORMAL -> 1.0f
                 TextSizeMode.LARGE -> 1.12f
+            }
+
+            LaunchedEffect(persistedSettings?.refreshRateHz) {
+                val loaded = persistedSettings ?: return@LaunchedEffect
+                applyPreferredRefreshRate(loaded.refreshRateHz)
             }
 
             LaunchedEffect(darkTheme) {
@@ -69,5 +82,27 @@ class MainActivity : ComponentActivity() {
                 FormAppRoot()
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val preferredHz = mainViewModel.persistedSettings.value?.refreshRateHz ?: return
+        applyPreferredRefreshRate(preferredHz)
+    }
+
+    private fun applyPreferredRefreshRate(preferredHz: Int) {
+        val display = currentDisplayCompat() ?: return
+        val capabilities = runCatching { display.inspectRefreshRateCapabilities() }.getOrNull() ?: return
+        val effectiveHz = if (preferredHz != 0 && !capabilities.supportsHz(preferredHz)) {
+            mainViewModel.resetUnsupportedRefreshRate()
+            0
+        } else {
+            preferredHz
+        }
+        applyRefreshRate(display.resolveDisplayMode(effectiveHz))
+    }
+
+    private fun applyRefreshRate(mode: Display.Mode?) {
+        applyRefreshRateMode(mode)
     }
 }

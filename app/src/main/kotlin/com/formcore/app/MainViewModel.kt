@@ -10,12 +10,20 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
 class MainViewModel @Inject constructor(
-    settingsRepository: SettingsRepository,
+    private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
+
+    val persistedSettings: StateFlow<AppSettings?> = settingsRepository.observeSettings()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = null,
+        )
 
     val appSettings: StateFlow<AppSettings> = settingsRepository.observeSettings()
         .stateIn(
@@ -33,4 +41,12 @@ class MainViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(5_000L),
             initialValue = false,
         )
+
+    fun resetUnsupportedRefreshRate() {
+        viewModelScope.launch {
+            settingsRepository.updateSettings { current ->
+                if (current.refreshRateHz != 0) current.copy(refreshRateHz = 0) else current
+            }
+        }
+    }
 }

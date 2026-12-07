@@ -157,6 +157,7 @@ data class AppSettings(
     val accentColor: AccentColorMode = AccentColorMode.EMERALD,
     val animationMode: AnimationMode = AnimationMode.FULL,
     val reducedMotion: Boolean = false,
+    val refreshRateHz: Int = 0,
     val notificationsEnabled: Boolean = true,
     val workoutReminders: Boolean = true,
     val scheduledActivityReminders: Boolean = true,

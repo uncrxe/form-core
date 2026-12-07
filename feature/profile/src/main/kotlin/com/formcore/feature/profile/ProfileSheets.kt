@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ShowChart
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Timer
@@ -69,6 +70,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -113,6 +115,7 @@ import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.FormTile
 import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.TabularMetricStyle
+import com.formcore.core.designsystem.getRefreshRateCapabilities
 import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.DateUtils
 import com.formcore.core.domain.EquipmentPreset
@@ -501,13 +504,26 @@ fun SettingsSheet(
     var osNotificationsEnabled by remember {
         mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled())
     }
+    var refreshCapabilities by remember {
+        mutableStateOf(context.getRefreshRateCapabilities())
+    }
     var showCustomTimeDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(settings.refreshRateHz, refreshCapabilities) {
+        if (settings.refreshRateHz != 0 &&
+            refreshCapabilities.supportedRatesHz.isNotEmpty() &&
+            !refreshCapabilities.supportsHz(settings.refreshRateHz)
+        ) {
+            onUpdateSettings { it.copy(refreshRateHz = 0) }
+        }
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasPostPermission = checkPostPermission()
                 osNotificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+                refreshCapabilities = context.getRefreshRateCapabilities()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -559,6 +575,7 @@ fun SettingsSheet(
                     searchQuery,
                     "интерфейс", "оформление", "тема", "тёмная", "светлая", "акцент", "цвет",
                     "изумруд", "мята", "янтарь", "размер шрифта", "шрифт", "текст", "движение", "анимация",
+                    "частота", "гц", "hz", "экран", "обновление", "герцовка", "плавность", "энергосбережение",
                 )
             ) {
                 FormSection(title = "Интерфейс и оформление") {
@@ -700,6 +717,81 @@ fun SettingsSheet(
                                 onUpdateSettings { it.copy(reducedMotion = checked) }
                             },
                         )
+
+                        HorizontalDivider(color = colors.borderSubtle)
+
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Speed,
+                                    contentDescription = null,
+                                    tint = colors.mintPrimary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = "Частота обновления экрана",
+                                    color = colors.textPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+
+                            if (!refreshCapabilities.isMultiRefreshRateSupported) {
+                                val onlyHz = refreshCapabilities.supportedRatesHz.firstOrNull() ?: 60
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    FormChoiceChip(
+                                        label = "Авто ($onlyHz Гц)",
+                                        selected = true,
+                                        enabled = false,
+                                        onClick = {},
+                                    )
+                                }
+                                Text(
+                                    text = "Устройство поддерживает только $onlyHz Гц",
+                                    color = colors.textMuted,
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                )
+                            } else {
+                                val effectiveSelectedHz = if (refreshCapabilities.supportsHz(settings.refreshRateHz)) {
+                                    settings.refreshRateHz
+                                } else {
+                                    0
+                                }
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    FormChoiceChip(
+                                        label = "Авто",
+                                        selected = effectiveSelectedHz == 0,
+                                        onClick = { onUpdateSettings { it.copy(refreshRateHz = 0) } },
+                                    )
+                                    refreshCapabilities.supportedRatesHz.forEach { hz ->
+                                        FormChoiceChip(
+                                            label = "$hz Гц",
+                                            selected = effectiveSelectedHz == hz,
+                                            onClick = { onUpdateSettings { it.copy(refreshRateHz = hz) } },
+                                        )
+                                    }
+                                }
+                            }
+
+                            Text(
+                                text = "Система может ограничить частоту в режиме энергосбережения",
+                                color = colors.textMuted,
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                            )
+                        }
                     }
                 }
                 }

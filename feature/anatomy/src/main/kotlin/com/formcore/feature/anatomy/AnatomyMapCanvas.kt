@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -180,6 +181,30 @@ fun AnatomyMapCanvas(
                         .fillMaxWidth()
                         .aspectRatio(aspectRatio),
                 ) {
+                    val density = LocalDensity.current
+                    val dashStrokeStyle = remember(density) {
+                        with(density) {
+                            Stroke(
+                                width = 1.8.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
+                            )
+                        }
+                    }
+                    val leaderStrokeStyle = remember(density) {
+                        with(density) {
+                            Stroke(
+                                width = 1.8.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round,
+                            )
+                        }
+                    }
+                    val calloutBorderStroke = remember(density) {
+                        with(density) { Stroke(width = 1.4.dp.toPx()) }
+                    }
+                    val leaderPath = remember { Path() }
+                    val arrowPath = remember { Path() }
+
                     Canvas(
                         modifier = Modifier
                             .fillMaxSize()
@@ -280,10 +305,7 @@ fun AnatomyMapCanvas(
                                 color = mintColor.copy(alpha = 0.95f),
                                 radius = 9.dp.toPx(),
                                 center = Offset(ax, ay),
-                                style = Stroke(
-                                    width = 1.8.dp.toPx(),
-                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
-                                ),
+                                style = dashStrokeStyle,
                             )
                             drawCircle(
                                 color = mintColor,
@@ -291,52 +313,47 @@ fun AnatomyMapCanvas(
                                 center = Offset(ax, ay),
                             )
 
-                            val leaderPath = Path().apply {
-                                moveTo(lineStartX, lineStartY)
-                                lineTo(elbowX, lineStartY)
-                                lineTo(ax, ay)
-                            }
+                            leaderPath.reset()
+                            leaderPath.moveTo(lineStartX, lineStartY)
+                            leaderPath.lineTo(elbowX, lineStartY)
+                            leaderPath.lineTo(ax, ay)
                             drawPath(
                                 path = leaderPath,
                                 color = mintColor,
-                                style = Stroke(
-                                    width = 1.8.dp.toPx(),
-                                    cap = StrokeCap.Round,
-                                    join = StrokeJoin.Round,
-                                ),
+                                style = leaderStrokeStyle,
                             )
 
                             // Arrowhead at (ax, ay)
                             val angle = atan2(ay - lineStartY, ax - elbowX)
                             val arrowLen = 7.dp.toPx()
                             val arrowSpread = 0.45f
-                            val arrowPath = Path().apply {
-                                moveTo(ax, ay)
-                                lineTo(
-                                    ax - arrowLen * cos(angle - arrowSpread),
-                                    ay - arrowLen * sin(angle - arrowSpread),
-                                )
-                                lineTo(
-                                    ax - arrowLen * cos(angle + arrowSpread),
-                                    ay - arrowLen * sin(angle + arrowSpread),
-                                )
-                                close()
-                            }
+                            arrowPath.reset()
+                            arrowPath.moveTo(ax, ay)
+                            arrowPath.lineTo(
+                                ax - arrowLen * cos(angle - arrowSpread),
+                                ay - arrowLen * sin(angle - arrowSpread),
+                            )
+                            arrowPath.lineTo(
+                                ax - arrowLen * cos(angle + arrowSpread),
+                                ay - arrowLen * sin(angle + arrowSpread),
+                            )
+                            arrowPath.close()
                             drawPath(path = arrowPath, color = mintColor)
 
                             // Callout box
+                            val calloutRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx())
                             drawRoundRect(
                                 color = colors.surfaceElevated.copy(alpha = 0.94f),
                                 topLeft = Offset(calloutX, calloutY),
                                 size = Size(calloutWidthPx, calloutHeightPx),
-                                cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx()),
+                                cornerRadius = calloutRadius,
                             )
                             drawRoundRect(
                                 color = mintColor,
                                 topLeft = Offset(calloutX, calloutY),
                                 size = Size(calloutWidthPx, calloutHeightPx),
-                                cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx()),
-                                style = Stroke(width = 1.4.dp.toPx()),
+                                cornerRadius = calloutRadius,
+                                style = calloutBorderStroke,
                             )
 
                             val padH = 9.dp.toPx()
