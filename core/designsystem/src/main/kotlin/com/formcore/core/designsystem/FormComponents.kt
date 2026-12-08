@@ -1,8 +1,12 @@
 package com.formcore.core.designsystem
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,12 +15,13 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
@@ -36,6 +41,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -45,8 +51,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -275,7 +285,9 @@ fun FormInlineEmptyState(
 ) {
     val colors = FormTheme.colors
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .staggeredAppear(index = 0, key = "empty_$title", stepDelayMs = 0),
         shape = RoundedCornerShape(FormTokens.cardCornerRadius),
         color = colors.surfaceElevated,
         border = BorderStroke(1.dp, colors.borderSubtle),
@@ -361,6 +373,7 @@ fun FormChoiceChip(
     Surface(
         modifier = modifier
             .defaultMinSize(minHeight = 36.dp)
+            .pressScale(enabled = enabled, targetScale = 0.95f)
             .clip(RoundedCornerShape(FormTokens.chipCornerRadius))
             .clickable(enabled = enabled, onClick = onClick),
         shape = RoundedCornerShape(FormTokens.chipCornerRadius),
@@ -520,14 +533,31 @@ fun FormSwitchRow(
 fun FormSecondaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     textColor: Color = FormTheme.colors.textSecondary,
     containerColor: Color = FormTheme.colors.surfaceElevated,
     borderColor: Color = FormTheme.colors.borderElevated,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val animationMode = LocalAnimationMode.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (enabled && isPressed && animationMode.allowsEssentialMotion) 0.975f else 1f,
+        animationSpec = if (animationMode.isOff) snap() else FormMotion.SpringSnappy,
+        label = "secondaryBtnScale",
+    )
+
     Button(
         onClick = onClick,
-        modifier = modifier.defaultMinSize(minHeight = 48.dp),
+        enabled = enabled,
+        interactionSource = interactionSource,
+        modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
         shape = RoundedCornerShape(FormTokens.cardCornerRadius),
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
@@ -543,20 +573,22 @@ fun FormSecondaryButton(
 fun FormElevatedActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
     val colors = FormTheme.colors
-    val reducedMotion = LocalReducedMotion.current
+    val animationMode = LocalAnimationMode.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && !reducedMotion) 0.975f else 1f,
-        animationSpec = FormMotion.enterTween(FormMotion.DURATION_INSTANT_MS),
+        targetValue = if (enabled && isPressed && animationMode.allowsEssentialMotion) 0.975f else 1f,
+        animationSpec = if (animationMode.isOff) snap() else FormMotion.SpringSnappy,
         label = "elevatedBtnScale",
     )
 
     Button(
         onClick = onClick,
+        enabled = enabled,
         interactionSource = interactionSource,
         modifier = modifier
             .fillMaxWidth()
@@ -581,21 +613,28 @@ fun FormPrimaryMintButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    isLoading: Boolean = false,
+    isSuccess: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
     val colors = FormTheme.colors
-    val reducedMotion = LocalReducedMotion.current
+    val animationMode = LocalAnimationMode.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (enabled && isPressed && !reducedMotion) 0.98f else 1f,
-        animationSpec = FormMotion.enterTween(FormMotion.DURATION_INSTANT_MS),
+        targetValue = if (enabled && !isLoading && isPressed && animationMode.allowsEssentialMotion) 0.975f else 1f,
+        animationSpec = if (animationMode.isOff) snap() else FormMotion.SpringSnappy,
         label = "primaryBtnScale",
     )
+    val stateKey = when {
+        isLoading -> 1
+        isSuccess -> 2
+        else -> 0
+    }
 
     Button(
         onClick = onClick,
-        enabled = enabled,
+        enabled = enabled && !isLoading,
         interactionSource = interactionSource,
         modifier = modifier
             .fillMaxWidth()
@@ -612,8 +651,36 @@ fun FormPrimaryMintButton(
             disabledContentColor = colors.textMuted,
         ),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
-        content = content,
-    )
+    ) {
+        if (!isLoading && !isSuccess) {
+            content()
+        } else {
+            AnimatedContent(
+                targetState = stateKey,
+                transitionSpec = { FormMotion.fadeThroughContentTransform(animationMode) },
+                label = "primaryBtnState",
+            ) { modeState ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    when (modeState) {
+                        1 -> CircularProgressIndicator(
+                            color = colors.mintPrimary,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        2 -> AnimatedCheckmarkIcon(
+                            checked = true,
+                            tint = colors.canvasBg,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        else -> content()
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -621,16 +688,23 @@ fun AnimatedCountText(
     value: Int,
     modifier: Modifier = Modifier,
     suffix: String = "",
+    fromZero: Boolean = false,
     style: TextStyle = MaterialTheme.typography.headlineSmall,
     color: Color = FormTheme.colors.textPrimary,
 ) {
-    val reducedMotion = LocalReducedMotion.current
+    val animationMode = LocalAnimationMode.current
+    var targetValue by remember {
+        mutableIntStateOf(if (fromZero && animationMode.allowsFullMotion) 0 else value)
+    }
+    LaunchedEffect(value, animationMode) {
+        targetValue = value
+    }
     val displayed by animateIntAsState(
-        targetValue = value,
-        animationSpec = if (reducedMotion) {
-            FormMotion.enterTween(0)
-        } else {
-            FormMotion.enterTween(FormMotion.DURATION_SHEET_MS)
+        targetValue = targetValue,
+        animationSpec = when {
+            animationMode.isOff -> tween(0)
+            !animationMode.allowsFullMotion -> FormMotion.enterTween(140)
+            else -> FormMotion.enterTween(FormMotion.DURATION_SHEET_MS)
         },
         label = "animatedCount",
     )
@@ -665,8 +739,17 @@ fun <T> FormBottomNavigationBar(
     modifier: Modifier = Modifier,
 ) {
     val colors = FormTheme.colors
-    val reducedMotion = LocalReducedMotion.current
+    val animationMode = LocalAnimationMode.current
     val isDenseBar = tabs.size >= 5
+    val selectedIndex = tabs.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
+    val horizontalPad = if (isDenseBar) 6.dp else 10.dp
+    val itemGap = if (isDenseBar) 2.dp else 4.dp
+
+    val animatedIndex by animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = if (animationMode.isOff) snap() else FormMotion.SpringPill,
+        label = "navPillPosition",
+    )
 
     Surface(
         modifier = modifier
@@ -684,58 +767,90 @@ fun <T> FormBottomNavigationBar(
         shadowElevation = FormTokens.bottomNavShadowElevation,
         tonalElevation = 0.dp,
     ) {
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = if (isDenseBar) 6.dp else 10.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (isDenseBar) 2.dp else 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(horizontal = horizontalPad, vertical = 6.dp),
         ) {
-            tabs.forEach { tab ->
-                val isSelected = tab.route == currentRoute
-                val contentColor by animateColorAsState(
-                    targetValue = if (isSelected) colors.mintPrimary else colors.textSecondary,
-                    animationSpec = if (reducedMotion) FormMotion.enterTween(0) else FormMotion.enterTween(160),
-                    label = "tabContentColor",
-                )
+            val density = LocalDensity.current
+            val gapPx = with(density) { itemGap.toPx() }
+            val totalWidthPx = with(density) { maxWidth.toPx() }
+            val slotCount = tabs.size.coerceAtLeast(1)
+            val slotWidthPx = ((totalWidthPx - gapPx * (slotCount - 1)) / slotCount).coerceAtLeast(1f)
+            val slotWidthDp = with(density) { slotWidthPx.toDp() }
 
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .clip(CircleShape)
-                        .background(if (isSelected) colors.navActivePill else Color.Transparent)
-                        .then(
-                            if (isSelected) {
-                                Modifier.border(1.dp, colors.mintGlowBorder, CircleShape)
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .clickable(
-                            role = Role.Tab,
-                            onClick = { onSelectTab(tab.route) },
-                        )
-                        .padding(horizontal = 2.dp, vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-                ) {
-                    Icon(
-                        imageVector = if (isSelected) tab.selectedIcon else tab.icon,
-                        contentDescription = tab.label,
-                        tint = contentColor,
-                        modifier = Modifier.size(20.dp),
+            // GPU-only sliding pill indicator
+            Box(
+                modifier = Modifier
+                    .width(slotWidthDp)
+                    .fillMaxHeight()
+                    .graphicsLayer {
+                        translationX = animatedIndex * (slotWidthPx + gapPx)
+                    }
+                    .clip(CircleShape)
+                    .background(colors.navActivePill)
+                    .border(1.dp, colors.mintGlowBorder, CircleShape),
+            )
+
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(itemGap),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                tabs.forEachIndexed { idx, tab ->
+                    val isSelected = idx == selectedIndex
+                    val contentColor by animateColorAsState(
+                        targetValue = if (isSelected) colors.mintPrimary else colors.textSecondary,
+                        animationSpec = FormMotion.tweenFor(animationMode, 160),
+                        label = "tabContentColor_$idx",
                     )
-                    Text(
-                        text = tab.label,
-                        color = contentColor,
-                        fontSize = if (isDenseBar) 9.sp else 10.sp,
-                        lineHeight = 12.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    val iconScale = remember { Animatable(1f) }
+                    LaunchedEffect(isSelected, animationMode) {
+                        if (isSelected && animationMode.allowsFullMotion) {
+                            iconScale.snapTo(1.13f)
+                            iconScale.animateTo(1f, animationSpec = FormMotion.SpringSnappy)
+                        } else if (iconScale.value != 1f) {
+                            iconScale.snapTo(1f)
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(CircleShape)
+                            .pressScale(targetScale = 0.94f)
+                            .clickable(
+                                role = Role.Tab,
+                                onClick = { onSelectTab(tab.route) },
+                            )
+                            .padding(horizontal = 2.dp, vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                    ) {
+                        Icon(
+                            imageVector = if (isSelected) tab.selectedIcon else tab.icon,
+                            contentDescription = tab.label,
+                            tint = contentColor,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .graphicsLayer {
+                                    val s = iconScale.value
+                                    scaleX = s
+                                    scaleY = s
+                                },
+                        )
+                        Text(
+                            text = tab.label,
+                            color = contentColor,
+                            fontSize = if (isDenseBar) 9.sp else 10.sp,
+                            lineHeight = 12.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }

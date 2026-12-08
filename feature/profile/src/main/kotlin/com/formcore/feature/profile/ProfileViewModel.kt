@@ -2,31 +2,47 @@ package com.formcore.feature.profile
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.formcore.core.data.ProfileWorkspaceSnapshot
+import com.formcore.core.domain.DateUtils
 import com.formcore.core.domain.EquipmentPreset
+import com.formcore.core.domain.ExerciseProgressKpiStats
 import com.formcore.core.domain.ExerciseProgressMetric
 import com.formcore.core.domain.ProfileEngine
+import com.formcore.core.domain.ProfileLifetimeStats
 import com.formcore.core.domain.ProfileLiftKey
+import com.formcore.core.domain.ProfileLiftProgressionSummary
 import com.formcore.core.model.AppSettings
 import com.formcore.core.model.BodyMeasurement
 import com.formcore.core.model.EquipmentItem
-import com.formcore.core.model.UserFitnessParameters
 import com.formcore.core.model.UserProfile
 import com.formcore.core.model.WellbeingCheckin
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.util.Collections
 import javax.inject.Inject
 
-private data class ProfileControls(
+private data class ProfileChartSelection(
     val selectedLift: ProfileLiftKey = ProfileLiftKey.BENCH,
     val detailedProgressMetric: ExerciseProgressMetric? = null,
     val detailedSelectedPointIndex: Int? = null,
+)
+
+private data class ProfileOverlayControls(
     val settingsSearchQuery: String = "",
     val isEditProfileSheetOpen: Boolean = false,
     val isEquipmentSheetOpen: Boolean = false,
@@ -35,24 +51,70 @@ private data class ProfileControls(
     val isMeasurementsSheetOpen: Boolean = false,
     val isWellbeingSheetOpen: Boolean = false,
     val isResetConfirmOpen: Boolean = false,
+    val isBackupBusy: Boolean = false,
+    val pendingBackupImport: PendingBackupImport? = null,
     val statusNotice: ProfileNotice? = null,
 )
 
+private data class ProfileDomainComputed(
+    val snapshot: ProfileWorkspaceSnapshot,
+    val selectedLift: ProfileLiftKey,
+    val lifetimeStats: ProfileLifetimeStats,
+    val liftProgression: ProfileLiftProgressionSummary,
+    val resolvedMetric: ExerciseProgressMetric,
+    val resolvedPointIndex: Int?,
+    val kpi: ExerciseProgressKpiStats?,
+    val activeEquipCount: Int,
+    val activePreset: EquipmentPreset,
+)
+
 @HiltViewModel
-class ProfileViewModel @Inject constructor(
+class ProfileViewModel internal constructor(
     private val useCases: ProfileUseCases,
+    computeDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
+    @Inject
+    constructor(
+        useCases: ProfileUseCases,
+    ) : this(
+        useCases = useCases,
+        computeDispatcher = Dispatchers.Default,
+    )
+
     internal var nowProvider: () -> LocalDate = { LocalDate.now() }
+    internal var epochMsProvider: () -> Long = { System.currentTimeMillis() }
 
-    private val controls = MutableStateFlow(ProfileControls())
+    private val localDateFlow: Flow<LocalDate> = flow {
+        while (true) {
+            emit(nowProvider())
+            val waitMs = DateUtils.millisUntilNextLocalMidnight(epochMsProvider()).coerceAtLeast(1_000L)
+            delay(waitMs)
+        }
+    }.distinctUntilChanged()
 
-    val uiState: StateFlow<ProfileUiState> = combine(
+    private val chartSelection = MutableStateFlow(ProfileChartSelection())
+    private val controls = MutableStateFlow(ProfileOverlayControls())
+    private val inFlightKeys = Collections.synchronizedSet(mutableSetOf<String>())
+
+    private fun launchGuarded(key: String, block: suspend () -> Unit) {
+        if (!inFlightKeys.add(key)) return
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (ce: CancellationException) {
+                throw ce
+            } finally {
+                inFlightKeys.remove(key)
+            }
+        }
+    }
+
+    private val domainComputedFlow: Flow<ProfileDomainComputed> = combine(
         useCases.observeWorkspace(),
-        controls,
-    ) { snapshot, ctrl ->
-        val today = nowProvider()
-
+        chartSelection,
+        localDateFlow,
+    ) { snapshot, chart, today ->
         val lifetimeStats = ProfileEngine.computeLifetimeStats(
             workoutSessions = snapshot.workoutSessions,
             sportSessions = snapshot.sportSessions,
@@ -64,13 +126,13 @@ class ProfileViewModel @Inject constructor(
         )
 
         val liftProgression = ProfileEngine.computeLiftProgression(
-            lift = ctrl.selectedLift,
+            lift = chart.selectedLift,
             workoutSessions = snapshot.workoutSessions,
             userProfile = snapshot.userProfile,
             customExercises = snapshot.customExercises,
         )
 
-        val resolvedMetric = when (val requested = ctrl.detailedProgressMetric) {
+        val resolvedMetric = when (val requested = chart.detailedProgressMetric) {
             null -> if (liftProgression.useRepsChart) ExerciseProgressMetric.REPS else ExerciseProgressMetric.WEIGHT
             ExerciseProgressMetric.WEIGHT, ExerciseProgressMetric.ESTIMATED_1RM ->
                 if (liftProgression.useRepsChart) ExerciseProgressMetric.REPS else requested
@@ -79,8 +141,8 @@ class ProfileViewModel @Inject constructor(
 
         val resolvedPointIndex = when {
             liftProgression.points.isEmpty() -> null
-            ctrl.detailedSelectedPointIndex != null && ctrl.detailedSelectedPointIndex in liftProgression.points.indices ->
-                ctrl.detailedSelectedPointIndex
+            chart.detailedSelectedPointIndex != null && chart.detailedSelectedPointIndex in liftProgression.points.indices ->
+                chart.detailedSelectedPointIndex
             else -> liftProgression.points.lastIndex
         }
 
@@ -92,20 +154,40 @@ class ProfileViewModel @Inject constructor(
         val activeEquipCount = snapshot.equipmentList.count { it.selected || it.owned == true }
         val activePreset = ProfileEngine.inferEquipmentPreset(snapshot.equipmentList)
 
+        ProfileDomainComputed(
+            snapshot = snapshot,
+            selectedLift = chart.selectedLift,
+            lifetimeStats = lifetimeStats,
+            liftProgression = liftProgression,
+            resolvedMetric = resolvedMetric,
+            resolvedPointIndex = resolvedPointIndex,
+            kpi = kpi,
+            activeEquipCount = activeEquipCount,
+            activePreset = activePreset,
+        )
+    }
+        .flowOn(computeDispatcher)
+        .distinctUntilChanged()
+
+    val uiState: StateFlow<ProfileUiState> = combine(
+        domainComputedFlow,
+        controls,
+    ) { domain, ctrl ->
+        val snapshot = domain.snapshot
         ProfileUiState(
             isLoading = false,
             userProfile = snapshot.userProfile,
             userParameters = snapshot.userParameters,
             equipmentList = snapshot.equipmentList,
-            activeEquipmentCount = activeEquipCount,
-            activeEquipmentPreset = activePreset,
+            activeEquipmentCount = domain.activeEquipCount,
+            activeEquipmentPreset = domain.activePreset,
             settings = snapshot.settings,
-            lifetimeStats = lifetimeStats,
-            selectedLift = ctrl.selectedLift,
-            liftProgression = liftProgression,
-            detailedProgressMetric = resolvedMetric,
-            detailedSelectedPointIndex = resolvedPointIndex,
-            detailedProgressKpi = kpi,
+            lifetimeStats = domain.lifetimeStats,
+            selectedLift = domain.selectedLift,
+            liftProgression = domain.liftProgression,
+            detailedProgressMetric = domain.resolvedMetric,
+            detailedSelectedPointIndex = domain.resolvedPointIndex,
+            detailedProgressKpi = domain.kpi,
             bodyMeasurements = snapshot.bodyMeasurements,
             wellbeingCheckins = snapshot.wellbeingCheckins,
             storageHealth = snapshot.storageHealth,
@@ -117,6 +199,8 @@ class ProfileViewModel @Inject constructor(
             isMeasurementsSheetOpen = ctrl.isMeasurementsSheetOpen,
             isWellbeingSheetOpen = ctrl.isWellbeingSheetOpen,
             isResetConfirmOpen = ctrl.isResetConfirmOpen,
+            isBackupBusy = ctrl.isBackupBusy,
+            pendingBackupImport = ctrl.pendingBackupImport,
             statusNotice = ctrl.statusNotice,
         )
     }.stateIn(
@@ -126,7 +210,7 @@ class ProfileViewModel @Inject constructor(
     )
 
     fun onSelectLift(lift: ProfileLiftKey) {
-        controls.update {
+        chartSelection.update {
             it.copy(
                 selectedLift = lift,
                 detailedProgressMetric = null,
@@ -136,13 +220,13 @@ class ProfileViewModel @Inject constructor(
     }
 
     fun onOpenDetailedProgress() {
-        controls.update {
+        chartSelection.update {
             it.copy(
-                isDetailedProgressOpen = true,
                 detailedProgressMetric = null,
                 detailedSelectedPointIndex = null,
             )
         }
+        controls.update { it.copy(isDetailedProgressOpen = true) }
     }
 
     fun onDismissDetailedProgress() {
@@ -150,11 +234,11 @@ class ProfileViewModel @Inject constructor(
     }
 
     fun onSelectDetailedMetric(metric: ExerciseProgressMetric) {
-        controls.update { it.copy(detailedProgressMetric = metric) }
+        chartSelection.update { it.copy(detailedProgressMetric = metric) }
     }
 
     fun onSelectDetailedPoint(index: Int) {
-        controls.update { it.copy(detailedSelectedPointIndex = index) }
+        chartSelection.update { it.copy(detailedSelectedPointIndex = index) }
     }
 
     fun onOpenEditProfile() {
@@ -166,7 +250,7 @@ class ProfileViewModel @Inject constructor(
     }
 
     fun onSaveProfile(profile: UserProfile) {
-        viewModelScope.launch {
+        launchGuarded("save_profile") {
             useCases.updateProfile(profile)
                 .onSuccess {
                     controls.update {
@@ -201,7 +285,7 @@ class ProfileViewModel @Inject constructor(
     }
 
     fun onSaveEquipment(items: List<EquipmentItem>) {
-        viewModelScope.launch {
+        launchGuarded("save_equipment") {
             useCases.saveEquipment(items)
                 .onSuccess {
                     controls.update {
@@ -228,7 +312,7 @@ class ProfileViewModel @Inject constructor(
     }
 
     fun onApplyEquipmentPreset(preset: EquipmentPreset) {
-        viewModelScope.launch {
+        launchGuarded("apply_preset") {
             useCases.applyEquipmentPreset(preset)
                 .onFailure { err ->
                     controls.update {
@@ -280,7 +364,7 @@ class ProfileViewModel @Inject constructor(
     }
 
     fun onSaveBodyMeasurement(measurement: BodyMeasurement) {
-        viewModelScope.launch {
+        launchGuarded("save_measurement") {
             useCases.saveBodyMeasurement(measurement)
                 .onSuccess { saved ->
                     val currentProfile = uiState.value.userProfile
@@ -319,7 +403,7 @@ class ProfileViewModel @Inject constructor(
     }
 
     fun onSaveWellbeingCheckin(checkin: WellbeingCheckin) {
-        viewModelScope.launch {
+        launchGuarded("save_wellbeing") {
             useCases.saveWellbeingCheckin(checkin)
                 .onSuccess {
                     controls.update {
@@ -345,6 +429,129 @@ class ProfileViewModel @Inject constructor(
         }
     }
 
+    fun suggestedBackupFileName(): String = "form_core_backup_${nowProvider()}.json"
+
+    fun exportBackupJson(writeJson: suspend (String) -> Result<Unit>) {
+        launchGuarded("backup_io") {
+            controls.update { it.copy(isBackupBusy = true) }
+            try {
+                useCases.exportBackupJson()
+                    .mapCatching { rawJson ->
+                        writeJson(rawJson).getOrThrow()
+                    }
+                    .onSuccess {
+                        controls.update {
+                            it.copy(
+                                isSettingsSheetOpen = false,
+                                statusNotice = ProfileNotice(
+                                    type = ProfileNoticeType.SUCCESS,
+                                    message = "Резервная копия JSON (SHA-256) успешно сохранена.",
+                                ),
+                            )
+                        }
+                    }
+                    .onFailure { err ->
+                        controls.update {
+                            it.copy(
+                                statusNotice = ProfileNotice(
+                                    type = ProfileNoticeType.ERROR,
+                                    message = err.message ?: "Не удалось сохранить резервную копию.",
+                                ),
+                            )
+                        }
+                    }
+            } finally {
+                controls.update { it.copy(isBackupBusy = false) }
+            }
+        }
+    }
+
+    fun onBackupFileSelected(rawJson: String) {
+        launchGuarded("backup_io") {
+            controls.update { it.copy(isBackupBusy = true) }
+            try {
+                useCases.inspectBackupJson(rawJson)
+                    .onSuccess { summary ->
+                        controls.update {
+                            it.copy(
+                                pendingBackupImport = PendingBackupImport(
+                                    rawJson = rawJson,
+                                    summary = summary,
+                                ),
+                            )
+                        }
+                    }
+                    .onFailure { err ->
+                        controls.update {
+                            it.copy(
+                                pendingBackupImport = null,
+                                isSettingsSheetOpen = false,
+                                statusNotice = ProfileNotice(
+                                    type = ProfileNoticeType.ERROR,
+                                    message = err.message ?: "Файл резервной копии не прошёл проверку.",
+                                ),
+                            )
+                        }
+                    }
+            } finally {
+                controls.update { it.copy(isBackupBusy = false) }
+            }
+        }
+    }
+
+    fun onBackupIoError(message: String) {
+        controls.update {
+            it.copy(
+                isBackupBusy = false,
+                isSettingsSheetOpen = false,
+                statusNotice = ProfileNotice(
+                    type = ProfileNoticeType.ERROR,
+                    message = message,
+                ),
+            )
+        }
+    }
+
+    fun onDismissPendingBackupImport() {
+        controls.update { it.copy(pendingBackupImport = null) }
+    }
+
+    fun onConfirmBackupImport() {
+        val pending = controls.value.pendingBackupImport ?: return
+        launchGuarded("backup_io") {
+            controls.update { it.copy(isBackupBusy = true) }
+            try {
+                useCases.importBackupJson(pending.rawJson)
+                    .onSuccess { summary ->
+                        controls.update {
+                            it.copy(
+                                pendingBackupImport = null,
+                                isSettingsSheetOpen = false,
+                                statusNotice = ProfileNotice(
+                                    type = ProfileNoticeType.SUCCESS,
+                                    message = "Восстановлено: ${summary.workoutSessionsCount} трен., ${summary.programsCount} прогр., ${summary.sportSessionsCount} спорт.",
+                                ),
+                            )
+                        }
+                    }
+                    .onFailure { err ->
+                        controls.update {
+                            it.copy(
+                                pendingBackupImport = null,
+                                isSettingsSheetOpen = false,
+                                statusNotice = ProfileNotice(
+                                    type = ProfileNoticeType.ERROR,
+                                    message = err.message ?: "Не удалось восстановить резервную копию.",
+                                ),
+                            )
+                        }
+                    }
+            } finally {
+                controls.update { it.copy(isBackupBusy = false) }
+            }
+        }
+    }
+
     fun onRequestResetAllData() {
         controls.update { it.copy(isResetConfirmOpen = true) }
     }
@@ -354,7 +561,7 @@ class ProfileViewModel @Inject constructor(
     }
 
     fun onConfirmResetAllData() {
-        viewModelScope.launch {
+        launchGuarded("reset_all") {
             useCases.resetAllData()
                 .onSuccess {
                     controls.update {

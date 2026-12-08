@@ -36,12 +36,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DirectionsRun
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.MonitorWeight
@@ -56,6 +57,7 @@ import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.ButtonDefaults
@@ -127,6 +129,7 @@ import com.formcore.core.domain.ProfileEngine
 import com.formcore.core.domain.ProfileLiftProgressionSummary
 import com.formcore.core.domain.ReminderScheduleCalculator
 import com.formcore.core.model.AccentColorMode
+import com.formcore.core.model.AnimationMode
 import com.formcore.core.model.AppSettings
 import com.formcore.core.model.BodyMeasurement
 import com.formcore.core.model.EquipmentCategory
@@ -481,8 +484,11 @@ fun SettingsSheet(
     settings: AppSettings,
     searchQuery: String,
     storageHealth: StorageHealthSummary,
+    isBackupBusy: Boolean = false,
     onSearchChange: (String) -> Unit,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
+    onExportBackup: () -> Unit = {},
+    onImportBackup: () -> Unit = {},
     onRequestReset: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -708,15 +714,59 @@ fun SettingsSheet(
 
                         HorizontalDivider(color = colors.borderSubtle)
 
-                        SettingSwitchRow(
-                            icon = Icons.Rounded.DarkMode,
-                            title = "Уменьшение движения",
-                            subtitle = "Упростить анимации переходов",
-                            checked = settings.reducedMotion,
-                            onCheckedChange = { checked ->
-                                onUpdateSettings { it.copy(reducedMotion = checked) }
-                            },
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = colors.mintPrimary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = "Анимации",
+                                    color = colors.textPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                listOf(
+                                    AnimationMode.FULL to "Полные",
+                                    AnimationMode.REDUCED to "Упрощ.",
+                                    AnimationMode.OFF to "Выкл.",
+                                ).forEach { (animMode, label) ->
+                                    FormChoiceChip(
+                                        label = label,
+                                        selected = settings.animationMode == animMode,
+                                        onClick = {
+                                            onUpdateSettings {
+                                                it.copy(
+                                                    animationMode = animMode,
+                                                    reducedMotion = animMode != AnimationMode.FULL,
+                                                )
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                            Text(
+                                text = when (settings.animationMode) {
+                                    AnimationMode.FULL -> "Все переходы, плавные графики и микроанимации"
+                                    AnimationMode.REDUCED -> "Базовые переходы и нажатия без волн и задержек"
+                                    AnimationMode.OFF -> "Анимации отключены (мгновенные переключения)"
+                                },
+                                color = colors.textMuted,
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                            )
+                        }
 
                         HorizontalDivider(color = colors.borderSubtle)
 
@@ -801,6 +851,7 @@ fun SettingsSheet(
             if (ProfileEngine.matchesSettingsSearch(
                     searchQuery,
                     "тренировки", "параметры", "вес", "отдых", "таймер", "подход", "вибрация",
+                    "прогрессия", "шаг", "базовые", "изоляция",
                 )
             ) {
                 FormSection(title = "Параметры тренировок") {
@@ -841,6 +892,52 @@ fun SettingsSheet(
                                         label = label,
                                         selected = settings.weightUnit == unitOption,
                                         onClick = { onUpdateSettings { it.copy(weightUnit = unitOption) } },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = colors.borderSubtle)
+
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Шаг прогрессии (базовые)",
+                                color = colors.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                listOf(1.25 to "1.25 кг", 2.5 to "2.5 кг", 5.0 to "5 кг").forEach { (stepVal, label) ->
+                                    FormChoiceChip(
+                                        label = label,
+                                        selected = kotlin.math.abs(settings.compoundWeightStepKg - stepVal) < 0.01,
+                                        onClick = { onUpdateSettings { it.copy(compoundWeightStepKg = stepVal) } },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Шаг прогрессии (изоляция)",
+                                color = colors.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                listOf(0.5 to "0.5 кг", 1.0 to "1 кг", 1.25 to "1.25 кг", 2.5 to "2.5 кг").forEach { (stepVal, label) ->
+                                    FormChoiceChip(
+                                        label = label,
+                                        selected = kotlin.math.abs(settings.isolationWeightStepKg - stepVal) < 0.01,
+                                        onClick = { onUpdateSettings { it.copy(isolationWeightStepKg = stepVal) } },
                                         modifier = Modifier.weight(1f),
                                     )
                                 }
@@ -1201,6 +1298,7 @@ fun SettingsSheet(
             if (ProfileEngine.matchesSettingsSearch(
                     searchQuery,
                     "данные", "безопасность", "сброс", "диагностика", "хранилище", "память",
+                    "бэкап", "резервная", "копия", "экспорт", "импорт", "json",
                 )
             ) {
                 FormSection(title = "Управление данными и диагностика") {
@@ -1255,8 +1353,87 @@ fun SettingsSheet(
                                 }
                             }
 
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Surface(
+                                    onClick = onExportBackup,
+                                    enabled = !isBackupBusy,
+                                    shape = RoundedCornerShape(FormTokens.controlCornerRadius),
+                                    color = colors.surfaceCard,
+                                    border = BorderStroke(1.dp, colors.borderElevated),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 11.dp, horizontal = 8.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Upload,
+                                            contentDescription = null,
+                                            tint = colors.mintPrimary,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "Экспорт JSON",
+                                            color = colors.textPrimary,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+
+                                Surface(
+                                    onClick = onImportBackup,
+                                    enabled = !isBackupBusy,
+                                    shape = RoundedCornerShape(FormTokens.controlCornerRadius),
+                                    color = colors.surfaceCard,
+                                    border = BorderStroke(1.dp, colors.borderElevated),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 11.dp, horizontal = 8.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Download,
+                                            contentDescription = null,
+                                            tint = colors.mintPrimary,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "Импорт JSON",
+                                            color = colors.textPrimary,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+
+                            Text(
+                                text = "Авто-копия БД сохраняется локально. Экспорт в JSON включает SHA-256 контроль целостности.",
+                                color = colors.textMuted,
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                            )
+
                             Surface(
                                 onClick = onRequestReset,
+                                enabled = !isBackupBusy,
                                 shape = RoundedCornerShape(FormTokens.controlCornerRadius),
                                 color = colors.inspectorSkippedBg,
                                 border = BorderStroke(1.dp, colors.inspectorSkippedBorder),

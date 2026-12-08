@@ -1,5 +1,7 @@
 package com.formcore.core.data
 
+import com.formcore.core.database.DatabaseTransactionRunner
+import com.formcore.core.database.NoOpDatabaseTransactionRunner
 import com.formcore.core.database.dao.ActivityDayDao
 import com.formcore.core.database.dao.ExerciseCatalogDao
 import com.formcore.core.database.dao.ProfileDetailsDao
@@ -177,6 +179,7 @@ class DefaultProgramsRepository @Inject constructor(
     private val exerciseCatalogDao: ExerciseCatalogDao,
     private val workoutsPreferencesGateway: WorkoutsPreferencesGateway,
     private val programPlansGateway: ProgramPlansPreferencesGateway,
+    private val transactionRunner: DatabaseTransactionRunner = NoOpDatabaseTransactionRunner,
 ) : ProgramsRepository {
 
     private val cycleAdvanceMutex = Mutex()
@@ -184,7 +187,7 @@ class DefaultProgramsRepository @Inject constructor(
     override fun observeProgramsSnapshot(): Flow<ProgramsSnapshot> {
         val coreFlow = combine(
             workoutProgramDao.observeProgramsWithDays(),
-            workoutSessionDao.observeAllSessions(),
+            workoutSessionDao.observeCompletedSessions(),
             sportSessionDao.observeAllSportSessions(),
             weeklyScheduleDao.observeWeeklySchedule(),
             activityDayDao.observeCustomActivityDays(),
@@ -274,38 +277,42 @@ class DefaultProgramsRepository @Inject constructor(
             daysPerWeek = program.workouts.size.coerceAtLeast(1),
         )
 
-        if (syncToSchedule && programToSave.workouts.isNotEmpty()) {
-            val syncedSchedule = ProgramStatsCalculator.buildSyncedWeeklySchedule(
-                currentSchedule = currentSchedule,
-                program = programToSave,
-                selectedDayIndices = cleanWeekdays.takeIf { it.isNotEmpty() },
-            )
-            weeklyScheduleDao.upsertSchedule(syncedSchedule.map { it.toEntity() })
-            programToSave = programToSave.copy(weeklySchedule = syncedSchedule)
-        }
-
-        val existing = workoutProgramDao.getProgramsWithDaysSnapshot()
-        if (makePrimaryActive) {
-            val activeTarget = programToSave.copy(
-                status = ProgramStatus.ACTIVE,
-                pausedAt = null,
-                archivedAt = null,
-            )
-            val (programEntity, dayEntities) = activeTarget.toEntity(sortOrder = 0)
-            workoutProgramDao.saveProgramWithDays(programEntity, dayEntities)
-            val others = existing
-                .filter { it.program.id != activeTarget.id }
-                .mapIndexed { idx, withDays -> withDays.program.copy(sortOrder = idx + 1) }
-            if (others.isNotEmpty()) {
-                workoutProgramDao.upsertPrograms(others)
+        transactionRunner.runInTransaction {
+            if (syncToSchedule && programToSave.workouts.isNotEmpty()) {
+                val syncedSchedule = ProgramStatsCalculator.buildSyncedWeeklySchedule(
+                    currentSchedule = currentSchedule,
+                    program = programToSave,
+                    selectedDayIndices = cleanWeekdays.takeIf { it.isNotEmpty() },
+                )
+                weeklyScheduleDao.upsertSchedule(syncedSchedule.map { it.toEntity() })
+                programToSave = programToSave.copy(weeklySchedule = syncedSchedule)
             }
-            activeTarget.direction?.let { workoutsPreferencesGateway.setActiveDirection(it) }
-            programToSave = activeTarget
-        } else {
-            val existingSort = existing.firstOrNull { it.program.id == programToSave.id }?.program?.sortOrder
-                ?: (existing.maxOfOrNull { it.program.sortOrder }?.plus(1) ?: 0)
-            val (programEntity, dayEntities) = programToSave.toEntity(sortOrder = existingSort)
-            workoutProgramDao.saveProgramWithDays(programEntity, dayEntities)
+
+            val existing = workoutProgramDao.getProgramsWithDaysSnapshot()
+            if (makePrimaryActive) {
+                val activeTarget = programToSave.copy(
+                    status = ProgramStatus.ACTIVE,
+                    pausedAt = null,
+                    archivedAt = null,
+                )
+                val (programEntity, dayEntities) = activeTarget.toEntity(sortOrder = 0)
+                workoutProgramDao.saveProgramWithDays(programEntity, dayEntities)
+                val others = existing
+                    .filter { it.program.id != activeTarget.id }
+                    .mapIndexed { idx, withDays -> withDays.program.copy(sortOrder = idx + 1) }
+                if (others.isNotEmpty()) {
+                    workoutProgramDao.upsertPrograms(others)
+                }
+                programToSave = activeTarget
+            } else {
+                val existingSort = existing.firstOrNull { it.program.id == programToSave.id }?.program?.sortOrder
+                    ?: (existing.maxOfOrNull { it.program.sortOrder }?.plus(1) ?: 0)
+                val (programEntity, dayEntities) = programToSave.toEntity(sortOrder = existingSort)
+                workoutProgramDao.saveProgramWithDays(programEntity, dayEntities)
+            }
+        }
+        if (makePrimaryActive) {
+            programToSave.direction?.let { workoutsPreferencesGateway.setActiveDirection(it) }
         }
 
         val normalizedPlan = plan.copy(
@@ -387,7 +394,7 @@ class DefaultProgramsRepository @Inject constructor(
                 pausedAt = todayStr,
             )
             ProgramStatus.COMPLETED -> {
-                val allSessions = workoutSessionDao.observeAllSessions().first().map { it.toDomain() }
+                val allSessions = workoutSessionDao.getCompletedSessionsSnapshot().map { it.toDomain() }
                 val stats = ProgramStatsCalculator.computeLiveStats(target, allSessions)
                 target.copy(
                     status = ProgramStatus.COMPLETED,
@@ -418,20 +425,22 @@ class DefaultProgramsRepository @Inject constructor(
     ) {
         programPlansGateway.upsertProgramPlan(plan.copy(updatedAtMs = System.currentTimeMillis()))
         if (syncToSchedule) {
-            val all = workoutProgramDao.getProgramsWithDaysSnapshot()
-            val target = all.firstOrNull { it.program.id == plan.programId }?.toDomain() ?: return
-            val currentSchedule = weeklyScheduleDao.observeWeeklySchedule().first().let { rows ->
-                if (rows.isEmpty()) DEFAULT_WEEKLY_SCHEDULE else rows.map { it.toDomain() }
+            transactionRunner.runInTransaction {
+                val all = workoutProgramDao.getProgramsWithDaysSnapshot()
+                val target = all.firstOrNull { it.program.id == plan.programId }?.toDomain() ?: return@runInTransaction
+                val currentSchedule = weeklyScheduleDao.observeWeeklySchedule().first().let { rows ->
+                    if (rows.isEmpty()) DEFAULT_WEEKLY_SCHEDULE else rows.map { it.toDomain() }
+                }
+                val synced = ProgramStatsCalculator.buildSyncedWeeklySchedule(
+                    currentSchedule = currentSchedule,
+                    program = target,
+                    selectedDayIndices = plan.scheduledWeekdays.takeIf { it.isNotEmpty() },
+                )
+                weeklyScheduleDao.upsertSchedule(synced.map { it.toEntity() })
+                val sortOrder = all.firstOrNull { it.program.id == target.id }?.program?.sortOrder ?: 0
+                val (programEntity, dayEntities) = target.copy(weeklySchedule = synced).toEntity(sortOrder = sortOrder)
+                workoutProgramDao.saveProgramWithDays(programEntity, dayEntities)
             }
-            val synced = ProgramStatsCalculator.buildSyncedWeeklySchedule(
-                currentSchedule = currentSchedule,
-                program = target,
-                selectedDayIndices = plan.scheduledWeekdays.takeIf { it.isNotEmpty() },
-            )
-            weeklyScheduleDao.upsertSchedule(synced.map { it.toEntity() })
-            val sortOrder = all.firstOrNull { it.program.id == target.id }?.program?.sortOrder ?: 0
-            val (programEntity, dayEntities) = target.copy(weeklySchedule = synced).toEntity(sortOrder = sortOrder)
-            workoutProgramDao.saveProgramWithDays(programEntity, dayEntities)
         }
     }
 

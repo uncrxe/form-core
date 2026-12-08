@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.formcore.core.data.AnatomyRepository
 import com.formcore.core.data.SettingsRepository
+import com.formcore.core.domain.DateUtils
 import com.formcore.core.domain.MuscleLoadEngine
 import com.formcore.core.model.AnimationMode
 import com.formcore.core.model.MuscleDefinitions
@@ -12,19 +13,27 @@ import com.formcore.core.model.MuscleLoadStats
 import com.formcore.core.model.MusclePeriod
 import com.formcore.core.model.MuscleRecoveryStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.util.Collections
 import javax.inject.Inject
 import kotlin.math.hypot
 
 private data class AnatomyControls(
-    val period: MusclePeriod = MusclePeriod.DAYS_7,
     val viewMode: AnatomyAtlasViewMode = AnatomyAtlasViewMode.DUAL,
     val selectedMuscleId: String? = null,
     val activeAnchor: AtlasAnchor? = null,
@@ -34,23 +43,68 @@ private data class AnatomyControls(
     val showResetDialog: Boolean = false,
 )
 
+private data class AnatomyDomainComputed(
+    val period: MusclePeriod,
+    val effectivePercentByRawKey: Map<String, Int>,
+    val musclesList: List<AnatomyMuscleItemUi>,
+    val topTwoMuscles: List<AnatomyMuscleItemUi>,
+    val muscleIdsSet: Set<String>,
+    val symmetry: com.formcore.core.domain.MuscleSymmetrySummary,
+    val hasActiveReset: Boolean,
+    val isMotionReduced: Boolean,
+)
+
 @HiltViewModel
-class AnatomyViewModel @Inject constructor(
+class AnatomyViewModel internal constructor(
     private val anatomyRepository: AnatomyRepository,
     settingsRepository: SettingsRepository,
+    private val computeDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
+
+    @Inject
+    constructor(
+        anatomyRepository: AnatomyRepository,
+        settingsRepository: SettingsRepository,
+    ) : this(
+        anatomyRepository = anatomyRepository,
+        settingsRepository = settingsRepository,
+        computeDispatcher = Dispatchers.Default,
+    )
 
     internal var nowProvider: () -> LocalDate = { LocalDate.now() }
     internal var nowMsProvider: () -> Long = { System.currentTimeMillis() }
 
-    private val controls = MutableStateFlow(AnatomyControls())
+    private val localDateFlow: Flow<LocalDate> = flow {
+        while (true) {
+            emit(nowProvider())
+            val waitMs = DateUtils.millisUntilNextLocalMidnight(nowMsProvider()).coerceAtLeast(1_000L)
+            delay(waitMs)
+        }
+    }.distinctUntilChanged()
 
-    val uiState: StateFlow<AnatomyUiState> = combine(
+    private val selectedPeriod = MutableStateFlow(MusclePeriod.DAYS_7)
+    private val controls = MutableStateFlow(AnatomyControls())
+    private val inFlightKeys = Collections.synchronizedSet(mutableSetOf<String>())
+
+    private fun launchGuarded(key: String, block: suspend () -> Unit) {
+        if (!inFlightKeys.add(key)) return
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (ce: CancellationException) {
+                throw ce
+            } finally {
+                inFlightKeys.remove(key)
+            }
+        }
+    }
+
+    private val domainComputedFlow: Flow<AnatomyDomainComputed> = combine(
         anatomyRepository.observeAnatomyData(),
         settingsRepository.observeSettings(),
-        controls,
-    ) { snapshot, settings, ctrl ->
-        val today = nowProvider()
+        selectedPeriod,
+        localDateFlow,
+    ) { snapshot, settings, period, today ->
         val nowMs = nowMsProvider()
 
         val muscleStats = MuscleLoadEngine.calculateMuscleStats(
@@ -58,7 +112,7 @@ class AnatomyViewModel @Inject constructor(
             sportSessions = snapshot.sportSessions,
             userProfile = snapshot.userProfile,
             customExercises = snapshot.customExercises,
-            period = ctrl.period,
+            period = period,
             resetTimeMs = snapshot.anatomyResetTimeMs,
             today = today,
             nowMs = nowMs,
@@ -129,22 +183,40 @@ class AnatomyViewModel @Inject constructor(
                 .thenBy { it.nameRu },
         )
 
-        val topTwo = musclesList.take(2)
-
         val symmetry = MuscleLoadEngine.calculateSymmetry(
             workoutSessions = snapshot.workoutSessions,
             stats = muscleStats,
             userProfile = snapshot.userProfile,
-            period = ctrl.period,
+            period = period,
             resetTimeMs = snapshot.anatomyResetTimeMs,
             today = today,
         )
 
+        val isMotionReduced = settings.reducedMotion || settings.animationMode == AnimationMode.OFF
+
+        AnatomyDomainComputed(
+            period = period,
+            effectivePercentByRawKey = effectivePercentByRawKey,
+            musclesList = musclesList,
+            topTwoMuscles = musclesList.take(2),
+            muscleIdsSet = musclesList.mapTo(HashSet(musclesList.size)) { it.key.rawKey },
+            symmetry = symmetry,
+            hasActiveReset = (snapshot.anatomyResetTimeMs ?: 0L) > 0L,
+            isMotionReduced = isMotionReduced,
+        )
+    }
+        .flowOn(computeDispatcher)
+        .distinctUntilChanged()
+
+    val uiState: StateFlow<AnatomyUiState> = combine(
+        domainComputedFlow,
+        controls,
+    ) { domain, ctrl ->
         val trimmedQuery = ctrl.directorySearchQuery.trim().lowercase()
         val filtered = if (trimmedQuery.isEmpty()) {
-            musclesList
+            domain.musclesList
         } else {
-            musclesList.filter { m ->
+            domain.musclesList.filter { m ->
                 m.nameRu.lowercase().contains(trimmedQuery) ||
                     m.categoryGroup.lowercase().contains(trimmedQuery) ||
                     m.displayStatus.lowercase().contains(trimmedQuery)
@@ -159,20 +231,17 @@ class AnatomyViewModel @Inject constructor(
             if (items.isNullOrEmpty()) null else cat to items
         }
 
-        val isMotionReduced = settings.reducedMotion || settings.animationMode == AnimationMode.OFF
-        val validSelectedId = ctrl.selectedMuscleId?.takeIf { id ->
-            musclesList.any { it.key.rawKey == id }
-        }
+        val validSelectedId = ctrl.selectedMuscleId?.takeIf { it in domain.muscleIdsSet }
         val validAnchor = if (validSelectedId != null) ctrl.activeAnchor else null
         val validDetailsExpanded = if (validSelectedId != null) ctrl.isDetailsExpanded else false
 
         AnatomyUiState(
-            period = ctrl.period,
+            period = domain.period,
             viewMode = ctrl.viewMode,
-            effectivePercentByRawKey = effectivePercentByRawKey,
-            musclesList = musclesList,
-            topTwoMuscles = topTwo,
-            symmetry = symmetry,
+            effectivePercentByRawKey = domain.effectivePercentByRawKey,
+            musclesList = domain.musclesList,
+            topTwoMuscles = domain.topTwoMuscles,
+            symmetry = domain.symmetry,
             selectedMuscleId = validSelectedId,
             activeAnchor = validAnchor,
             isDetailsExpanded = validDetailsExpanded,
@@ -181,17 +250,20 @@ class AnatomyViewModel @Inject constructor(
             filteredDirectoryMuscles = filtered,
             groupedDirectoryMuscles = grouped,
             showResetDialog = ctrl.showResetDialog,
-            hasActiveReset = (snapshot.anatomyResetTimeMs ?: 0L) > 0L,
-            isMotionReduced = isMotionReduced,
+            hasActiveReset = domain.hasActiveReset,
+            isMotionReduced = domain.isMotionReduced,
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = AnatomyUiState(),
-    )
+    }
+        .flowOn(computeDispatcher)
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = AnatomyUiState(),
+        )
 
     fun onSelectPeriod(period: MusclePeriod) {
-        controls.update { it.copy(period = period) }
+        selectedPeriod.value = period
     }
 
     fun onSelectViewMode(viewMode: AnatomyAtlasViewMode) {
@@ -298,7 +370,7 @@ class AnatomyViewModel @Inject constructor(
 
     fun onConfirmResetHeatmap() {
         val nowMs = nowMsProvider()
-        viewModelScope.launch {
+        launchGuarded("reset_heatmap") {
             anatomyRepository.resetMuscleStats(nowMs = nowMs)
             controls.update {
                 it.copy(

@@ -4,7 +4,9 @@ import com.formcore.core.model.ExerciseLibraryItem
 import com.formcore.core.model.ExerciseSet
 import com.formcore.core.model.MuscleGroup
 import com.formcore.core.model.PersonalRecordInfo
+import com.formcore.core.model.ProgramExerciseTemplate
 import com.formcore.core.model.RestTimerState
+import com.formcore.core.model.SetType
 import com.formcore.core.model.WorkoutExercise
 import com.formcore.core.model.WorkoutSession
 import com.formcore.core.model.WorkoutSessionStatus
@@ -376,30 +378,56 @@ object ActiveWorkoutEngine {
         snapshot: StartingWeightSnapshot,
         goal: String? = null,
         experience: String? = null,
+        compoundStepKg: Double = 2.5,
+        isolationStepKg: Double = 1.25,
         nowMs: Long = System.currentTimeMillis(),
     ): WorkoutExercise {
         val normPrimary = MuscleNormalizer.normalizeMuscleKeyPure(item.primaryMuscle) ?: MuscleGroup.QUADS_RECTUS
         val normSecondary = MuscleNormalizer.normalizeMuscleListPure(item.secondaryMuscles)
             .filter { it != normPrimary }
             .map { it.rawKey }
+        val isTimed = ProgressionEngine.isTimedExercise(item.id, item.name)
+        val repMin = if (isTimed) (item.defaultReps - 15).coerceAtLeast(15) else (item.defaultReps - 2).coerceAtLeast(1)
+        val repMax = if (isTimed) (item.defaultReps + 15).coerceAtLeast(repMin) else (item.defaultReps + 2).coerceAtLeast(repMin)
 
-        val rec = StartingWeightRecommender.recommendStartingWeight(
-            request = StartingWeightRequest(
-                exerciseId = item.id,
-                exerciseName = item.name,
-                targetMuscle = normPrimary.rawKey,
-                secondaryMuscles = normSecondary,
-                requiredEquipment = item.requiredEquipment.rawKey,
-                isBodyweight = item.isBodyweight,
-                setsCount = item.defaultSets.coerceAtLeast(1),
-                targetReps = item.defaultReps.coerceAtLeast(1),
-                goal = goal,
-                experience = experience ?: snapshot.userParameters?.level,
-                trainingExperienceMonths = snapshot.userParameters?.trainingExperienceMonths,
-                priorSports = snapshot.userParameters?.priorSports ?: snapshot.profile?.priorSports ?: emptyList(),
-            ),
+        val template = ProgramExerciseTemplate(
+            exerciseId = item.id,
+            name = item.name,
+            targetMuscle = normPrimary,
+            secondaryMuscles = normSecondary,
+            isBodyweight = item.isBodyweight,
+            requiredEquipment = item.requiredEquipment,
+            sets = item.defaultSets.coerceAtLeast(1),
+            reps = item.defaultReps.coerceAtLeast(1),
+            repsMin = repMin,
+            repsMax = repMax,
+            isTimed = isTimed,
+            restSeconds = item.defaultRestSeconds.coerceAtLeast(15),
+            technique = item.technique,
+        )
+        val rec = ProgressionEngine.recommendExercise(
+            dayId = "quick_add",
+            dayName = "Добавлено в тренировку",
+            exerciseIndex = 0,
+            exercise = template,
+            programType = ProgramPeriodizationEngine.inferProgramTypeFromGoal(goal),
+            compoundStepKg = compoundStepKg,
+            isolationStepKg = isolationStepKg,
             snapshot = snapshot,
         )
+        val setsCount = rec.recommendedSets.coerceAtLeast(1)
+        val setWeight = if (rec.isBodyweightOnly) 0.0 else rec.recommendedWeightKg.takeIf { it > 0.0 }
+        val builtSets = List(setsCount) { idx ->
+            ExerciseSet(
+                setNumber = idx + 1,
+                weightKg = setWeight,
+                reps = rec.recommendedReps.coerceAtLeast(1),
+                completed = false,
+                isAutoFilled = true,
+                setType = SetType.WORKING,
+                setId = newSetId(),
+            )
+        }
 
         return WorkoutExercise(
             id = "ex_${nowMs}_${UUID.randomUUID().toString().take(6)}",
@@ -409,10 +437,14 @@ object ActiveWorkoutEngine {
             secondaryMuscles = normSecondary,
             isBodyweight = item.isBodyweight,
             requiredEquipment = item.requiredEquipment,
-            sets = rec.sets.map { st -> if (st.setId.isNullOrBlank()) st.copy(setId = newSetId()) else st },
+            sets = builtSets,
             restSeconds = item.defaultRestSeconds.coerceAtLeast(15),
             technique = item.technique,
             skipped = false,
+            targetRepsMin = repMin,
+            targetRepsMax = repMax,
+            isTimed = isTimed,
+            progressionRecommendationRu = rec.rationaleRu,
         )
     }
 

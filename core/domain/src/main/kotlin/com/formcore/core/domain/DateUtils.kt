@@ -70,4 +70,23 @@ object DateUtils {
         )
         return "${parsed.dayOfMonth} ${months[parsed.monthValue - 1]} ${parsed.year} г."
     }
+
+    fun resolveCanonicalEpochMs(
+        dateStr: String?,
+        fallbackEpochMs: Long? = null,
+        zoneId: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+    ): Long? {
+        if (fallbackEpochMs != null && fallbackEpochMs > 0L) return fallbackEpochMs
+        val parsed = parseIsoDateLocal(dateStr) ?: return null
+        return parsed.atStartOfDay(zoneId).plusHours(12).toInstant().toEpochMilli()
+    }
+
+    fun millisUntilNextLocalMidnight(
+        nowMs: Long = System.currentTimeMillis(),
+        zoneId: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+    ): Long {
+        val nowZoned = java.time.Instant.ofEpochMilli(nowMs).atZone(zoneId)
+        val nextMidnight = nowZoned.toLocalDate().plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
+        return (nextMidnight - nowMs).coerceAtLeast(1_000L)
+    }
 }

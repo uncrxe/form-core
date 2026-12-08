@@ -55,6 +55,7 @@ fun ProgramWithDays.toDomain(): WorkoutProgram = WorkoutProgram(
     daysPerWeek = program.daysPerWeek,
     workouts = days.sortedBy { it.dayIndex }.map { it.toDomain() },
     weeklySchedule = program.weeklySchedule,
+    weeklyProgressionPlan = program.weeklyProgressionPlan,
     isCustom = program.isCustom,
     createdAt = program.createdAt,
     status = program.status,
@@ -74,6 +75,7 @@ fun WorkoutProgram.toEntity(sortOrder: Int = 0): Pair<WorkoutProgramEntity, List
         goal = goal,
         daysPerWeek = daysPerWeek,
         weeklySchedule = weeklySchedule,
+        weeklyProgressionPlan = weeklyProgressionPlan,
         isCustom = isCustom,
         createdAt = createdAt,
         status = status,
@@ -129,6 +131,7 @@ fun WorkoutSessionEntity.toDomain(): WorkoutSession = WorkoutSession(
     postWorkoutWellbeingAt = postWorkoutWellbeingAt,
     postWorkoutWellbeingStatus = postWorkoutWellbeingStatus,
     sessionRpe = sessionRpe,
+    occurredAtEpochMs = occurredAtEpochMs,
 )
 
 fun WorkoutSession.toEntity(): WorkoutSessionEntity = WorkoutSessionEntity(
@@ -161,6 +164,7 @@ fun WorkoutSession.toEntity(): WorkoutSessionEntity = WorkoutSessionEntity(
     postWorkoutWellbeingAt = postWorkoutWellbeingAt,
     postWorkoutWellbeingStatus = postWorkoutWellbeingStatus,
     sessionRpe = sessionRpe,
+    occurredAtEpochMs = occurredAtEpochMs ?: completedAt ?: startTimestamp,
 )
 
 fun SportSessionEntity.toDomain(): SportSession = SportSession(
@@ -179,6 +183,7 @@ fun SportSessionEntity.toDomain(): SportSession = SportSession(
     loadScore = loadScore,
     strengthSessionId = strengthSessionId,
     completedAt = completedAt,
+    occurredAtEpochMs = occurredAtEpochMs,
 )
 
 fun SportSession.toEntity(): SportSessionEntity = SportSessionEntity(
@@ -197,6 +202,7 @@ fun SportSession.toEntity(): SportSessionEntity = SportSessionEntity(
     loadScore = loadScore,
     strengthSessionId = strengthSessionId,
     completedAt = completedAt,
+    occurredAtEpochMs = occurredAtEpochMs ?: completedAt,
 )
 
 fun WeeklyScheduleEntity.toDomain(): WeeklyScheduleDay = WeeklyScheduleDay(

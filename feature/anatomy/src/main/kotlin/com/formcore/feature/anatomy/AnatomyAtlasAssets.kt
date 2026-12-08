@@ -13,6 +13,7 @@ data class LoadedAtlasAssets(
     val masterBitmap: ImageBitmap,
     val mappingData: AtlasMappingData,
     val maskRegionIds: IntArray,
+    val regionPixelIndices: Map<Int, IntArray>,
     val width: Int,
     val height: Int,
 ) {
@@ -69,18 +70,47 @@ object AnatomyAtlasAssetLoader {
         maskAndroidBitmap.getPixels(rawPixels, 0, width, 0, 0, width, height)
         maskAndroidBitmap.recycle()
 
+        val maxId = mappingData.regions.maxOfOrNull { it.id } ?: 0
+        val countsById = IntArray(maxId + 1)
         val maskRegionIds = IntArray(rawPixels.size)
         for (i in rawPixels.indices) {
             val argb = rawPixels[i]
             val r = (argb ushr 16) and 0xFF
             val g = (argb ushr 8) and 0xFF
-            maskRegionIds[i] = r + (g shl 8)
+            val rid = r + (g shl 8)
+            maskRegionIds[i] = rid
+            if (rid in 1..maxId) {
+                countsById[rid]++
+            }
+        }
+
+        val regionPixelArrayById = arrayOfNulls<IntArray>(maxId + 1)
+        val cursors = IntArray(maxId + 1)
+        for (rid in 1..maxId) {
+            val c = countsById[rid]
+            if (c > 0) {
+                regionPixelArrayById[rid] = IntArray(c)
+            }
+        }
+        for (i in maskRegionIds.indices) {
+            val rid = maskRegionIds[i]
+            if (rid in 1..maxId) {
+                val arr = regionPixelArrayById[rid] ?: continue
+                val pos = cursors[rid]++
+                arr[pos] = i
+            }
+        }
+        val regionPixelIndices = buildMap(mappingData.regions.size) {
+            for (rid in 1..maxId) {
+                regionPixelArrayById[rid]?.let { put(rid, it) }
+            }
         }
 
         LoadedAtlasAssets(
             masterBitmap = masterAndroidBitmap.asImageBitmap(),
             mappingData = mappingData,
             maskRegionIds = maskRegionIds,
+            regionPixelIndices = regionPixelIndices,
             width = width,
             height = height,
         )
@@ -90,14 +120,11 @@ object AnatomyAtlasAssetLoader {
         assets: LoadedAtlasAssets,
         effectivePercentByRawKey: Map<String, Int>,
     ): ImageBitmap? = withContext(Dispatchers.Default) {
-        val maxId = assets.mappingData.regions.maxOfOrNull { it.id } ?: 0
-        if (maxId <= 0) return@withContext null
+        if (assets.mappingData.regions.isEmpty()) return@withContext null
 
-        val colorByRegionId = IntArray(maxId + 1)
-        var anyColored = false
-
+        val coloredRegions = ArrayList<Pair<IntArray, Int>>(16)
         for (reg in assets.mappingData.regions) {
-            if (reg.id <= 0 || reg.id > maxId) continue
+            if (reg.id <= 0) continue
             if (reg.id in AnatomyAtlasGeometry.IGNORED_HEAD_NECK_IDS) continue
             val assigned = reg.assignedMuscle
             if (assigned.isNullOrBlank() || assigned == "background") continue
@@ -106,23 +133,21 @@ object AnatomyAtlasAssetLoader {
             val tint = MuscleLoadEngine.getMuscleColorRgbAlpha(pct) ?: continue
             val alphaInt = (tint.alpha * 255f).toInt().coerceIn(0, 255)
             if (alphaInt <= 0) continue
+            val indices = assets.regionPixelIndices[reg.id] ?: continue
 
-            colorByRegionId[reg.id] =
-                (alphaInt shl 24) or
-                    ((tint.r and 0xFF) shl 16) or
-                    ((tint.g and 0xFF) shl 8) or
-                    (tint.b and 0xFF)
-            anyColored = true
+            val argb = (alphaInt shl 24) or
+                ((tint.r and 0xFF) shl 16) or
+                ((tint.g and 0xFF) shl 8) or
+                (tint.b and 0xFF)
+            coloredRegions.add(indices to argb)
         }
 
-        if (!anyColored) return@withContext null
+        if (coloredRegions.isEmpty()) return@withContext null
 
-        val outPixels = IntArray(assets.maskRegionIds.size)
-        val maskIds = assets.maskRegionIds
-        for (i in maskIds.indices) {
-            val rid = maskIds[i]
-            if (rid > 0 && rid <= maxId) {
-                outPixels[i] = colorByRegionId[rid]
+        val outPixels = IntArray(assets.width * assets.height)
+        for ((indices, argb) in coloredRegions) {
+            for (pixelIndex in indices) {
+                outPixels[pixelIndex] = argb
             }
         }
 

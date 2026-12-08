@@ -38,7 +38,7 @@ class DefaultReminderScheduleInputProvider @Inject constructor(
             .firstOrNull()
             .orEmpty()
             .map { it.toDomain() }
-        val workoutSessions = workoutSessionDao.getSessionsSnapshot()
+        val workoutSessions = workoutSessionDao.getCompletedSessionsSnapshot()
             .map { it.toDomain() }
         val sportSessions = sportSessionDao.observeAllSportSessions()
             .firstOrNull()

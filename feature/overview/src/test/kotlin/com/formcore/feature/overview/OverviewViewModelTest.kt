@@ -263,6 +263,7 @@ class OverviewViewModelTest {
         val vm = OverviewViewModel(
             overviewRepository = FakeOverviewRepository(programs = listOf(paused, archived, active)),
             settingsRepository = FakeSettingsRepository(),
+            computeDispatcher = mainDispatcherRule.testDispatcher,
         )
         val collector = backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
@@ -280,6 +281,7 @@ class OverviewViewModelTest {
         val vm = OverviewViewModel(
             overviewRepository = FakeOverviewRepository(programs = listOf(paused, completed)),
             settingsRepository = FakeSettingsRepository(),
+            computeDispatcher = mainDispatcherRule.testDispatcher,
         )
         val collector = backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
@@ -316,6 +318,7 @@ class OverviewViewModelTest {
         val vm = OverviewViewModel(
             overviewRepository = FakeOverviewRepository(programs = listOf(active), schedule = customSchedule),
             settingsRepository = FakeSettingsRepository(),
+            computeDispatcher = mainDispatcherRule.testDispatcher,
         )
         val collector = backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
@@ -368,7 +371,7 @@ class OverviewViewModelTest {
             workoutSessions = sessions,
             wellbeingCheckins = checkins,
         )
-        val vm = OverviewViewModel(repo, FakeSettingsRepository())
+        val vm = OverviewViewModel(repo, FakeSettingsRepository(), mainDispatcherRule.testDispatcher)
         val collector = backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
 
@@ -415,7 +418,7 @@ class OverviewViewModelTest {
             ),
         )
         val repo = FakeOverviewRepository(programs = listOf(active), workoutSessions = sessions)
-        val vm = OverviewViewModel(repo, FakeSettingsRepository())
+        val vm = OverviewViewModel(repo, FakeSettingsRepository(), mainDispatcherRule.testDispatcher)
         val collector = backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
 
@@ -433,7 +436,7 @@ class OverviewViewModelTest {
     fun `saving sport session updates calendar state and validation failure keeps sheet open`() = runTest {
         val todayIso = DateUtils.formatLocalIsoDate(LocalDate.now())
         val repo = FakeOverviewRepository(programs = emptyList())
-        val vm = OverviewViewModel(repo, FakeSettingsRepository())
+        val vm = OverviewViewModel(repo, FakeSettingsRepository(), mainDispatcherRule.testDispatcher)
         val collector = backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
 
@@ -498,7 +501,7 @@ class OverviewViewModelTest {
             programs = emptyList(),
             workoutSessions = listOf(completed, inProgress),
         )
-        val vm = OverviewViewModel(repo, FakeSettingsRepository())
+        val vm = OverviewViewModel(repo, FakeSettingsRepository(), mainDispatcherRule.testDispatcher)
         val collector = backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
 

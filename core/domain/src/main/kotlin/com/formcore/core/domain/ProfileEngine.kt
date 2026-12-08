@@ -68,9 +68,9 @@ data class ExerciseProgressKpiStats(
     val totalSessions: Int,
 )
 
-object ProfileEngine {
+const val KG_TO_LBS = 2.20462262185
 
-    private const val KG_TO_LBS = 2.20462262185
+object ProfileEngine {
 
     val PROFILE_GOALS: List<String> = listOf(
         "Развитие мышц",

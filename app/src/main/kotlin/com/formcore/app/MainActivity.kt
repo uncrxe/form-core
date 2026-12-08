@@ -36,7 +36,9 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
 
-        applyPreferredRefreshRate(mainViewModel.persistedSettings.value?.refreshRateHz ?: 0)
+        mainViewModel.persistedSettings.value?.let { loaded ->
+            applyPreferredRefreshRate(loaded.refreshRateHz)
+        }
 
         setContent {
             val settings by mainViewModel.appSettings.collectAsStateWithLifecycle()

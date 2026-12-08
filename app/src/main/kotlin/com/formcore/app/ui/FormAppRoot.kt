@@ -31,7 +31,8 @@ import com.formcore.app.navigation.tabIndexForRoute
 import com.formcore.core.designsystem.FormBottomNavigationBar
 import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormTheme
-import com.formcore.core.designsystem.LocalReducedMotion
+import com.formcore.core.designsystem.LocalAnimationMode
+import com.formcore.core.designsystem.isOff
 import com.formcore.feature.anatomy.AnatomyScreen
 import com.formcore.feature.overview.OverviewScreen
 import com.formcore.feature.profile.ProfileScreen
@@ -49,24 +50,22 @@ fun FormAppRoot(
     workoutsViewModel: WorkoutsViewModel = hiltViewModel(),
 ) {
     val colors = FormTheme.colors
-    val reducedMotion = LocalReducedMotion.current
+    val animationMode = LocalAnimationMode.current
     val coroutineScope = rememberCoroutineScope()
     val pagerState = rememberPagerState(
         initialPage = 0,
         pageCount = { FORM_MAIN_TABS.size },
     )
-    val workoutsState by workoutsViewModel.uiState.collectAsStateWithLifecycle()
-    val isWorkoutPlayerOpen = workoutsState.isPlayerOpen && workoutsState.activePlayerState != null
-    val isCompletionDialogOpen = workoutsState.completedSummarySession != null
-    val isSwipeBlockedByOverlay = isWorkoutPlayerOpen || isCompletionDialogOpen
+    val overlayState by workoutsViewModel.rootOverlayState.collectAsStateWithLifecycle()
+    val isSwipeBlockedByOverlay = overlayState.isPlayerOpen || overlayState.isCompletionDialogOpen
 
     var nextExternalRequestId by remember { mutableLongStateOf(1L) }
     var pendingWorkoutsRequest by remember { mutableStateOf<WorkoutsExternalRequest?>(null) }
     var pendingStatisticsSubTab by remember { mutableStateOf<StatisticsSubTab?>(null) }
 
     val settledTab: FormDestination = routeForTabIndex(pagerState.settledPage)
-    val pageSnapSpec = remember(reducedMotion) {
-        if (reducedMotion) {
+    val pageSnapSpec = remember(animationMode) {
+        if (animationMode.isOff) {
             tween<Float>(durationMillis = 0)
         } else {
             FormMotion.enterTween(durationMs = 180)
@@ -81,7 +80,7 @@ fun FormAppRoot(
         val targetPage = tabIndexForRoute(route)
         if (pagerState.currentPage == targetPage && pagerState.settledPage == targetPage) return
         coroutineScope.launch {
-            if (reducedMotion) {
+            if (animationMode.isOff) {
                 pagerState.scrollToPage(targetPage)
             } else {
                 pagerState.animateScrollToPage(

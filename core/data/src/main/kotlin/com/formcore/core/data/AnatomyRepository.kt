@@ -39,7 +39,7 @@ class DefaultAnatomyRepository @Inject constructor(
 ) : AnatomyRepository {
 
     override fun observeAnatomyData(): Flow<AnatomySnapshot> = combine(
-        workoutSessionDao.observeAllSessions(),
+        workoutSessionDao.observeCompletedSessions(),
         sportSessionDao.observeAllSportSessions(),
         userProfileDao.observeProfile(),
         exerciseCatalogDao.observeCustomExercises(),

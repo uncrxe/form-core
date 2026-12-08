@@ -1,6 +1,14 @@
 package com.formcore.feature.overview
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -49,12 +57,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.formcore.core.designsystem.AnimatedCountText
 import com.formcore.core.designsystem.EditWorkoutSessionModalSheet
 import com.formcore.core.designsystem.FormElevatedActionButton
+import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
+import com.formcore.core.designsystem.LocalAnimationMode
 import com.formcore.core.designsystem.TabularMetricStyle
+import com.formcore.core.designsystem.allowsFullMotion
 import com.formcore.core.designsystem.formBottomNavContentPadding
+import com.formcore.core.designsystem.isOff
 import com.formcore.core.designsystem.miuixOverscroll
+import com.formcore.core.designsystem.pressScale
+import com.formcore.core.designsystem.staggeredAppear
 import com.formcore.core.model.SportType
 import com.formcore.core.model.WorkoutSessionStatus
 
@@ -68,6 +82,7 @@ fun OverviewScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = FormTheme.colors
+    val animationMode = LocalAnimationMode.current
 
     LazyColumn(
         modifier = modifier
@@ -79,16 +94,32 @@ fun OverviewScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // 1. Header: FORM + glowing mint dot + localized date
-        item(key = "header") {
+        item(key = "header", contentType = "overview_header") {
             OverviewHeader(
                 dateText = state.capitalizedToday,
+                modifier = Modifier
+                    .animateItem()
+                    .staggeredAppear(0, key = "ov_hdr"),
             )
         }
 
         // Status feedback banner
         if (state.statusMessage != null) {
-            item(key = "status_banner") {
-                AnimatedVisibility(visible = state.statusMessage != null) {
+            item(key = "status_banner", contentType = "overview_status_banner") {
+                AnimatedVisibility(
+                    visible = state.statusMessage != null,
+                    modifier = Modifier.animateItem(),
+                    enter = when {
+                        animationMode.isOff -> EnterTransition.None
+                        !animationMode.allowsFullMotion -> fadeIn(FormMotion.enterTween(160))
+                        else -> fadeIn(FormMotion.enterTween(180)) + expandVertically(FormMotion.enterTween(200))
+                    },
+                    exit = when {
+                        animationMode.isOff -> ExitTransition.None
+                        !animationMode.allowsFullMotion -> fadeOut(FormMotion.exitTween(110))
+                        else -> fadeOut(FormMotion.exitTween(120)) + shrinkVertically(FormMotion.exitTween(140))
+                    },
+                ) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
@@ -128,40 +159,49 @@ fun OverviewScreen(
 
         // Adaptive Load recommendation banner (if active recommendation exists)
         state.adaptiveLoadAnalysis?.activeRecommendation?.let { recommendation ->
-            item(key = "adaptive_load_${recommendation.signature}") {
+            item(key = "adaptive_load_${recommendation.signature}", contentType = "overview_adaptive_banner") {
                 AdaptiveLoadBanner(
                     recommendation = recommendation,
                     onAccept = viewModel::onAcceptAdaptiveRecommendation,
                     onDismiss = viewModel::onDismissAdaptiveRecommendation,
+                    modifier = Modifier
+                        .animateItem()
+                        .staggeredAppear(1, key = "ov_adaptive"),
                 )
             }
         }
 
         // 2. Quick stats summary card: Тренировки | Время | Серия
-        item(key = "stats") {
+        item(key = "stats", contentType = "overview_stats") {
             OverviewStatsSummaryCard(
                 completedSessionsTotal = state.completedSessionsTotal,
                 formattedActiveTime = state.formattedActiveTime,
                 streakDays = state.streakDays,
+                modifier = Modifier
+                    .animateItem()
+                    .staggeredAppear(2, key = "ov_stats"),
             )
         }
 
         // 3. Annual Heatmap Calendar + interactive Day Inspector
-        item(key = "heatmap") {
+        item(key = "heatmap", contentType = "overview_heatmap") {
             AnnualHeatmapCalendar(
                 calendarData = state.annualCalendarData,
                 monthStartColumns = state.monthStartColumns,
                 inspectingDay = state.inspectingDay,
                 sportSessions = state.sportSessions,
-                isMotionReduced = state.isMotionReduced,
+                isMotionReduced = !animationMode.allowsFullMotion,
                 onDayTapped = viewModel::onDayTapped,
                 onDismissInspector = viewModel::onDismissInspector,
                 onOpenDayDetails = viewModel::onOpenDayDetailsSheet,
+                modifier = Modifier
+                    .animateItem()
+                    .staggeredAppear(3, key = "ov_heatmap"),
             )
         }
 
         // 4. План на сегодня
-        item(key = "today_plan") {
+        item(key = "today_plan", contentType = "overview_today_plan") {
             TodayPlanCard(
                 state = state,
                 onOpenWeeklySchedule = viewModel::onOpenWeeklyScheduleSheet,
@@ -170,14 +210,20 @@ fun OverviewScreen(
                 onStartPlannedWorkout = { programId, dayId ->
                     onStartPlannedWorkout(programId, dayId, state.todayIso)
                 },
+                modifier = Modifier
+                    .animateItem()
+                    .staggeredAppear(4, key = "ov_today"),
             )
         }
 
         // 5. Быстрый старт
-        item(key = "quick_start") {
+        item(key = "quick_start", contentType = "overview_quick_start") {
             QuickStartCard(
                 onOpenSportModal = { viewModel.onOpenSportSheet(state.todayIso) },
                 onQuickStart = { onQuickStartWorkout(state.todayIso) },
+                modifier = Modifier
+                    .animateItem()
+                    .staggeredAppear(5, key = "ov_quick"),
             )
         }
     }
@@ -258,10 +304,13 @@ fun OverviewScreen(
 }
 
 @Composable
-private fun OverviewHeader(dateText: String) {
+private fun OverviewHeader(
+    dateText: String,
+    modifier: Modifier = Modifier,
+) {
     val colors = FormTheme.colors
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(top = 4.dp, start = 2.dp, end = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -302,9 +351,10 @@ private fun OverviewStatsSummaryCard(
     completedSessionsTotal: Int,
     formattedActiveTime: String,
     streakDays: Int,
+    modifier: Modifier = Modifier,
 ) {
     val colors = FormTheme.colors
-    FormSurfaceCard(contentPadding = 14.dp) {
+    FormSurfaceCard(modifier = modifier, contentPadding = 14.dp) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -406,13 +456,20 @@ private fun TodayPlanCard(
     onOpenSportModal: () -> Unit,
     onCreateProgram: () -> Unit,
     onStartPlannedWorkout: (programId: String, dayId: String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = FormTheme.colors
+    val animationMode = LocalAnimationMode.current
     val primaryToday = state.primaryTodayActivity
     val activeProgram = state.activeProgram
     val nextWorkout = state.nextWorkout
 
-    FormSurfaceCard(contentPadding = 14.dp) {
+    FormSurfaceCard(
+        modifier = modifier.animateContentSize(
+            animationSpec = if (animationMode.isOff) snap() else FormMotion.SpringSoft,
+        ),
+        contentPadding = 14.dp,
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -428,6 +485,7 @@ private fun TodayPlanCard(
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
+                    .pressScale(targetScale = 0.96f)
                     .clickable(onClick = onOpenWeeklySchedule)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -584,6 +642,7 @@ private fun TodayPlanCard(
                     Surface(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 46.dp)
+                            .pressScale(targetScale = 0.97f)
                             .clip(RoundedCornerShape(16.dp))
                             .clickable(onClick = onOpenSportModal),
                         shape = RoundedCornerShape(16.dp),
@@ -612,9 +671,10 @@ private fun TodayPlanCard(
 private fun QuickStartCard(
     onOpenSportModal: () -> Unit,
     onQuickStart: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = FormTheme.colors
-    FormSurfaceCard(contentPadding = 14.dp) {
+    FormSurfaceCard(modifier = modifier, contentPadding = 14.dp) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -642,6 +702,7 @@ private fun QuickStartCard(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
+                    .pressScale(targetScale = 0.95f)
                     .clickable(onClick = onOpenSportModal)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
             ) {

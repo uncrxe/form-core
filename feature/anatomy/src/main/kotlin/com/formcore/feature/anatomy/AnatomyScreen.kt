@@ -282,7 +282,7 @@ fun AnatomyScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // 1. Header + Action Buttons
-        item(key = "anatomy_header") {
+        item(key = "anatomy_header", contentType = "anatomy_header") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -371,7 +371,7 @@ fun AnatomyScreen(
         }
 
         // 2. Interactive 2D Front & Back Muscle Atlas
-        item(key = "anatomy_atlas") {
+        item(key = "anatomy_atlas", contentType = "anatomy_atlas") {
             FormSurfaceCard(
                 modifier = Modifier.onGloballyPositioned { coords ->
                     atlasBottomInRoot = coords.positionInRoot().y + coords.size.height
@@ -411,7 +411,7 @@ fun AnatomyScreen(
         }
 
         // 3. Inline Card for Non-Top-2 Muscle Tapped on Body (stable key for in-place updates)
-        item(key = "selected_non_top_muscle") {
+        item(key = "selected_non_top_muscle", contentType = "anatomy_selected_muscle") {
             AnimatedVisibility(
                 visible = selectedNonTopMuscle != null,
                 enter = if (state.isMotionReduced) {
@@ -457,7 +457,7 @@ fun AnatomyScreen(
         }
 
         // 4. Top Two Loaded Muscle Cards (side-by-side -> animated expand & details)
-        item(key = "top_muscles_block") {
+        item(key = "top_muscles_block", contentType = "anatomy_top_muscles") {
             TopMusclesSection(
                 topMuscles = topMuscles,
                 selectedMuscleId = state.selectedMuscleId,
@@ -475,7 +475,7 @@ fun AnatomyScreen(
         }
 
         // 5. Muscle Cards Entrance Button (single card at the bottom of the Anatomy section)
-        item(key = "muscle_cards_entrance") {
+        item(key = "muscle_cards_entrance", contentType = "anatomy_directory_button") {
             MuscleDirectoryEntranceButton(
                 count = state.musclesList.size,
                 onClick = viewModel::onOpenDirectory,
@@ -1481,7 +1481,7 @@ private fun MuscleDirectorySheetContent(
                     contentPadding = PaddingValues(bottom = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(FormTokens.itemSpacing),
                 ) {
-                    item(key = "search_results_header") {
+                    item(key = "search_results_header", contentType = "dir_header") {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1500,7 +1500,11 @@ private fun MuscleDirectorySheetContent(
                             )
                         }
                     }
-                    items(state.filteredDirectoryMuscles, key = { it.key.rawKey }) { muscle ->
+                    items(
+                        items = state.filteredDirectoryMuscles,
+                        key = { it.key.rawKey },
+                        contentType = { "dir_muscle_card" },
+                    ) { muscle ->
                         DirectoryMuscleCard(
                             muscle = muscle,
                             subtitle = muscle.categoryGroup,
@@ -1520,7 +1524,7 @@ private fun MuscleDirectorySheetContent(
                     verticalArrangement = Arrangement.spacedBy(FormTokens.itemSpacing),
                 ) {
                     state.groupedDirectoryMuscles.forEach { (category, groupMuscles) ->
-                        item(key = "cat_$category") {
+                        item(key = "cat_$category", contentType = "dir_category_header") {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1544,7 +1548,11 @@ private fun MuscleDirectorySheetContent(
                             HorizontalDivider(color = colors.borderSubtle)
                         }
 
-                        items(groupMuscles, key = { it.key.rawKey }) { muscle ->
+                        items(
+                            items = groupMuscles,
+                            key = { it.key.rawKey },
+                            contentType = { "dir_muscle_card" },
+                        ) { muscle ->
                             DirectoryMuscleCard(
                                 muscle = muscle,
                                 subtitle = null,

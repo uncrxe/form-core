@@ -37,6 +37,7 @@ import com.formcore.core.designsystem.FormSheetTextField
 import com.formcore.core.designsystem.FormSwitchRow
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.FormTokens
+import com.formcore.core.designsystem.pressScale
 
 internal val WORKOUT_GOALS_PRESETS: List<String> = listOf(
     "Сила",
@@ -141,6 +142,7 @@ internal fun EmeraldSelectChip(
         Surface(
             modifier = modifier
                 .defaultMinSize(minHeight = 36.dp)
+                .pressScale(targetScale = 0.95f)
                 .clip(RoundedCornerShape(FormTokens.chipCornerRadius))
                 .clickable(onClick = onClick),
             shape = RoundedCornerShape(FormTokens.chipCornerRadius),

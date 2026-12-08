@@ -1,5 +1,6 @@
 package com.formcore.feature.statistics
 
+import androidx.compose.runtime.Immutable
 import com.formcore.core.domain.AdaptiveLoadAnalysis
 import com.formcore.core.domain.ExerciseProgressMetric
 import com.formcore.core.domain.ExerciseProgressPoint
@@ -23,6 +24,7 @@ enum class StatisticsSubTab(val labelRu: String) {
     HISTORY("История"),
 }
 
+@Immutable
 data class StatisticsUiState(
     val isLoading: Boolean = true,
     val activeSubTab: StatisticsSubTab = StatisticsSubTab.ANALYTICS,

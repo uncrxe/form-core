@@ -1014,7 +1014,8 @@ object ProgramPeriodizationEngine {
             !sessDate.isBefore(cycleStartDate) && !sessDate.isAfter(today)
         }
 
-        val timeElapsedCompleted = daysElapsed >= totalWeeks * 7 && cycleCompletedSessions >= 1
+        val minSessionsForTimeCompletion = max(2, (expectedCycleSessions * 0.5).roundToInt())
+        val timeElapsedCompleted = daysElapsed >= totalWeeks * 7 && cycleCompletedSessions >= minSessionsForTimeCompletion
         val finalWeekSessionsDone = currentWeek >= totalWeeks &&
             cycleCompletedSessions >= max(1, (expectedCycleSessions * 0.75).roundToInt())
         val allCycleSessionsDone = cycleCompletedSessions >= expectedCycleSessions
@@ -1023,13 +1024,14 @@ object ProgramPeriodizationEngine {
             plan.periodization.autoAdvanceCycles &&
             (timeElapsedCompleted || finalWeekSessionsDone || allCycleSessionsDone)
 
-        val weekByCalendar = (daysElapsed / 7 + 1).coerceIn(1, totalWeeks)
+        // Advance mesocycle week strictly based on actually completed sessions so missed days/vacations
+        // never push the user blindly into a heavier week or premature deload.
         val weekBySessions = if (scheduledPerWeek > 0) {
             ((cycleCompletedSessions / scheduledPerWeek) + 1).coerceIn(1, totalWeeks)
         } else {
             1
         }
-        val suggestedNextWeek = max(currentWeek, max(weekByCalendar, weekBySessions)).coerceIn(1, totalWeeks)
+        val suggestedNextWeek = max(currentWeek, weekBySessions).coerceIn(1, totalWeeks)
 
         val completionReason = when {
             !isCycleCompleted -> null

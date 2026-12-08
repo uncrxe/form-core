@@ -18,6 +18,7 @@ import com.formcore.core.model.ProgramCompletionStats
 import com.formcore.core.model.ProgramExerciseTemplate
 import com.formcore.core.model.ProgramSnapshot
 import com.formcore.core.model.ProgramStatus
+import com.formcore.core.model.ProgramWeekPhase
 import com.formcore.core.model.SportSessionStatus
 import com.formcore.core.model.SportType
 import com.formcore.core.model.WeeklyScheduleDay
@@ -88,6 +89,13 @@ class FormTypeConverters {
     @TypeConverter
     fun toWeeklyScheduleList(raw: String?): List<WeeklyScheduleDay>? =
         raw?.takeIf { it.isNotBlank() }?.let { json.decodeFromString(it) }
+
+    @TypeConverter
+    fun fromProgramWeekPhases(value: List<ProgramWeekPhase>): String = json.encodeToString(value)
+
+    @TypeConverter
+    fun toProgramWeekPhases(raw: String): List<ProgramWeekPhase> =
+        if (raw.isBlank()) emptyList() else json.decodeFromString(raw)
 
     @TypeConverter
     fun fromPersonalRecords(value: List<PersonalRecordInfo>): String = json.encodeToString(value)

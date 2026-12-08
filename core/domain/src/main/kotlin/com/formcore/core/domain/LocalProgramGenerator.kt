@@ -51,6 +51,9 @@ data class ProposedProgramExercise(
     val targetMuscle: String? = null,
     val sets: Int? = null,
     val reps: Int? = null,
+    val repsMin: Int? = null,
+    val repsMax: Int? = null,
+    val isTimed: Boolean = false,
     val restSeconds: Int? = null,
 )
 
@@ -534,6 +537,9 @@ object LocalProgramGenerator {
 
         val sets = parsePositiveIntInRange(proposed.sets, 1, 20) ?: entry.defaultSets
         val reps = parsePositiveIntInRange(proposed.reps, 1, 200) ?: entry.defaultReps
+        val isTimed = proposed.isTimed || ProgressionEngine.isTimedExercise(entry.id, entry.name)
+        val repsMin = proposed.repsMin ?: if (isTimed) maxOf(15, reps - 15) else maxOf(1, reps - 2)
+        val repsMax = proposed.repsMax ?: if (isTimed) maxOf(repsMin, reps + 15) else maxOf(repsMin, reps + 2)
         val restSeconds = parsePositiveIntInRange(proposed.restSeconds, 0, 600) ?: entry.defaultRestSeconds
         val technique = entry.technique.trim().ifEmpty {
             "Выполняйте в контролируемом темпе с правильной осанкой."
@@ -548,6 +554,9 @@ object LocalProgramGenerator {
             requiredEquipment = entry.requiredEquipment,
             sets = sets,
             reps = reps,
+            repsMin = repsMin,
+            repsMax = repsMax,
+            isTimed = isTimed,
             targetWeight = 0.0,
             targetWeightOrigin = "none",
             restSeconds = restSeconds,
@@ -561,36 +570,113 @@ object LocalProgramGenerator {
         return ExerciseValidationResult(true, template, entry)
     }
 
+    private data class SlotProgrammingSpec(
+        val sets: Int,
+        val reps: Int,
+        val repsMin: Int,
+        val repsMax: Int,
+        val restSeconds: Int,
+        val isTimed: Boolean,
+    )
+
     private fun computeSlotProgramming(
         entry: UnifiedExerciseEntry,
         params: GeneratorParams,
-    ): Triple<Int, Int, Int> {
+    ): SlotProgrammingSpec {
+        val isTimed = ProgressionEngine.isTimedExercise(entry.id, entry.name)
+        if (isTimed) {
+            val baseSec = entry.defaultReps.coerceIn(20, 60)
+            return SlotProgrammingSpec(
+                sets = entry.defaultSets.coerceIn(2, 4),
+                reps = baseSec,
+                repsMin = (baseSec - 10).coerceAtLeast(15),
+                repsMax = (baseSec + 15).coerceAtMost(90),
+                restSeconds = entry.defaultRestSeconds.coerceIn(30, 90),
+                isTimed = true,
+            )
+        }
+
         val effectiveAge = params.age ?: 0
         val goalFocus = parseGoalFocus(params.goal)
-        val tier = parseExperienceTier(params.experience)
+        val tier = parseExperienceTier(experience = params.experience)
         val isCompound = isCompoundStrengthType(entry)
 
         return when (goalFocus) {
             GoalFocus.STRENGTH -> if (isCompound) {
-                Triple(if (tier == ExperienceTier.BEGINNER) 3 else 4, if (effectiveAge > 50) 8 else 6, 120)
+                val r = if (effectiveAge > 50) 6 else 5
+                SlotProgrammingSpec(
+                    sets = if (tier == ExperienceTier.BEGINNER) 3 else 4,
+                    reps = r,
+                    repsMin = maxOf(3, r - 1),
+                    repsMax = r + 2,
+                    restSeconds = 120,
+                    isTimed = false,
+                )
             } else {
-                Triple(3, if (effectiveAge > 50) 10 else 8, 90)
+                val r = if (effectiveAge > 50) 10 else 8
+                SlotProgrammingSpec(
+                    sets = 3,
+                    reps = r,
+                    repsMin = maxOf(6, r - 2),
+                    repsMax = r + 2,
+                    restSeconds = 90,
+                    isTimed = false,
+                )
             }
             GoalFocus.EXPLOSIVE_POWER -> if (isCompound) {
-                Triple(if (tier == ExperienceTier.BEGINNER) 3 else 4, if (effectiveAge > 50) 6 else 4, 150)
+                val r = if (effectiveAge > 50) 5 else 4
+                SlotProgrammingSpec(
+                    sets = if (tier == ExperienceTier.BEGINNER) 3 else 4,
+                    reps = r,
+                    repsMin = maxOf(3, r - 1),
+                    repsMax = r + 2,
+                    restSeconds = 150,
+                    isTimed = false,
+                )
             } else {
-                Triple(3, if (effectiveAge > 50) 8 else 6, 90)
+                SlotProgrammingSpec(
+                    sets = 3,
+                    reps = if (effectiveAge > 50) 8 else 6,
+                    repsMin = 5,
+                    repsMax = 8,
+                    restSeconds = 90,
+                    isTimed = false,
+                )
             }
-            GoalFocus.ENDURANCE -> Triple(3, 15, 45)
-            GoalFocus.HYPERTROPHY -> Triple(
-                if (isCompound && tier != ExperienceTier.BEGINNER) 4 else entry.defaultSets.coerceAtLeast(3),
-                if (isCompound) 10 else 12,
-                if (isCompound) 90 else 60,
+            GoalFocus.ENDURANCE -> SlotProgrammingSpec(
+                sets = 3,
+                reps = 15,
+                repsMin = 12,
+                repsMax = 18,
+                restSeconds = 45,
+                isTimed = false,
             )
-            GoalFocus.GENERAL -> Triple(
-                entry.defaultSets.coerceAtLeast(3),
-                entry.defaultReps.coerceAtLeast(10),
-                entry.defaultRestSeconds.coerceAtLeast(75),
+            GoalFocus.HYPERTROPHY -> if (isCompound) {
+                SlotProgrammingSpec(
+                    sets = if (tier != ExperienceTier.BEGINNER) 4 else entry.defaultSets.coerceAtLeast(3),
+                    reps = 8,
+                    repsMin = 8,
+                    repsMax = 12,
+                    restSeconds = 90,
+                    isTimed = false,
+                )
+            } else {
+                SlotProgrammingSpec(
+                    sets = entry.defaultSets.coerceAtLeast(3),
+                    reps = 10,
+                    repsMin = 10,
+                    repsMax = 15,
+                    restSeconds = 60,
+                    isTimed = false,
+                )
+            }
+            GoalFocus.GENERAL -> SlotProgrammingSpec(
+                sets = entry.defaultSets.coerceAtLeast(3),
+                reps = 10,
+                repsMin = 8,
+                repsMax = 12,
+                restSeconds = entry.defaultRestSeconds.coerceAtLeast(75),
+                isTimed = false,
             )
         }
     }
@@ -612,15 +698,18 @@ object LocalProgramGenerator {
             options = scoringOptions.copy(isFallbackLevel = false),
         )
         for (candidate in rankedPrimary) {
-            val (sets, reps, restSeconds) = computeSlotProgramming(candidate, ctx.params)
+            val spec = computeSlotProgramming(candidate, ctx.params)
             val res = validateProgramExerciseCandidate(
                 proposed = ProposedProgramExercise(
                     exerciseId = candidate.id,
                     name = candidate.name,
                     targetMuscle = candidate.primaryMuscle.rawKey,
-                    sets = sets,
-                    reps = reps,
-                    restSeconds = restSeconds,
+                    sets = spec.sets,
+                    reps = spec.reps,
+                    repsMin = spec.repsMin,
+                    repsMax = spec.repsMax,
+                    isTimed = spec.isTimed,
+                    restSeconds = spec.restSeconds,
                 ),
                 ctx = ctx,
             )
@@ -644,15 +733,18 @@ object LocalProgramGenerator {
             options = scoringOptions.copy(isFallbackLevel = true),
         )
         for (fallback in rankedFallbacks) {
-            val (sets, reps, restSeconds) = computeSlotProgramming(fallback, ctx.params)
+            val spec = computeSlotProgramming(fallback, ctx.params)
             val res = validateProgramExerciseCandidate(
                 proposed = ProposedProgramExercise(
                     exerciseId = fallback.id,
                     name = fallback.name,
                     targetMuscle = fallback.primaryMuscle.rawKey,
-                    sets = sets,
-                    reps = reps,
-                    restSeconds = restSeconds,
+                    sets = spec.sets,
+                    reps = spec.reps,
+                    repsMin = spec.repsMin,
+                    repsMax = spec.repsMax,
+                    isTimed = spec.isTimed,
+                    restSeconds = spec.restSeconds,
                 ),
                 ctx = ctx,
             )
@@ -668,6 +760,8 @@ object LocalProgramGenerator {
         snapshot: StartingWeightSnapshot = StartingWeightSnapshot(),
         now: LocalDate = LocalDate.now(),
         timestampMillis: Long = System.currentTimeMillis(),
+        compoundStepKg: Double = 2.5,
+        isolationStepKg: Double = 1.25,
     ): WorkoutProgram {
         val baseUserParams = snapshot.userParameters
         val resolvedLocation = params.location?.trim()?.takeIf { it.isNotEmpty() }
@@ -930,6 +1024,8 @@ object LocalProgramGenerator {
             params = effectiveParams,
             snapshot = weightSnapshot,
             now = now,
+            compoundStepKg = compoundStepKg,
+            isolationStepKg = isolationStepKg,
         )
 
         return WorkoutProgram(
@@ -939,6 +1035,11 @@ object LocalProgramGenerator {
             goal = effectiveParams.goal,
             daysPerWeek = weightedWorkouts.size,
             workouts = weightedWorkouts,
+            weeklyProgressionPlan = ProgressionEngine.buildWeeklyProgressionPlan(
+                totalWeeks = 4,
+                deloadEveryWeeks = 4,
+                isMobility = false,
+            ),
             isCustom = true,
             createdAt = DateUtils.formatLocalIsoDate(now),
             status = ProgramStatus.ACTIVE,
@@ -946,71 +1047,50 @@ object LocalProgramGenerator {
         )
     }
 
+    /**
+     * Separate post-generation step: delegates all starting/progressive weights & rationales
+     * strictly to the unified [ProgressionEngine] rather than inventing weights inside structure selection.
+     */
     fun applyStartingWeightsToWorkouts(
         workouts: List<ProgramWorkoutDay>,
         params: GeneratorParams? = null,
         snapshot: StartingWeightSnapshot,
         now: LocalDate = LocalDate.now(),
+        compoundStepKg: Double = 2.5,
+        isolationStepKg: Double = 1.25,
     ): List<ProgramWorkoutDay> {
-        val customExercises = snapshot.customExercises
+        val programType = ProgramPeriodizationEngine.inferProgramTypeFromGoal(
+            goal = params?.goal ?: snapshot.userParameters?.goal,
+        )
         return workouts.map { day ->
             day.copy(
-                exercises = day.exercises.map { ex ->
-                    val bwOnly = UnifiedExerciseCatalog.isBodyweightOnlyExercise(
-                        exerciseId = ex.exerciseId,
-                        name = ex.name,
-                        targetMuscle = ex.targetMuscle.rawKey,
-                        isBodyweight = ex.isBodyweight,
-                        requiredEquipment = ex.requiredEquipment?.rawKey,
-                        customExercises = customExercises,
+                exercises = day.exercises.mapIndexed { idx, ex ->
+                    val rec = ProgressionEngine.recommendExercise(
+                        dayId = day.id,
+                        dayName = day.dayName,
+                        exerciseIndex = idx,
+                        exercise = ex,
+                        programType = programType,
+                        compoundStepKg = compoundStepKg,
+                        isolationStepKg = isolationStepKg,
+                        snapshot = snapshot,
+                        now = now,
                     )
-                    if (bwOnly) {
-                        return@map ex.copy(
+                    if (rec.isBodyweightOnly || rec.recommendedWeightKg <= 0.0) {
+                        ex.copy(
+                            sets = rec.recommendedSets.coerceAtLeast(1),
+                            reps = rec.recommendedReps.coerceAtLeast(1),
                             targetWeight = 0.0,
                             targetWeightOrigin = "none",
-                            weightRecommendationReason = "Упражнение выполняется строго с собственным весом тела",
-                        )
-                    }
-
-                    val rec = StartingWeightRecommender.recommendStartingWeight(
-                        request = StartingWeightRequest(
-                            exerciseId = ex.exerciseId,
-                            exerciseName = ex.name,
-                            targetMuscle = ex.targetMuscle.rawKey,
-                            secondaryMuscles = ex.secondaryMuscles,
-                            requiredEquipment = ex.requiredEquipment?.rawKey,
-                            isBodyweight = ex.isBodyweight,
-                            setsCount = ex.sets.coerceAtLeast(1),
-                            targetReps = ex.reps.coerceAtLeast(1),
-                            goal = params?.goal ?: snapshot.userParameters?.goal,
-                            experience = params?.experience ?: snapshot.userParameters?.level,
-                            trainingExperienceMonths = params?.trainingExperienceMonths
-                                ?: snapshot.userParameters?.trainingExperienceMonths,
-                            priorSports = params?.priorSports ?: snapshot.userParameters?.priorSports,
-                            now = now,
-                        ),
-                        snapshot = snapshot,
-                    )
-
-                    if (rec.workingWeightKg != null &&
-                        rec.workingWeightKg.isFinite() &&
-                        rec.workingWeightKg > 0.0 &&
-                        rec.source in setOf(
-                            StartingWeightSource.EXACT_HISTORY,
-                            StartingWeightSource.SIMILAR_EXERCISE,
-                            StartingWeightSource.PROFILE_ESTIMATE,
-                        )
-                    ) {
-                        ex.copy(
-                            targetWeight = rec.workingWeightKg,
-                            targetWeightOrigin = "auto",
-                            weightRecommendationReason = rec.reason,
+                            weightRecommendationReason = rec.rationaleRu,
                         )
                     } else {
                         ex.copy(
-                            targetWeight = 0.0,
-                            targetWeightOrigin = "none",
-                            weightRecommendationReason = rec.reason,
+                            sets = rec.recommendedSets.coerceAtLeast(1),
+                            reps = rec.recommendedReps.coerceAtLeast(1),
+                            targetWeight = rec.recommendedWeightKg,
+                            targetWeightOrigin = "auto",
+                            weightRecommendationReason = rec.rationaleRu,
                         )
                     }
                 },

@@ -1,5 +1,8 @@
 package com.formcore.core.data
 
+import com.formcore.core.database.DatabaseTransactionRunner
+import com.formcore.core.database.NoOpDatabaseTransactionRunner
+import com.formcore.core.database.dao.ActiveWorkoutDraftDao
 import com.formcore.core.database.dao.ExerciseCatalogDao
 import com.formcore.core.database.dao.ProfileDetailsDao
 import com.formcore.core.database.dao.SportSessionDao
@@ -7,6 +10,7 @@ import com.formcore.core.database.dao.UserProfileDao
 import com.formcore.core.database.dao.WeeklyScheduleDao
 import com.formcore.core.database.dao.WorkoutProgramDao
 import com.formcore.core.database.dao.WorkoutSessionDao
+import com.formcore.core.database.entity.ActiveWorkoutDraftEntity
 import com.formcore.core.database.entity.FavoriteExerciseEntity
 import com.formcore.core.database.mapper.toCustomEntity
 import com.formcore.core.database.mapper.toDomain
@@ -21,11 +25,10 @@ import com.formcore.core.domain.LocalProgramGenerator
 import com.formcore.core.domain.MuscleNormalizer
 import com.formcore.core.domain.ProgramPeriodizationEngine
 import com.formcore.core.domain.ProgramStatsCalculator
+import com.formcore.core.domain.ProgressionEngine
 import com.formcore.core.domain.SafetyGuard
 import com.formcore.core.domain.SafetyStorageSnapshot
 import com.formcore.core.domain.StalePainArea
-import com.formcore.core.domain.StartingWeightRecommender
-import com.formcore.core.domain.StartingWeightRequest
 import com.formcore.core.domain.StartingWeightSnapshot
 import com.formcore.core.domain.UndulatingUserContext
 import com.formcore.core.domain.UnifiedExerciseCatalog
@@ -37,11 +40,14 @@ import com.formcore.core.model.DEFAULT_WEEKLY_SCHEDULE
 import com.formcore.core.model.EMPTY_USER_FITNESS_PARAMETERS
 import com.formcore.core.model.EquipmentItem
 import com.formcore.core.model.ExerciseLibraryItem
+import com.formcore.core.model.ExerciseSet
 import com.formcore.core.model.MuscleGroup
 import com.formcore.core.model.PostWorkoutWellbeingStatus
+import com.formcore.core.model.ProgramEnginePlan
 import com.formcore.core.model.ProgramStatus
 import com.formcore.core.model.ProgramWorkoutDay
 import com.formcore.core.model.RestTimerState
+import com.formcore.core.model.SetType
 import com.formcore.core.model.SportSession
 import com.formcore.core.model.UserFitnessParameters
 import com.formcore.core.model.UserProfile
@@ -62,6 +68,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
@@ -76,6 +83,7 @@ import java.util.Collections
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.roundToInt
 
 data class WorkoutsSnapshot(
     val programs: List<WorkoutProgram>,
@@ -93,6 +101,7 @@ data class WorkoutsSnapshot(
     val activeRestTimer: RestTimerState? = null,
     val appSettings: AppSettings = AppSettings(),
     val storageWarning: String? = null,
+    val programPlans: Map<String, ProgramEnginePlan> = emptyMap(),
 ) {
     fun toSafetySnapshot(): SafetyStorageSnapshot = SafetyStorageSnapshot(
         profile = profile,
@@ -259,6 +268,12 @@ private sealed interface PersistenceCommand {
     ) : PersistenceCommand
 }
 
+private data class DraftAndPlansBundle(
+    val programPlans: Map<String, ProgramEnginePlan>,
+    val daoDraftEntity: ActiveWorkoutDraftEntity?,
+    val runtimeWarning: String?,
+)
+
 @Singleton
 class DefaultWorkoutsRepository(
     private val workoutProgramDao: WorkoutProgramDao,
@@ -272,6 +287,8 @@ class DefaultWorkoutsRepository(
     persistenceDispatcher: CoroutineDispatcher,
     private val reminderCoordinator: ReminderCoordinator = NoOpReminderCoordinator,
     private val programPlansGateway: ProgramPlansPreferencesGateway? = null,
+    private val activeWorkoutDraftDao: ActiveWorkoutDraftDao? = null,
+    private val transactionRunner: DatabaseTransactionRunner = NoOpDatabaseTransactionRunner,
 ) : WorkoutsRepository {
 
     @Inject
@@ -286,6 +303,8 @@ class DefaultWorkoutsRepository(
         preferencesDataStore: WorkoutsPreferencesGateway,
         reminderCoordinator: ReminderCoordinator,
         programPlansGateway: ProgramPlansPreferencesGateway,
+        activeWorkoutDraftDao: ActiveWorkoutDraftDao,
+        transactionRunner: DatabaseTransactionRunner,
     ) : this(
         workoutProgramDao = workoutProgramDao,
         workoutSessionDao = workoutSessionDao,
@@ -298,6 +317,8 @@ class DefaultWorkoutsRepository(
         persistenceDispatcher = Dispatchers.IO,
         reminderCoordinator = reminderCoordinator,
         programPlansGateway = programPlansGateway,
+        activeWorkoutDraftDao = activeWorkoutDraftDao,
+        transactionRunner = transactionRunner,
     )
 
     private val persistenceScope = CoroutineScope(SupervisorJob() + persistenceDispatcher)
@@ -325,7 +346,7 @@ class DefaultWorkoutsRepository(
     override fun observeWorkoutsSnapshot(): Flow<WorkoutsSnapshot> {
         val coreFlow = combine(
             workoutProgramDao.observeProgramsWithDays(),
-            workoutSessionDao.observeAllSessions(),
+            workoutSessionDao.observeCompletedSessions(),
             sportSessionDao.observeAllSportSessions(),
             weeklyScheduleDao.observeWeeklySchedule(),
             exerciseCatalogDao.observeCustomExercises(),
@@ -405,19 +426,58 @@ class DefaultWorkoutsRepository(
             )
         }
 
-        return combine(coreFlow, userFlow, prefsFlow, lastStorageWarning) { core, user, prefs, runtimeWarning ->
-            val roomInProgress = core.workoutSessions
-                .filter {
-                    it.status == WorkoutSessionStatus.IN_PROGRESS &&
-                        it.id !in closedDraftIds &&
-                        it.id !in prefs.cancelledDraftIds
+        val plansFlow = programPlansGateway?.programPlansFlow ?: flowOf(emptyMap())
+        val draftDaoFlow = activeWorkoutDraftDao?.observeActiveDraft() ?: flowOf(null)
+        val draftAndPlansFlow = combine(plansFlow, draftDaoFlow, lastStorageWarning) { plans, daoEntity, warning ->
+            DraftAndPlansBundle(
+                programPlans = plans,
+                daoDraftEntity = daoEntity,
+                runtimeWarning = warning,
+            )
+        }
+
+        return combine(coreFlow, userFlow, prefsFlow, draftAndPlansFlow) { core, user, prefs, meta ->
+            var daoDecodeWarning: String? = null
+            val daoDraft = meta.daoDraftEntity?.sessionJson?.takeIf { it.isNotBlank() }?.let { raw ->
+                try {
+                    json.decodeFromString<WorkoutSession>(raw)
+                } catch (e: SerializationException) {
+                    daoDecodeWarning = "Черновик в базе повреждён (${e::class.simpleName}); использована резервная копия."
+                    null
+                } catch (e: IllegalArgumentException) {
+                    daoDecodeWarning = "Черновик в базе повреждён (${e::class.simpleName}); использована резервная копия."
+                    null
                 }
-                .maxByOrNull { it.startTimestamp ?: 0L }
+            }?.takeIf {
+                it.status == WorkoutSessionStatus.IN_PROGRESS &&
+                    it.id !in closedDraftIds &&
+                    it.id !in prefs.cancelledDraftIds
+            }
+
+            val legacyInProgress = if (activeWorkoutDraftDao == null) {
+                core.workoutSessions
+                    .filter {
+                        it.status == WorkoutSessionStatus.IN_PROGRESS &&
+                            it.id !in closedDraftIds &&
+                            it.id !in prefs.cancelledDraftIds
+                    }
+                    .maxByOrNull { it.startTimestamp ?: 0L }
+            } else {
+                null
+            }
+
+            val completedHistory = if (activeWorkoutDraftDao == null) {
+                core.workoutSessions.filter { it.status == WorkoutSessionStatus.COMPLETED }
+            } else {
+                core.workoutSessions
+            }
+
             val resolvedActiveDraft = when {
-                roomInProgress != null -> roomInProgress
+                daoDraft != null -> daoDraft
+                legacyInProgress != null -> legacyInProgress
                 prefs.activeDraft != null &&
                     prefs.activeDraft.status == WorkoutSessionStatus.IN_PROGRESS &&
-                    core.workoutSessions.none { it.id == prefs.activeDraft.id } &&
+                    completedHistory.none { it.id == prefs.activeDraft.id } &&
                     prefs.activeDraft.id !in closedDraftIds &&
                     prefs.activeDraft.id !in prefs.cancelledDraftIds -> prefs.activeDraft
                 else -> null
@@ -426,14 +486,14 @@ class DefaultWorkoutsRepository(
                 if (stableExercises === draft.exercises) draft else draft.copy(exercises = stableExercises)
             }
 
-            val combinedStorageWarning = listOfNotNull(prefs.corruptionWarning, runtimeWarning)
+            val combinedStorageWarning = listOfNotNull(prefs.corruptionWarning, daoDecodeWarning, meta.runtimeWarning)
                 .distinct()
                 .joinToString(" ")
                 .takeIf { it.isNotBlank() }
 
             WorkoutsSnapshot(
                 programs = core.programs,
-                workoutSessions = core.workoutSessions,
+                workoutSessions = completedHistory,
                 sportSessions = core.sportSessions,
                 weeklySchedule = core.weeklySchedule,
                 equipmentList = user.equipmentList,
@@ -447,19 +507,45 @@ class DefaultWorkoutsRepository(
                 activeRestTimer = prefs.activeRestTimer,
                 appSettings = prefs.appSettings,
                 storageWarning = combinedStorageWarning,
+                programPlans = meta.programPlans,
             )
         }
     }
 
     override suspend fun ensureInitialDataSeeded() {
-        if (weeklyScheduleDao.countDays() == 0) {
-            weeklyScheduleDao.upsertSchedule(DEFAULT_WEEKLY_SCHEDULE.map { it.toEntity() })
-        }
-        if (profileDetailsDao.countEquipment() == 0) {
-            profileDetailsDao.upsertEquipment(DEFAULT_EQUIPMENT_LIST.map { it.toEntity() })
+        transactionRunner.runInTransaction {
+            if (weeklyScheduleDao.countDays() == 0) {
+                weeklyScheduleDao.upsertSchedule(DEFAULT_WEEKLY_SCHEDULE.map { it.toEntity() })
+            }
+            if (profileDetailsDao.countEquipment() == 0) {
+                profileDetailsDao.upsertEquipment(DEFAULT_EQUIPMENT_LIST.map { it.toEntity() })
+            }
         }
         val cancelledIds = preferencesDataStore.cancelledDraftIdsFlow.first()
-        if (cancelledIds.isNotEmpty()) {
+        if (activeWorkoutDraftDao != null) {
+            val currentDaoDraft = activeWorkoutDraftDao.getActiveDraftSnapshot()
+            if (currentDaoDraft != null && currentDaoDraft.sessionId in cancelledIds) {
+                activeWorkoutDraftDao.clearActiveDraft()
+            }
+            val legacyInProgress = workoutSessionDao.getSessionsByStatus(WorkoutSessionStatus.IN_PROGRESS)
+            if (legacyInProgress.isNotEmpty()) {
+                val surviving = legacyInProgress
+                    .filterNot { it.id in cancelledIds }
+                    .maxByOrNull { it.startTimestamp ?: 0L }
+                if (surviving != null && activeWorkoutDraftDao.getActiveDraftSnapshot() == null) {
+                    val domainDraft = surviving.toDomain()
+                    activeWorkoutDraftDao.upsertActiveDraft(
+                        ActiveWorkoutDraftEntity(
+                            id = 0,
+                            sessionId = domainDraft.id,
+                            sessionJson = json.encodeToString(domainDraft),
+                            updatedAtMs = domainDraft.startTimestamp ?: System.currentTimeMillis(),
+                        ),
+                    )
+                }
+                workoutSessionDao.deleteSessionsByStatus(WorkoutSessionStatus.IN_PROGRESS)
+            }
+        } else if (cancelledIds.isNotEmpty()) {
             val staleRoomDrafts = workoutSessionDao.getSessionsByStatus(WorkoutSessionStatus.IN_PROGRESS)
                 .filter { it.id in cancelledIds }
             staleRoomDrafts.forEach { workoutSessionDao.deleteSession(it.id) }
@@ -467,28 +553,32 @@ class DefaultWorkoutsRepository(
     }
 
     override suspend fun saveProgram(program: WorkoutProgram, makePrimaryActive: Boolean) {
-        val existing = workoutProgramDao.getProgramsWithDaysSnapshot()
-        if (makePrimaryActive) {
-            val activeTarget = program.copy(
-                status = ProgramStatus.ACTIVE,
-                pausedAt = null,
-                archivedAt = null,
-            )
-            val (programEntity, dayEntities) = activeTarget.toEntity(sortOrder = 0)
-            workoutProgramDao.saveProgramWithDays(programEntity, dayEntities)
+        transactionRunner.runInTransaction {
+            val existing = workoutProgramDao.getProgramsWithDaysSnapshot()
+            if (makePrimaryActive) {
+                val activeTarget = program.copy(
+                    status = ProgramStatus.ACTIVE,
+                    pausedAt = null,
+                    archivedAt = null,
+                )
+                val (programEntity, dayEntities) = activeTarget.toEntity(sortOrder = 0)
+                workoutProgramDao.saveProgramWithDays(programEntity, dayEntities)
 
-            val otherUpdated = existing
-                .filter { it.program.id != program.id }
-                .mapIndexed { idx, withDays -> withDays.program.copy(sortOrder = idx + 1) }
-            if (otherUpdated.isNotEmpty()) {
-                workoutProgramDao.upsertPrograms(otherUpdated)
+                val otherUpdated = existing
+                    .filter { it.program.id != program.id }
+                    .mapIndexed { idx, withDays -> withDays.program.copy(sortOrder = idx + 1) }
+                if (otherUpdated.isNotEmpty()) {
+                    workoutProgramDao.upsertPrograms(otherUpdated)
+                }
+            } else {
+                val existingSort = existing.firstOrNull { it.program.id == program.id }?.program?.sortOrder
+                    ?: (existing.maxOfOrNull { it.program.sortOrder }?.plus(1) ?: 0)
+                val (programEntity, dayEntities) = program.toEntity(sortOrder = existingSort)
+                workoutProgramDao.saveProgramWithDays(programEntity, dayEntities)
             }
+        }
+        if (makePrimaryActive) {
             program.direction?.let { preferencesDataStore.setActiveDirection(it) }
-        } else {
-            val existingSort = existing.firstOrNull { it.program.id == program.id }?.program?.sortOrder
-                ?: (existing.maxOfOrNull { it.program.sortOrder }?.plus(1) ?: 0)
-            val (programEntity, dayEntities) = program.toEntity(sortOrder = existingSort)
-            workoutProgramDao.saveProgramWithDays(programEntity, dayEntities)
         }
     }
 
@@ -507,12 +597,21 @@ class DefaultWorkoutsRepository(
         val weightedDays = LocalProgramGenerator.applyStartingWeightsToWorkouts(
             workouts = adoptedDays,
             snapshot = currentSnapshot.toStartingWeightSnapshot(),
+            compoundStepKg = currentSnapshot.appSettings.compoundWeightStepKg,
+            isolationStepKg = currentSnapshot.appSettings.isolationWeightStepKg,
         )
 
         val adoptedProgram = template.copy(
             id = "prog_${template.id}_$nowMs",
             workouts = weightedDays,
             daysPerWeek = weightedDays.size,
+            weeklyProgressionPlan = template.weeklyProgressionPlan.ifEmpty {
+                ProgressionEngine.buildWeeklyProgressionPlan(
+                    totalWeeks = 4,
+                    deloadEveryWeeks = 4,
+                    isMobility = template.direction == ActiveDirection.MOBILITY,
+                )
+            },
             isCustom = true,
             createdAt = todayStr,
             status = ProgramStatus.ACTIVE,
@@ -524,6 +623,29 @@ class DefaultWorkoutsRepository(
         )
 
         saveProgram(adoptedProgram, makePrimaryActive = true)
+        programPlansGateway?.let { gateway ->
+            val userContext = UndulatingUserContext(
+                age = currentSnapshot.profile?.age?.takeIf { it > 0 },
+                experience = currentSnapshot.userParameters.level.takeIf { it.isNotBlank() }
+                    ?: currentSnapshot.profile?.experienceLevel,
+                trainingExperienceMonths = currentSnapshot.userParameters.trainingExperienceMonths
+                    ?: currentSnapshot.profile?.trainingExperienceMonths,
+                workoutSessions = currentSnapshot.workoutSessions,
+                sportSessions = currentSnapshot.sportSessions,
+                checkins = currentSnapshot.checkins,
+            )
+            val basePlan = ProgramPeriodizationEngine.createDefaultPlan(
+                program = adoptedProgram,
+                preferredDays = currentSnapshot.userParameters.availableDays,
+                userContext = userContext,
+            )
+            val plan = basePlan.copy(
+                progression = basePlan.progression.copy(
+                    defaultWeightStepKg = currentSnapshot.appSettings.compoundWeightStepKg,
+                ),
+            )
+            gateway.upsertProgramPlan(plan)
+        }
         if (syncToSchedule) {
             val synced = ProgramStatsCalculator.buildSyncedWeeklySchedule(
                 currentSchedule = currentSnapshot.weeklySchedule,
@@ -553,7 +675,7 @@ class DefaultWorkoutsRepository(
                 pausedAt = todayStr,
             )
             ProgramStatus.COMPLETED -> {
-                val allSessions = workoutSessionDao.observeAllSessions().first().map { it.toDomain() }
+                val allSessions = workoutSessionDao.getCompletedSessionsSnapshot().map { it.toDomain() }
                 val stats = ProgramStatsCalculator.computeLiveStats(target, allSessions)
                 target.copy(
                     status = ProgramStatus.COMPLETED,
@@ -599,6 +721,24 @@ class DefaultWorkoutsRepository(
             iterationCount = 1,
         )
         saveProgram(copyProgram, makePrimaryActive = true)
+        programPlansGateway?.let { gateway ->
+            val sourcePlan = gateway.getProgramPlanSnapshot(programId)
+            val copiedPlan = if (sourcePlan != null) {
+                sourcePlan.copy(
+                    programId = copyProgram.id,
+                    periodization = sourcePlan.periodization.copy(
+                        currentWeek = 1,
+                        cycleNumber = 1,
+                        startDateIso = copyProgram.createdAt,
+                    ),
+                    lastAppliedWeek = null,
+                    updatedAtMs = nowMs,
+                )
+            } else {
+                ProgramPeriodizationEngine.createDefaultPlan(program = copyProgram, nowMs = nowMs)
+            }
+            gateway.upsertProgramPlan(copiedPlan)
+        }
         return copyProgram
     }
 
@@ -623,8 +763,10 @@ class DefaultWorkoutsRepository(
             selectedDayIndices = selectedDayIndices,
             preferredDays = snapshot.userParameters.availableDays,
         )
-        weeklyScheduleDao.upsertSchedule(synced.map { it.toEntity() })
-        saveProgram(program.copy(weeklySchedule = synced), makePrimaryActive = false)
+        transactionRunner.runInTransaction {
+            weeklyScheduleDao.upsertSchedule(synced.map { it.toEntity() })
+            saveProgram(program.copy(weeklySchedule = synced), makePrimaryActive = false)
+        }
         reminderCoordinator.syncScheduledReminders()
     }
 
@@ -640,6 +782,8 @@ class DefaultWorkoutsRepository(
             params = params,
             availableEquipmentIds = availableEquipmentIds,
             snapshot = snapshot.toStartingWeightSnapshot(),
+            compoundStepKg = snapshot.appSettings.compoundWeightStepKg,
+            isolationStepKg = snapshot.appSettings.isolationWeightStepKg,
         )
         if (saveImmediately) {
             saveProgram(generated, makePrimaryActive = true)
@@ -656,10 +800,15 @@ class DefaultWorkoutsRepository(
                     sportSessions = snapshot.sportSessions,
                     checkins = snapshot.checkins,
                 )
-                val plan = ProgramPeriodizationEngine.createDefaultPlan(
+                val basePlan = ProgramPeriodizationEngine.createDefaultPlan(
                     program = generated,
                     preferredDays = params.preferredDays.ifEmpty { snapshot.userParameters.availableDays },
                     userContext = userContext,
+                )
+                val plan = basePlan.copy(
+                    progression = basePlan.progression.copy(
+                        defaultWeightStepKg = snapshot.appSettings.compoundWeightStepKg,
+                    ),
                 )
                 gateway.upsertProgramPlan(plan)
             }
@@ -697,12 +846,11 @@ class DefaultWorkoutsRepository(
     }
 
     override suspend fun saveEquipmentList(items: List<EquipmentItem>) {
-        profileDetailsDao.upsertEquipment(items.map { it.toEntity() })
+        profileDetailsDao.replaceEquipmentTransactional(items.map { it.toEntity() })
     }
 
     override suspend fun resetEquipmentToDefaults() {
-        profileDetailsDao.clearEquipment()
-        profileDetailsDao.upsertEquipment(DEFAULT_EQUIPMENT_LIST.map { it.toEntity() })
+        profileDetailsDao.replaceEquipmentTransactional(DEFAULT_EQUIPMENT_LIST.map { it.toEntity() })
     }
 
     override suspend fun saveUserFitnessParameters(params: UserFitnessParameters) {
@@ -785,29 +933,57 @@ class DefaultWorkoutsRepository(
         val snapshot = observeWorkoutsSnapshot().first()
         val startingSnapshot = snapshot.toStartingWeightSnapshot()
         val nowMs = System.currentTimeMillis()
-        val todayStr = overrideDate?.takeIf { DateUtils.isValidIsoDateString(it) }
-            ?: DateUtils.formatLocalIsoDate(LocalDate.now())
+        val todayDate = overrideDate?.takeIf { DateUtils.isValidIsoDateString(it) }
+            ?.let { DateUtils.parseIsoDateLocal(it) }
+            ?: LocalDate.now()
+        val todayStr = DateUtils.formatLocalIsoDate(todayDate)
         val startTimeStr = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
 
+        val userContext = UndulatingUserContext(
+            age = snapshot.profile?.age?.takeIf { it > 0 },
+            experience = snapshot.userParameters.level.takeIf { it.isNotBlank() }
+                ?: snapshot.profile?.experienceLevel,
+            trainingExperienceMonths = snapshot.userParameters.trainingExperienceMonths
+                ?: snapshot.profile?.trainingExperienceMonths,
+            workoutSessions = snapshot.workoutSessions,
+            sportSessions = snapshot.sportSessions,
+            checkins = snapshot.checkins,
+            now = todayDate,
+        )
+        val activePlan = programPlansGateway?.getProgramPlanSnapshot(program.id)
+            ?: snapshot.programPlans[program.id]
+            ?: ProgramPeriodizationEngine.createDefaultPlan(
+                program = program,
+                preferredDays = snapshot.userParameters.availableDays,
+                nowMs = nowMs,
+                userContext = userContext,
+            )
+        val cycleState = ProgramPeriodizationEngine.evaluateCycleState(
+            program = program,
+            plan = activePlan,
+            sessions = snapshot.workoutSessions,
+            globalWeeklySchedule = snapshot.weeklySchedule,
+            today = todayDate,
+        )
+        val mesocycleWeeks = ProgramPeriodizationEngine.computeMesocycleWeeks(
+            plan = activePlan,
+            userContext = userContext,
+        )
+        val currentWeekPrescription = mesocycleWeeks.firstOrNull { it.weekNumber == cycleState.suggestedNextWeek }
+
         val exercises = day.exercises.mapIndexed { idx, ex ->
-            val rec = StartingWeightRecommender.recommendStartingWeight(
-                request = StartingWeightRequest(
-                    exerciseId = ex.exerciseId,
-                    exerciseName = ex.name,
-                    targetMuscle = ex.targetMuscle.rawKey,
-                    secondaryMuscles = ex.secondaryMuscles,
-                    requiredEquipment = ex.requiredEquipment?.rawKey,
-                    isBodyweight = ex.isBodyweight,
-                    setsCount = ex.sets.coerceAtLeast(1),
-                    targetReps = ex.reps.coerceAtLeast(1),
-                    explicitTargetWeight = ex.targetWeight.takeIf { it > 0.0 },
-                    explicitTargetWeightOrigin = ex.targetWeightOrigin,
-                    goal = program.goal,
-                    experience = snapshot.userParameters.level,
-                    trainingExperienceMonths = snapshot.userParameters.trainingExperienceMonths,
-                    priorSports = snapshot.userParameters.priorSports,
-                ),
+            val rec = ProgressionEngine.recommendExercise(
+                dayId = day.id,
+                dayName = day.dayName,
+                exerciseIndex = idx,
+                exercise = ex,
+                programType = activePlan.programType,
+                progression = activePlan.progression,
+                compoundStepKg = snapshot.appSettings.compoundWeightStepKg,
+                isolationStepKg = snapshot.appSettings.isolationWeightStepKg,
+                weekPrescription = currentWeekPrescription,
                 snapshot = startingSnapshot,
+                now = todayDate,
             )
 
             val resolvedEntry = UnifiedExerciseCatalog.findExerciseInUnifiedCatalog(
@@ -816,6 +992,28 @@ class DefaultWorkoutsRepository(
                 customExercises = snapshot.customExercises,
                 preferredPrimaryMuscle = ex.targetMuscle.rawKey,
             )
+            val isTimed = ProgressionEngine.isTimedExercise(
+                exerciseId = ex.exerciseId ?: resolvedEntry?.id,
+                exerciseName = ex.name,
+                isTimedHint = ex.isTimed,
+            )
+            val repMin = ex.repsMin ?: if (isTimed) (ex.reps - 15).coerceAtLeast(15) else (ex.reps - 2).coerceAtLeast(1)
+            val repMax = ex.repsMax ?: if (isTimed) (ex.reps + 15).coerceAtLeast(repMin) else (ex.reps + 2).coerceAtLeast(repMin)
+            val setWeight = if (rec.isBodyweightOnly) 0.0 else rec.recommendedWeightKg.takeIf { it > 0.0 }
+            val prevWeight = rec.lastWorkingWeightKg?.takeIf { it > 0.0 }
+            val prevReps = rec.lastAvgReps?.roundToInt()?.takeIf { it > 0 }
+            val plannedSets = List(rec.recommendedSets.coerceAtLeast(1)) { sIdx ->
+                ExerciseSet(
+                    setNumber = sIdx + 1,
+                    weightKg = setWeight,
+                    reps = rec.recommendedReps.coerceAtLeast(1),
+                    completed = false,
+                    isAutoFilled = true,
+                    setType = SetType.WORKING,
+                    previousWeightKg = prevWeight,
+                    previousReps = prevReps,
+                )
+            }
 
             WorkoutExercise(
                 id = "ex_${nowMs}_$idx",
@@ -825,11 +1023,15 @@ class DefaultWorkoutsRepository(
                 secondaryMuscles = ex.secondaryMuscles,
                 isBodyweight = ex.isBodyweight,
                 requiredEquipment = ex.requiredEquipment ?: resolvedEntry?.requiredEquipment,
-                sets = rec.sets,
+                sets = plannedSets,
                 restSeconds = ex.restSeconds,
                 notes = ex.notes,
                 technique = ex.technique ?: resolvedEntry?.technique,
                 skipped = false,
+                targetRepsMin = repMin,
+                targetRepsMax = repMax,
+                isTimed = isTimed,
+                progressionRecommendationRu = rec.rationaleRu,
             )
         }
 
@@ -866,6 +1068,7 @@ class DefaultWorkoutsRepository(
             durationMinutes = day.estimatedDuration,
             exercises = stableExercises,
             status = WorkoutSessionStatus.IN_PROGRESS,
+            occurredAtEpochMs = nowMs,
         )
 
         val deferred = CompletableDeferred<WorkoutSession>()
@@ -896,6 +1099,7 @@ class DefaultWorkoutsRepository(
             durationMinutes = 0,
             exercises = emptyList(),
             status = WorkoutSessionStatus.IN_PROGRESS,
+            occurredAtEpochMs = nowMs,
         )
 
         val deferred = CompletableDeferred<WorkoutSession>()
@@ -1004,13 +1208,29 @@ class DefaultWorkoutsRepository(
             is PersistenceCommand.StartDraft -> {
                 val previousActiveId = currentActiveDraftId
                 var replacedRoom = false
+                var previousDaoDraft: ActiveWorkoutDraftEntity? = null
                 var previousInProgress: List<com.formcore.core.database.entity.WorkoutSessionEntity> = emptyList()
                 try {
                     val draftJson = json.encodeToString(command.session)
-                    previousInProgress = workoutSessionDao.getSessionsByStatus(WorkoutSessionStatus.IN_PROGRESS)
                     closedDraftIds.remove(command.session.id)
                     preferencesDataStore.unmarkDraftCancelled(command.session.id)
-                    workoutSessionDao.replaceInProgressSession(command.session.toEntity())
+                    if (activeWorkoutDraftDao != null) {
+                        previousDaoDraft = activeWorkoutDraftDao.getActiveDraftSnapshot()
+                        transactionRunner.runInTransaction {
+                            activeWorkoutDraftDao.upsertActiveDraft(
+                                ActiveWorkoutDraftEntity(
+                                    id = 0,
+                                    sessionId = command.session.id,
+                                    sessionJson = draftJson,
+                                    updatedAtMs = command.session.startTimestamp ?: System.currentTimeMillis(),
+                                ),
+                            )
+                            workoutSessionDao.deleteSessionsByStatus(WorkoutSessionStatus.IN_PROGRESS)
+                        }
+                    } else {
+                        previousInProgress = workoutSessionDao.getSessionsByStatus(WorkoutSessionStatus.IN_PROGRESS)
+                        workoutSessionDao.replaceInProgressSession(command.session.toEntity())
+                    }
                     replacedRoom = true
                     preferencesDataStore.saveActiveDraftAndClearRestTimer(draftJson)
                     currentActiveDraftId = command.session.id
@@ -1019,8 +1239,16 @@ class DefaultWorkoutsRepository(
                 } catch (t: Throwable) {
                     if (replacedRoom) {
                         try {
-                            workoutSessionDao.deleteSession(command.session.id)
-                            previousInProgress.forEach { workoutSessionDao.upsertSession(it) }
+                            if (activeWorkoutDraftDao != null) {
+                                if (previousDaoDraft != null) {
+                                    activeWorkoutDraftDao.upsertActiveDraft(previousDaoDraft)
+                                } else {
+                                    activeWorkoutDraftDao.clearActiveDraft()
+                                }
+                            } else {
+                                workoutSessionDao.deleteSession(command.session.id)
+                                previousInProgress.forEach { workoutSessionDao.upsertSession(it) }
+                            }
                         } catch (rollbackErr: Throwable) {
                             t.addSuppressed(rollbackErr)
                         }
@@ -1045,17 +1273,32 @@ class DefaultWorkoutsRepository(
                         return
                     }
                     if (currentActiveDraftId != null && draft.id != currentActiveDraftId && existing == null) {
-                        command.result?.complete(Unit)
-                        return
+                        val existingDaoDraft = activeWorkoutDraftDao?.getActiveDraftSnapshot()
+                        if (existingDaoDraft?.sessionId != draft.id) {
+                            command.result?.complete(Unit)
+                            return
+                        }
                     }
                     val stableExercises = ActiveWorkoutEngine.ensureStableSetIds(draft.exercises)
                     val normalized = draft.copy(
                         exercises = stableExercises,
                         status = WorkoutSessionStatus.IN_PROGRESS,
+                        occurredAtEpochMs = draft.occurredAtEpochMs ?: draft.startTimestamp,
                     )
                     val encoded = json.encodeToString(normalized)
                     currentActiveDraftId = normalized.id
-                    workoutSessionDao.upsertSession(normalized.toEntity())
+                    if (activeWorkoutDraftDao != null) {
+                        activeWorkoutDraftDao.upsertActiveDraft(
+                            ActiveWorkoutDraftEntity(
+                                id = 0,
+                                sessionId = normalized.id,
+                                sessionJson = encoded,
+                                updatedAtMs = System.currentTimeMillis(),
+                            ),
+                        )
+                    } else {
+                        workoutSessionDao.upsertSession(normalized.toEntity())
+                    }
                     preferencesDataStore.saveActiveWorkoutDraftJson(encoded)
                     lastStorageWarning.value = null
                     command.result?.complete(Unit)
@@ -1099,6 +1342,7 @@ class DefaultWorkoutsRepository(
                     if (draft.id in closedDraftIds || existing?.status == WorkoutSessionStatus.COMPLETED) {
                         closedDraftIds.add(draft.id)
                         try {
+                            activeWorkoutDraftDao?.clearActiveDraft()
                             preferencesDataStore.clearActiveDraftAndRestTimer()
                         } catch (_: Throwable) {
                             // Room already holds COMPLETED status; avoid masking the already-completed guard.
@@ -1108,7 +1352,7 @@ class DefaultWorkoutsRepository(
                         )
                         return
                     }
-                    val allSessions = workoutSessionDao.getSessionsSnapshot().map { it.toDomain() }
+                    val allSessions = workoutSessionDao.getCompletedSessionsSnapshot().map { it.toDomain() }
                     val customExercises = exerciseCatalogDao.observeCustomExercises().first().map { it.toDomain() }
                     val profileWeightKg = userProfileDao.observeProfile().first()?.toDomain()?.weightKg
                     val endTimeStr = Instant.ofEpochMilli(command.nowMs)
@@ -1125,10 +1369,16 @@ class DefaultWorkoutsRepository(
                         sessionRpe = command.sessionRpe,
                         endTimestampMs = command.nowMs,
                         endTimeFormatted = endTimeStr,
-                    )
+                    ).map { session ->
+                        session.copy(occurredAtEpochMs = session.completedAt ?: command.nowMs)
+                    }
 
                     finalizedResult.onSuccess { completedSession ->
-                        workoutSessionDao.upsertSession(completedSession.toEntity())
+                        transactionRunner.runInTransaction {
+                            workoutSessionDao.upsertSession(completedSession.toEntity())
+                            activeWorkoutDraftDao?.clearActiveDraft()
+                            workoutSessionDao.deleteSessionsByStatus(WorkoutSessionStatus.IN_PROGRESS)
+                        }
                         closedDraftIds.add(completedSession.id)
                         if (currentActiveDraftId == completedSession.id) {
                             currentActiveDraftId = null
@@ -1250,6 +1500,11 @@ class DefaultWorkoutsRepository(
                     if (!prevActiveId.isNullOrBlank()) {
                         idsToCancel.add(prevActiveId)
                     }
+                    activeWorkoutDraftDao?.getActiveDraftSnapshot()?.let { daoDraft ->
+                        if (daoDraft.sessionId.isNotBlank()) {
+                            idsToCancel.add(daoDraft.sessionId)
+                        }
+                    }
                     val inProgressList = workoutSessionDao.getSessionsByStatus(WorkoutSessionStatus.IN_PROGRESS)
                     inProgressList.forEach { idsToCancel.add(it.id) }
 
@@ -1272,7 +1527,6 @@ class DefaultWorkoutsRepository(
                     currentActiveDraftId = null
 
                     // Step 1: Atomically persist cancelled tombstones and clear active draft/timer in DataStore FIRST.
-                    // If process death occurs before Room deletion, tombstone prevents Room IN_PROGRESS resurrection.
                     try {
                         preferencesDataStore.markDraftCancelledAndClearActive(idsToCancel)
                     } catch (dsErr: Throwable) {
@@ -1281,12 +1535,15 @@ class DefaultWorkoutsRepository(
                         throw dsErr
                     }
 
-                    // Step 2: Delete IN_PROGRESS rows from Room.
-                    workoutSessionDao.deleteSessionsByStatus(WorkoutSessionStatus.IN_PROGRESS)
-                    if (!draftId.isNullOrBlank()) {
-                        val existing = workoutSessionDao.getSessionById(draftId)
-                        if (existing?.status == WorkoutSessionStatus.IN_PROGRESS) {
-                            workoutSessionDao.deleteSession(draftId)
+                    // Step 2: Clear active_workout_draft and any legacy IN_PROGRESS rows transactionally in Room.
+                    transactionRunner.runInTransaction {
+                        activeWorkoutDraftDao?.clearActiveDraft()
+                        workoutSessionDao.deleteSessionsByStatus(WorkoutSessionStatus.IN_PROGRESS)
+                        if (!draftId.isNullOrBlank()) {
+                            val existing = workoutSessionDao.getSessionById(draftId)
+                            if (existing?.status == WorkoutSessionStatus.IN_PROGRESS) {
+                                workoutSessionDao.deleteSession(draftId)
+                            }
                         }
                     }
                     lastStorageWarning.value = null

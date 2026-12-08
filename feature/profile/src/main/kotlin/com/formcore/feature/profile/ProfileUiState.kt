@@ -1,6 +1,8 @@
 package com.formcore.feature.profile
 
+import androidx.compose.runtime.Immutable
 import com.formcore.core.data.StorageHealthSummary
+import com.formcore.core.domain.BackupInspectionSummary
 import com.formcore.core.domain.EquipmentPreset
 import com.formcore.core.domain.ExerciseProgressKpiStats
 import com.formcore.core.domain.ExerciseProgressMetric
@@ -20,11 +22,19 @@ enum class ProfileNoticeType {
     ERROR,
 }
 
+@Immutable
 data class ProfileNotice(
     val type: ProfileNoticeType,
     val message: String,
 )
 
+@Immutable
+data class PendingBackupImport(
+    val rawJson: String,
+    val summary: BackupInspectionSummary,
+)
+
+@Immutable
 data class ProfileUiState(
     val isLoading: Boolean = true,
     val userProfile: UserProfile = UserProfile(),
@@ -67,5 +77,7 @@ data class ProfileUiState(
     val isMeasurementsSheetOpen: Boolean = false,
     val isWellbeingSheetOpen: Boolean = false,
     val isResetConfirmOpen: Boolean = false,
+    val isBackupBusy: Boolean = false,
+    val pendingBackupImport: PendingBackupImport? = null,
     val statusNotice: ProfileNotice? = null,
 )

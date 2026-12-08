@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -175,17 +175,8 @@ fun AnnualHeatmapCalendar(
                         }
                     }
 
-                    // GPU-backed Canvas drawing 52/53 x 7 cells with cached strokes & geometry
+                    // GPU-backed drawWithCache rendering 52/53 x 7 cells with cached strokes & geometry
                     val stride = cellSizePx + gapPx
-                    val cellCorner = remember(density) { CornerRadius(with(density) { 1.dp.toPx() }) }
-                    val strokeWidthPx = remember(density) { with(density) { 1.dp.toPx() } }
-                    val highlightStrokePx = remember(density) { with(density) { 1.5.dp.toPx() } }
-                    val baseCellStroke = remember(strokeWidthPx) { Stroke(width = strokeWidthPx) }
-                    val todayHighlightStroke = remember(highlightStrokePx) { Stroke(width = highlightStrokePx) }
-                    val selectedHighlightStroke = remember(highlightStrokePx) { Stroke(width = highlightStrokePx * 1.3f) }
-                    val cellRectSize = remember(cellSizePx) { Size(cellSizePx, cellSizePx) }
-                    val highlightRectSize = remember(cellSizePx) { Size(cellSizePx + 2f, cellSizePx + 2f) }
-
                     val cachedDrawCells = remember(calendarData.squares, stride) {
                         calendarData.squares.map { sq ->
                             val left = sq.weekIndex * stride
@@ -201,7 +192,7 @@ fun AnnualHeatmapCalendar(
                     }
                     val inspectingDateStr = inspectingDay?.dateStr
 
-                    Canvas(
+                    Spacer(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(gridHeightDp)
@@ -215,46 +206,63 @@ fun AnnualHeatmapCalendar(
                                         squareLookup[col to row]?.let(onDayTapped)
                                     }
                                 }
+                            }
+                            .drawWithCache {
+                                val cellCorner = CornerRadius(1.dp.toPx())
+                                val strokeWidthPx = 1.dp.toPx()
+                                val highlightStrokePx = 1.5.dp.toPx()
+                                val baseCellStroke = Stroke(width = strokeWidthPx)
+                                val todayHighlightStroke = Stroke(width = highlightStrokePx)
+                                val selectedHighlightStroke = Stroke(width = highlightStrokePx * 1.3f)
+                                val cellRectSize = Size(cellSizePx, cellSizePx)
+                                val highlightRectSize = Size(cellSizePx + 2f, cellSizePx + 2f)
+                                val completedColor = colors.heatmapCompleted
+                                val skippedColor = colors.heatmapSkipped
+                                val emptyBgColor = colors.heatmapCellEmptyBg
+                                val emptyBorderColor = colors.heatmapCellEmptyBorder
+                                val textPrimaryColor = colors.textPrimary
+
+                                onDrawBehind {
+                                    for (cell in cachedDrawCells) {
+                                        val fillColor = when (cell.status) {
+                                            HeatmapDayStatus.COMPLETED -> completedColor
+                                            HeatmapDayStatus.SKIPPED -> skippedColor
+                                            HeatmapDayStatus.NONE, HeatmapDayStatus.FUTURE -> emptyBgColor
+                                        }
+                                        val borderColor = when (cell.status) {
+                                            HeatmapDayStatus.COMPLETED -> completedColor
+                                            HeatmapDayStatus.SKIPPED -> skippedColor
+                                            HeatmapDayStatus.NONE, HeatmapDayStatus.FUTURE -> emptyBorderColor
+                                        }
+
+                                        drawRoundRect(
+                                            color = fillColor,
+                                            topLeft = cell.topLeft,
+                                            size = cellRectSize,
+                                            cornerRadius = cellCorner,
+                                        )
+                                        drawRoundRect(
+                                            color = borderColor,
+                                            topLeft = cell.topLeft,
+                                            size = cellRectSize,
+                                            cornerRadius = cellCorner,
+                                            style = baseCellStroke,
+                                        )
+
+                                        val isSelected = inspectingDateStr == cell.dateStr
+                                        if (cell.isToday || isSelected) {
+                                            drawRoundRect(
+                                                color = textPrimaryColor,
+                                                topLeft = cell.highlightTopLeft,
+                                                size = highlightRectSize,
+                                                cornerRadius = cellCorner,
+                                                style = if (isSelected) selectedHighlightStroke else todayHighlightStroke,
+                                            )
+                                        }
+                                    }
+                                }
                             },
-                    ) {
-                        for (cell in cachedDrawCells) {
-                            val fillColor = when (cell.status) {
-                                HeatmapDayStatus.COMPLETED -> colors.heatmapCompleted
-                                HeatmapDayStatus.SKIPPED -> colors.heatmapSkipped
-                                HeatmapDayStatus.NONE, HeatmapDayStatus.FUTURE -> colors.heatmapCellEmptyBg
-                            }
-                            val borderColor = when (cell.status) {
-                                HeatmapDayStatus.COMPLETED -> colors.heatmapCompleted
-                                HeatmapDayStatus.SKIPPED -> colors.heatmapSkipped
-                                HeatmapDayStatus.NONE, HeatmapDayStatus.FUTURE -> colors.heatmapCellEmptyBorder
-                            }
-
-                            drawRoundRect(
-                                color = fillColor,
-                                topLeft = cell.topLeft,
-                                size = cellRectSize,
-                                cornerRadius = cellCorner,
-                            )
-                            drawRoundRect(
-                                color = borderColor,
-                                topLeft = cell.topLeft,
-                                size = cellRectSize,
-                                cornerRadius = cellCorner,
-                                style = baseCellStroke,
-                            )
-
-                            val isSelected = inspectingDateStr == cell.dateStr
-                            if (cell.isToday || isSelected) {
-                                drawRoundRect(
-                                    color = colors.textPrimary,
-                                    topLeft = cell.highlightTopLeft,
-                                    size = highlightRectSize,
-                                    cornerRadius = cellCorner,
-                                    style = if (isSelected) selectedHighlightStroke else todayHighlightStroke,
-                                )
-                            }
-                        }
-                    }
+                    )
                 }
             }
 

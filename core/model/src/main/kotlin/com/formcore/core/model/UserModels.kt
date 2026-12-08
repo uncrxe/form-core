@@ -167,4 +167,6 @@ data class AppSettings(
     val defaultRestSeconds: Int = 90,
     val vibrateOnTimerEnd: Boolean = true,
     val autoAdvanceSet: Boolean = true,
+    val compoundWeightStepKg: Double = 2.5,
+    val isolationWeightStepKg: Double = 1.25,
 )

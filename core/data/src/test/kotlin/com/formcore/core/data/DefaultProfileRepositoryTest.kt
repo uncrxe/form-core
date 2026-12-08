@@ -121,11 +121,29 @@ class DefaultProfileRepositoryTest {
         val programs = MutableStateFlow<List<ProgramWithDays>>(emptyList())
         override fun observeProgramsWithDays(): Flow<List<ProgramWithDays>> = programs
         override suspend fun getProgramsWithDaysSnapshot(): List<ProgramWithDays> = programs.value
-        override suspend fun upsertProgram(program: WorkoutProgramEntity) = Unit
-        override suspend fun upsertPrograms(programs: List<WorkoutProgramEntity>) = Unit
-        override suspend fun upsertDays(days: List<ProgramDayEntity>) = Unit
-        override suspend fun deleteDaysForProgram(programId: String) = Unit
-        override suspend fun deleteProgram(programId: String) = Unit
+        override suspend fun upsertProgram(program: WorkoutProgramEntity) {
+            val remaining = programs.value.filterNot { it.program.id == program.id }
+            val existingDays = programs.value.firstOrNull { it.program.id == program.id }?.days.orEmpty()
+            programs.value = remaining + ProgramWithDays(program = program, days = existingDays)
+        }
+        override suspend fun upsertPrograms(programs: List<WorkoutProgramEntity>) {
+            programs.forEach { upsertProgram(it) }
+        }
+        override suspend fun upsertDays(days: List<ProgramDayEntity>) {
+            val grouped = days.groupBy { it.programId }
+            programs.value = programs.value.map { entry ->
+                val newDays = grouped[entry.program.id]
+                if (newDays != null) entry.copy(days = newDays) else entry
+            }
+        }
+        override suspend fun deleteDaysForProgram(programId: String) {
+            programs.value = programs.value.map { entry ->
+                if (entry.program.id == programId) entry.copy(days = emptyList()) else entry
+            }
+        }
+        override suspend fun deleteProgram(programId: String) {
+            programs.value = programs.value.filterNot { it.program.id == programId }
+        }
     }
 
     private class FakeWeeklyScheduleDao : WeeklyScheduleDao {
@@ -157,6 +175,7 @@ class DefaultProfileRepositoryTest {
 
     private class FakeProfilePreferencesGateway : ProfilePreferencesGateway {
         val settings = MutableStateFlow(AppSettings())
+        var backupSnapshot = com.formcore.core.datastore.BackupPreferencesSnapshot()
         var resetCalls = 0
         override val settingsFlow: Flow<AppSettings> = settings
         override suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {
@@ -165,6 +184,13 @@ class DefaultProfileRepositoryTest {
         override suspend fun resetAllPreferences() {
             resetCalls++
             settings.value = AppSettings()
+            backupSnapshot = com.formcore.core.datastore.BackupPreferencesSnapshot()
+        }
+        override suspend fun exportPreferencesForBackup(): com.formcore.core.datastore.BackupPreferencesSnapshot =
+            backupSnapshot.copy(settings = settings.value)
+        override suspend fun restorePreferencesFromBackup(snapshot: com.formcore.core.datastore.BackupPreferencesSnapshot) {
+            backupSnapshot = snapshot
+            settings.value = snapshot.settings
         }
     }
 
@@ -321,5 +347,49 @@ class DefaultProfileRepositoryTest {
         assertEquals("", wiped.userProfile.name)
         assertTrue(wiped.wellbeingCheckins.isEmpty())
         assertEquals(ThemeMode.DARK, wiped.settings.theme)
+    }
+
+    @Test
+    fun `exportBackupJson and importBackupJson restore full data and reject tampered backup without clearing data`() = runTest {
+        val (repo, _, gateways) = createSut()
+        val (prefs, _) = gateways
+
+        repo.updateProfile(
+            UserProfile(
+                name = "Олег",
+                age = 30,
+                heightCm = 180,
+                weightKg = 82.0,
+                fitnessGoal = "Сила",
+                experienceLevel = "Средний",
+            ),
+        )
+        repo.updateSettings { it.copy(theme = ThemeMode.LIGHT, refreshRateHz = 90) }
+        repo.saveBodyMeasurement(
+            BodyMeasurement(id = "", date = "2026-11-25", weightKg = 82.0, waistCm = 80.0, createdAt = 100L),
+        )
+
+        val exportedJson = repo.exportBackupJson().getOrThrow()
+        val inspection = repo.inspectBackupJson(exportedJson).getOrThrow()
+        assertEquals(1, inspection.measurementsCount)
+
+        // Wipe and restore
+        repo.resetAllData()
+        assertEquals("", repo.observeProfileWorkspace().first().userProfile.name)
+
+        val imported = repo.importBackupJson(exportedJson)
+        assertTrue(imported.isSuccess)
+
+        val restored = repo.observeProfileWorkspace().first()
+        assertEquals("Олег", restored.userProfile.name)
+        assertEquals(1, restored.bodyMeasurements.size)
+        assertEquals(ThemeMode.LIGHT, prefs.settings.value.theme)
+        assertEquals(90, prefs.settings.value.refreshRateHz)
+
+        // Tampered JSON must fail BEFORE clearing existing data
+        val tampered = exportedJson.replace("\"Олег\"", "\"Хакер\"")
+        val tamperResult = repo.importBackupJson(tampered)
+        assertTrue(tamperResult.isFailure)
+        assertEquals("Олег", repo.observeProfileWorkspace().first().userProfile.name)
     }
 }

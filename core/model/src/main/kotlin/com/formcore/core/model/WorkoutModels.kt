@@ -86,6 +86,10 @@ data class WorkoutExercise(
     val notes: String? = null,
     val technique: String? = null,
     val skipped: Boolean? = null,
+    val targetRepsMin: Int? = null,
+    val targetRepsMax: Int? = null,
+    val isTimed: Boolean = false,
+    val progressionRecommendationRu: String? = null,
 )
 
 @Serializable
@@ -100,6 +104,7 @@ data class ProgramExerciseTemplate(
     val reps: Int,
     val repsMin: Int? = null,
     val repsMax: Int? = null,
+    val isTimed: Boolean = false,
     val targetWeight: Double = 0.0,
     val targetWeightOrigin: String? = null,
     val weightRecommendationReason: String? = null,
@@ -142,6 +147,14 @@ data class ProgramCompletionStats(
 )
 
 @Serializable
+data class ProgramWeekPhase(
+    val weekNumber: Int,
+    val titleRu: String,
+    val noteRu: String,
+    val isDeload: Boolean = false,
+)
+
+@Serializable
 data class WorkoutProgram(
     val id: String,
     val name: String,
@@ -150,6 +163,7 @@ data class WorkoutProgram(
     val daysPerWeek: Int,
     val workouts: List<ProgramWorkoutDay> = emptyList(),
     val weeklySchedule: List<WeeklyScheduleDay>? = null,
+    val weeklyProgressionPlan: List<ProgramWeekPhase> = emptyList(),
     val isCustom: Boolean = true,
     val createdAt: String,
     val status: ProgramStatus = ProgramStatus.ACTIVE,
@@ -236,6 +250,7 @@ data class WorkoutSession(
     val postWorkoutWellbeingAt: Long? = null,
     val postWorkoutWellbeingStatus: PostWorkoutWellbeingStatus? = null,
     val sessionRpe: Int? = null,
+    val occurredAtEpochMs: Long? = null,
 )
 
 @Serializable

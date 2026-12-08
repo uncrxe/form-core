@@ -414,6 +414,7 @@ class WorkoutsViewModelTest {
         val vm = WorkoutsViewModel(repo, SavedStateHandle(), mainDispatcherRule.testDispatcher)
         val effects = mutableListOf<ActiveWorkoutEffect>()
         val uiCollector = backgroundScope.launch { vm.uiState.collect {} }
+        val timersCollector = backgroundScope.launch { vm.timersState.collect {} }
         val fxCollector = backgroundScope.launch { vm.effects.collect { effects.add(it) } }
         runCurrent()
 
@@ -443,15 +444,18 @@ class WorkoutsViewModelTest {
         )
         val expiredVm = WorkoutsViewModel(expiredRepo, SavedStateHandle(), mainDispatcherRule.testDispatcher)
         val expiredCollector = backgroundScope.launch { expiredVm.uiState.collect {} }
+        val expiredTimersCollector = backgroundScope.launch { expiredVm.timersState.collect {} }
         runCurrent()
         expiredVm.onResumeActiveDraft()
         runCurrent()
         assertNull(expiredVm.uiState.value.activePlayerState?.restTimer)
         assertEquals(listOf<RestTimerState?>(null), expiredRepo.savedRestTimers)
         expiredCollector.cancel()
+        expiredTimersCollector.cancel()
         expiredVm.viewModelScope.cancel()
 
         uiCollector.cancel()
+        timersCollector.cancel()
         fxCollector.cancel()
         vm.viewModelScope.cancel()
     }
@@ -552,6 +556,7 @@ class WorkoutsViewModelTest {
         val repo = FakeWorkoutsRepository(initialDraft = sampleDraft(pausedAt = 1_000_000L))
         val vm = WorkoutsViewModel(repo, SavedStateHandle(), mainDispatcherRule.testDispatcher)
         val collector = backgroundScope.launch { vm.uiState.collect {} }
+        val timersCollector = backgroundScope.launch { vm.timersState.collect {} }
         runCurrent()
 
         vm.onResumeActiveDraft()
@@ -568,6 +573,7 @@ class WorkoutsViewModelTest {
         assertEquals(120, vm.uiState.value.activeDraft!!.exercises[0].restSeconds)
         assertEquals(120, vm.uiState.value.activePlayerState?.restTimer?.totalSeconds)
         collector.cancel()
+        timersCollector.cancel()
         vm.viewModelScope.cancel()
     }
 
@@ -646,6 +652,7 @@ class WorkoutsViewModelTest {
         )
         val effects = mutableListOf<ActiveWorkoutEffect>()
         val uiCollector = backgroundScope.launch { vm.uiState.collect {} }
+        val timersCollector = backgroundScope.launch { vm.timersState.collect {} }
         val fxCollector = backgroundScope.launch { vm.effects.collect { effects.add(it) } }
         runCurrent()
 
@@ -660,16 +667,17 @@ class WorkoutsViewModelTest {
         assertNull(vm.uiState.value.activePlayerState?.restTimer)
         assertTrue(effects.contains(ActiveWorkoutEffect.RestTimerFinished))
         uiCollector.cancel()
+        timersCollector.cancel()
         fxCollector.cancel()
         vm.viewModelScope.cancel()
     }
 
     @Test
-    fun `active rest timer tracks monotonic elapsedRealtimeProvider even when wall clock shifts`() = runTest {
+    fun `active rest timer tracks monotonic elapsedRealtimeProvider even when wall clock shifts and does not spam uiState`() = runTest {
         var fakeWallNow = 2_000_000L
         var fakeMonoNow = 10_000L
         val repo = FakeWorkoutsRepository(
-            initialDraft = sampleDraft(pausedAt = 2_000_000L),
+            initialDraft = sampleDraft(startTimestamp = fakeWallNow - 60_000L, pausedAt = null),
         )
         val vm = WorkoutsViewModel(
             repository = repo,
@@ -679,22 +687,26 @@ class WorkoutsViewModelTest {
             elapsedRealtimeProvider = { fakeMonoNow },
         )
         val effects = mutableListOf<ActiveWorkoutEffect>()
-        val uiCollector = backgroundScope.launch { vm.uiState.collect {} }
+        var uiEmissions = 0
+        val uiCollector = backgroundScope.launch { vm.uiState.collect { uiEmissions++ } }
+        val timersCollector = backgroundScope.launch { vm.timersState.collect {} }
         val fxCollector = backgroundScope.launch { vm.effects.collect { effects.add(it) } }
         runCurrent()
 
         vm.onResumeActiveDraft()
         vm.onSetRestTimerPreset(seconds = 30)
         runCurrent()
-        assertEquals(30, vm.uiState.value.activePlayerState?.restRemainingSeconds)
+        assertEquals(30, vm.timersState.value.restRemainingSeconds)
+        val emissionsBeforeTicks = uiEmissions
 
         // Jump wall clock ahead by 1 hour while monotonic uptime advances only 5 seconds
         fakeWallNow += 3_600_000L
         fakeMonoNow += 5_000L
-        advanceTimeBy(600L)
+        advanceTimeBy(1_000L)
         runCurrent()
 
-        assertEquals(25, vm.uiState.value.activePlayerState?.restRemainingSeconds)
+        assertEquals(25, vm.timersState.value.restRemainingSeconds)
+        assertEquals(emissionsBeforeTicks, uiEmissions)
         assertTrue(effects.isEmpty())
 
         // Advance monotonic uptime past remaining 25s
@@ -706,6 +718,7 @@ class WorkoutsViewModelTest {
         assertTrue(effects.contains(ActiveWorkoutEffect.RestTimerFinished))
 
         uiCollector.cancel()
+        timersCollector.cancel()
         fxCollector.cancel()
         vm.viewModelScope.cancel()
     }

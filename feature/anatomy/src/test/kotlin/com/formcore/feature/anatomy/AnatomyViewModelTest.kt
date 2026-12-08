@@ -153,11 +153,11 @@ class AnatomyViewModelTest {
     @Test
     fun `periods 7d vs all time reflect recent vs archived workouts and topTwo is sorted`() = runTest {
         val repo = FakeAnatomyRepository(sampleSnapshot())
-        val vm = AnatomyViewModel(repo, FakeSettingsRepository()).apply {
+        val vm = AnatomyViewModel(repo, FakeSettingsRepository(), mainDispatcherRule.testDispatcher).apply {
             nowProvider = { today }
             nowMsProvider = { nowMs }
         }
-        val collectJob = launch { vm.uiState.collect {} }
+        val collectJob = backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
 
         val state7d = vm.uiState.value
@@ -181,11 +181,11 @@ class AnatomyViewModelTest {
     @Test
     fun `selecting atlas region and directory search filter work accurately`() = runTest {
         val repo = FakeAnatomyRepository(sampleSnapshot())
-        val vm = AnatomyViewModel(repo, FakeSettingsRepository()).apply {
+        val vm = AnatomyViewModel(repo, FakeSettingsRepository(), mainDispatcherRule.testDispatcher).apply {
             nowProvider = { today }
             nowMsProvider = { nowMs }
         }
-        val collectJob = launch { vm.uiState.collect {} }
+        val collectJob = backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
 
         val region = AtlasRegion(
@@ -267,11 +267,11 @@ class AnatomyViewModelTest {
     @Test
     fun `resetting heatmap clears active loads and selection while keeping sessions in repo`() = runTest {
         val repo = FakeAnatomyRepository(sampleSnapshot())
-        val vm = AnatomyViewModel(repo, FakeSettingsRepository()).apply {
+        val vm = AnatomyViewModel(repo, FakeSettingsRepository(), mainDispatcherRule.testDispatcher).apply {
             nowProvider = { today }
             nowMsProvider = { nowMs }
         }
-        val collectJob = launch { vm.uiState.collect {} }
+        val collectJob = backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
 
         vm.onSelectMuscle(MuscleGroup.CHEST_MID)
@@ -296,11 +296,11 @@ class AnatomyViewModelTest {
     @Test
     fun `tapping empty space on atlas preserves current selection and switching period keeps valid selection`() = runTest {
         val repo = FakeAnatomyRepository(sampleSnapshot())
-        val vm = AnatomyViewModel(repo, FakeSettingsRepository()).apply {
+        val vm = AnatomyViewModel(repo, FakeSettingsRepository(), mainDispatcherRule.testDispatcher).apply {
             nowProvider = { today }
             nowMsProvider = { nowMs }
         }
-        val collectJob = launch { vm.uiState.collect {} }
+        val collectJob = backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
 
         vm.onSelectMuscle(MuscleGroup.CHEST_MID)

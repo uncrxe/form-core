@@ -21,6 +21,7 @@ import com.formcore.core.model.ProgramCompletionStats
 import com.formcore.core.model.ProgramExerciseTemplate
 import com.formcore.core.model.ProgramSnapshot
 import com.formcore.core.model.ProgramStatus
+import com.formcore.core.model.ProgramWeekPhase
 import com.formcore.core.model.SportSessionStatus
 import com.formcore.core.model.SportType
 import com.formcore.core.model.WeeklyScheduleDay
@@ -81,6 +82,7 @@ data class WorkoutProgramEntity(
     val goal: String,
     val daysPerWeek: Int,
     val weeklySchedule: List<WeeklyScheduleDay>?,
+    val weeklyProgressionPlan: List<ProgramWeekPhase> = emptyList(),
     val isCustom: Boolean,
     val createdAt: String,
     val status: ProgramStatus,
@@ -126,7 +128,13 @@ data class ProgramWithDays(
 
 @Entity(
     tableName = "workout_sessions",
-    indices = [Index("date"), Index("status"), Index("programId")],
+    indices = [
+        Index("date"),
+        Index("status"),
+        Index("programId"),
+        Index(value = ["status", "date"]),
+        Index(value = ["status", "completedAt"]),
+    ],
 )
 data class WorkoutSessionEntity(
     @PrimaryKey val id: String,
@@ -158,11 +166,16 @@ data class WorkoutSessionEntity(
     val postWorkoutWellbeingAt: Long?,
     val postWorkoutWellbeingStatus: PostWorkoutWellbeingStatus?,
     val sessionRpe: Int?,
+    val occurredAtEpochMs: Long? = null,
 )
 
 @Entity(
     tableName = "sport_sessions",
-    indices = [Index("date"), Index("status")],
+    indices = [
+        Index("date"),
+        Index("status"),
+        Index(value = ["status", "date"]),
+    ],
 )
 data class SportSessionEntity(
     @PrimaryKey val id: String,
@@ -180,6 +193,7 @@ data class SportSessionEntity(
     val loadScore: Int?,
     val strengthSessionId: String?,
     val completedAt: Long?,
+    val occurredAtEpochMs: Long? = null,
 )
 
 @Entity(tableName = "weekly_schedule")
@@ -198,7 +212,7 @@ data class CustomActivityDayEntity(
 
 @Entity(
     tableName = "wellbeing_checkins",
-    indices = [Index("date")],
+    indices = [Index("date"), Index("createdAt")],
 )
 data class WellbeingCheckinEntity(
     @PrimaryKey val id: String,
@@ -228,7 +242,10 @@ data class BodyMeasurementEntity(
     val createdAt: Long,
 )
 
-@Entity(tableName = "adaptive_recommendation_history")
+@Entity(
+    tableName = "adaptive_recommendation_history",
+    indices = [Index("decidedAt")],
+)
 data class AdaptiveRecommendationHistoryEntity(
     @PrimaryKey val id: String,
     val recommendationId: String,
@@ -275,4 +292,12 @@ data class CustomExerciseEntity(
 data class FavoriteExerciseEntity(
     @PrimaryKey val exerciseId: String,
     val addedAt: Long,
+)
+
+@Entity(tableName = "active_workout_draft")
+data class ActiveWorkoutDraftEntity(
+    @PrimaryKey val id: Int = 0,
+    val sessionId: String,
+    val sessionJson: String,
+    val updatedAtMs: Long,
 )

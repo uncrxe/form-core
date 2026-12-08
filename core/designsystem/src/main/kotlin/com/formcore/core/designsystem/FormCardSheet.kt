@@ -1,5 +1,6 @@
 package com.formcore.core.designsystem
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,11 +33,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
@@ -97,9 +100,22 @@ fun FormCardSheet(
     body: @Composable () -> Unit,
 ) {
     val colors = FormTheme.colors
+    val animationMode = LocalAnimationMode.current
     val screenHeightDp = LocalConfiguration.current.screenHeightDp.toFloat()
     val maxCardHeight = FormCardSheetSizing.maxCardHeightDp(screenHeightDp, size).dp
     val scrimInteraction = remember { MutableInteractionSource() }
+    val enterProgress = remember { Animatable(if (animationMode.isOff) 1f else 0f) }
+
+    LaunchedEffect(animationMode) {
+        if (animationMode.isOff) {
+            enterProgress.snapTo(1f)
+        } else {
+            enterProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = if (animationMode.allowsFullMotion) FormMotion.SpringSoft else FormMotion.enterTween(160),
+            )
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismissRequest,
@@ -115,6 +131,7 @@ fun FormCardSheet(
             Box(
                 modifier = Modifier
                     .matchParentSize()
+                    .graphicsLayer { alpha = enterProgress.value.coerceIn(0f, 1f) }
                     .background(colors.canvasBg)
                     .then(
                         if (dismissOnClickOutside) {
@@ -144,7 +161,14 @@ fun FormCardSheet(
                     modifier = Modifier
                         .widthIn(max = FormTokens.sheetMaxWidth)
                         .fillMaxWidth()
-                        .heightIn(max = maxCardHeight),
+                        .heightIn(max = maxCardHeight)
+                        .graphicsLayer {
+                            val p = enterProgress.value.coerceIn(0f, 1f)
+                            alpha = p
+                            val scale = 0.92f + 0.08f * p
+                            scaleX = scale
+                            scaleY = scale
+                        },
                     shape = RoundedCornerShape(FormTokens.sheetCornerRadius),
                     color = colors.surfaceCard,
                     border = BorderStroke(1.dp, colors.borderSubtle),
@@ -283,12 +307,25 @@ fun FormCompactDialog(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = FormTheme.colors
+    val animationMode = LocalAnimationMode.current
     val screenHeightDp = LocalConfiguration.current.screenHeightDp.toFloat()
     val maxDialogHeight = FormCardSheetSizing.maxCardHeightDp(
         screenHeightDp = screenHeightDp,
         size = FormCardSheetSize.SMALL,
     ).dp
     val scrimInteraction = remember { MutableInteractionSource() }
+    val enterProgress = remember { Animatable(if (animationMode.isOff) 1f else 0f) }
+
+    LaunchedEffect(animationMode) {
+        if (animationMode.isOff) {
+            enterProgress.snapTo(1f)
+        } else {
+            enterProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = if (animationMode.allowsFullMotion) FormMotion.SpringSoft else FormMotion.enterTween(160),
+            )
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismissRequest,
@@ -303,6 +340,7 @@ fun FormCompactDialog(
             Box(
                 modifier = Modifier
                     .matchParentSize()
+                    .graphicsLayer { alpha = enterProgress.value.coerceIn(0f, 1f) }
                     .background(colors.canvasBg)
                     .clickable(
                         indication = null,
@@ -326,7 +364,14 @@ fun FormCompactDialog(
                     modifier = Modifier
                         .widthIn(max = FormTokens.compactDialogMaxWidth)
                         .fillMaxWidth()
-                        .heightIn(max = maxDialogHeight),
+                        .heightIn(max = maxDialogHeight)
+                        .graphicsLayer {
+                            val p = enterProgress.value.coerceIn(0f, 1f)
+                            alpha = p
+                            val scale = 0.92f + 0.08f * p
+                            scaleX = scale
+                            scaleY = scale
+                        },
                     shape = RoundedCornerShape(FormTokens.dialogCornerRadius),
                     color = colors.surfaceCard,
                     border = BorderStroke(1.dp, colors.borderSubtle),

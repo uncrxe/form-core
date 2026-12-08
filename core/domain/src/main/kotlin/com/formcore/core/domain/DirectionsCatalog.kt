@@ -29,12 +29,31 @@ private fun dirEx(
     requiredEquipment: EquipmentCategory? = if (isBodyweight) EquipmentCategory.BODYWEIGHT else null,
     technique: String? = null,
     notes: String? = null,
+    repsMin: Int? = null,
+    repsMax: Int? = null,
+    isTimed: Boolean = false,
 ): ProgramExerciseTemplate {
     val resolvedLookup = UnifiedExerciseCatalog.resolveExerciseInUnifiedCatalog(
         exerciseId = null,
         exerciseName = name,
         preferredPrimaryMuscle = targetMuscle.rawKey,
     ).entry
+    val resolvedTimed = ProgressionEngine.isTimedExercise(
+        exerciseId = resolvedLookup?.id,
+        exerciseName = name,
+        isTimedHint = isTimed || reps >= 25,
+    )
+    val computedMin = repsMin ?: when {
+        resolvedTimed -> maxOf(15, reps - 15)
+        reps <= 6 -> maxOf(3, reps - 2)
+        reps <= 10 -> maxOf(6, reps - 2)
+        else -> maxOf(8, reps - 2)
+    }
+    val computedMax = repsMax ?: when {
+        resolvedTimed -> maxOf(computedMin, reps + 15)
+        reps <= 12 -> reps + 2
+        else -> reps + 3
+    }
     return ProgramExerciseTemplate(
         exerciseId = resolvedLookup?.id,
         name = name,
@@ -44,6 +63,9 @@ private fun dirEx(
         requiredEquipment = requiredEquipment ?: resolvedLookup?.requiredEquipment,
         sets = sets,
         reps = reps,
+        repsMin = computedMin,
+        repsMax = computedMax,
+        isTimed = resolvedTimed,
         targetWeight = 0.0,
         targetWeightOrigin = "none",
         restSeconds = restSeconds,
@@ -1169,7 +1191,15 @@ object DirectionsCatalog {
                     ),
                 ),
             ),
-        )
+        ).map { program ->
+            program.copy(
+                weeklyProgressionPlan = ProgressionEngine.buildWeeklyProgressionPlan(
+                    totalWeeks = 4,
+                    deloadEveryWeeks = 4,
+                    isMobility = false,
+                ),
+            )
+        }
     }
 
     // =========================================================================
@@ -1979,7 +2009,15 @@ object DirectionsCatalog {
                     ),
                 ),
             ),
-        )
+        ).map { program ->
+            program.copy(
+                weeklyProgressionPlan = ProgressionEngine.buildWeeklyProgressionPlan(
+                    totalWeeks = 4,
+                    deloadEveryWeeks = 4,
+                    isMobility = true,
+                ),
+            )
+        }
     }
 
     val ALL_DIRECTION_PROGRAMS: List<WorkoutProgram> by lazy {

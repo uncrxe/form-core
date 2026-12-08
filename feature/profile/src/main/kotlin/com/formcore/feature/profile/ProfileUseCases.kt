@@ -2,6 +2,7 @@ package com.formcore.feature.profile
 
 import com.formcore.core.data.ProfileRepository
 import com.formcore.core.data.ProfileWorkspaceSnapshot
+import com.formcore.core.domain.BackupInspectionSummary
 import com.formcore.core.domain.EquipmentPreset
 import com.formcore.core.model.AppSettings
 import com.formcore.core.model.BodyMeasurement
@@ -37,6 +38,14 @@ class ProfileUseCases @Inject constructor(
 
     suspend fun saveWellbeingCheckin(checkin: WellbeingCheckin): Result<WellbeingCheckin> =
         repository.saveWellbeingCheckin(checkin)
+
+    suspend fun exportBackupJson(): Result<String> = repository.exportBackupJson()
+
+    suspend fun inspectBackupJson(rawJson: String): Result<BackupInspectionSummary> =
+        repository.inspectBackupJson(rawJson)
+
+    suspend fun importBackupJson(rawJson: String): Result<BackupInspectionSummary> =
+        repository.importBackupJson(rawJson)
 
     suspend fun resetAllData(): Result<Unit> = repository.resetAllData()
 }

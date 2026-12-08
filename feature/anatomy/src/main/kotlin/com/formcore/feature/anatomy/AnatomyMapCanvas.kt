@@ -1,6 +1,14 @@
 package com.formcore.feature.anatomy
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -14,8 +22,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,6 +61,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormTheme
+import com.formcore.core.designsystem.LocalAnimationMode
+import com.formcore.core.designsystem.ShimmerBox
+import com.formcore.core.designsystem.allowsFullMotion
+import com.formcore.core.designsystem.isOff
+import com.formcore.core.designsystem.rememberIsLifecycleStarted
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.min
@@ -72,6 +85,9 @@ fun AnatomyMapCanvas(
 ) {
     val context = LocalContext.current
     val colors = FormTheme.colors
+    val animationMode = LocalAnimationMode.current
+    val isLifecycleStarted by rememberIsLifecycleStarted()
+    val effectiveReduced = isMotionReduced || animationMode.isOff
     val textMeasurer = rememberTextMeasurer()
 
     var loadedAssets by remember { mutableStateOf<LoadedAtlasAssets?>(null) }
@@ -98,13 +114,49 @@ fun AnatomyMapCanvas(
 
     val overlayAlpha by animateFloatAsState(
         targetValue = if (highlightBitmap != null) 1f else 0f,
-        animationSpec = if (isMotionReduced) {
+        animationSpec = if (effectiveReduced) {
             FormMotion.enterTween(0)
         } else {
             FormMotion.enterTween(FormMotion.DURATION_NORMAL_MS)
         },
         label = "atlasOverlayAlpha",
     )
+
+    val haloPulseProgress = if (
+        animationMode.allowsFullMotion &&
+        !isMotionReduced &&
+        isLifecycleStarted &&
+        selectedMuscleData != null &&
+        activeAnchor != null
+    ) {
+        val infiniteTransition = rememberInfiniteTransition(label = "anatomyHaloPulse")
+        infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1600, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "haloPulse",
+        ).value
+    } else {
+        0.5f
+    }
+
+    val calloutProgress = remember { Animatable(if (effectiveReduced) 1f else 0f) }
+    LaunchedEffect(selectedMuscleData?.key?.rawKey, activeAnchor, effectiveReduced) {
+        if (selectedMuscleData != null && activeAnchor != null) {
+            if (effectiveReduced) {
+                calloutProgress.snapTo(1f)
+            } else {
+                calloutProgress.snapTo(0f)
+                calloutProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = FormMotion.enterTween(durationMs = FormMotion.DURATION_NORMAL_MS),
+                )
+            }
+        }
+    }
 
     val cropX: Int
     val cropY = 0
@@ -156,31 +208,79 @@ fun AnatomyMapCanvas(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(280.dp),
+                        .height(280.dp)
+                        .padding(horizontal = 24.dp, vertical = 18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    CircularProgressIndicator(
-                        color = colors.mintPrimary,
-                        strokeWidth = 2.5.dp,
-                        modifier = Modifier.size(28.dp),
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(24.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            ShimmerBox(
+                                modifier = Modifier.size(34.dp),
+                                shape = RoundedCornerShape(17.dp),
+                            )
+                            ShimmerBox(
+                                modifier = Modifier
+                                    .width(72.dp)
+                                    .height(104.dp),
+                                shape = RoundedCornerShape(22.dp),
+                            )
+                            ShimmerBox(
+                                modifier = Modifier
+                                    .width(56.dp)
+                                    .height(64.dp),
+                                shape = RoundedCornerShape(16.dp),
+                            )
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            ShimmerBox(
+                                modifier = Modifier.size(34.dp),
+                                shape = RoundedCornerShape(17.dp),
+                            )
+                            ShimmerBox(
+                                modifier = Modifier
+                                    .width(72.dp)
+                                    .height(104.dp),
+                                shape = RoundedCornerShape(22.dp),
+                            )
+                            ShimmerBox(
+                                modifier = Modifier
+                                    .width(56.dp)
+                                    .height(64.dp),
+                                shape = RoundedCornerShape(16.dp),
+                            )
+                        }
+                    }
                     Text(
                         text = "Загрузка анатомического атласа...",
-                        color = colors.mintPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(top = 10.dp),
+                        color = colors.textSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(top = 12.dp),
                     )
                 }
             } else {
                 val assets = loadedAssets!!
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(aspectRatio),
-                ) {
+                AnimatedContent(
+                    targetState = viewMode,
+                    transitionSpec = { FormMotion.fadeThroughContentTransform(animationMode) },
+                    label = "anatomyViewMode",
+                ) { _ ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(aspectRatio),
+                    ) {
                     val density = LocalDensity.current
                     val dashStrokeStyle = remember(density) {
                         with(density) {
@@ -240,7 +340,7 @@ fun AnatomyMapCanvas(
                             srcSize = srcSize,
                             dstOffset = IntOffset.Zero,
                             dstSize = dstSize,
-                            filterQuality = FilterQuality.High,
+                            filterQuality = FilterQuality.Medium,
                         )
 
                         highlightBitmap?.let { overlay ->
@@ -251,7 +351,7 @@ fun AnatomyMapCanvas(
                                 dstOffset = IntOffset.Zero,
                                 dstSize = dstSize,
                                 alpha = overlayAlpha,
-                                filterQuality = FilterQuality.High,
+                                filterQuality = FilterQuality.Medium,
                             )
                         }
 
@@ -295,10 +395,13 @@ fun AnatomyMapCanvas(
                             val elbowX = layout.elbowX
                             val mintColor = colors.mintPrimary
 
-                            // Soft halo + dashed outer ring + solid anchor dot
+                            // Soft breathing halo + dashed outer ring + solid anchor dot
+                            val cProg = calloutProgress.value.coerceIn(0f, 1f)
+                            val haloRadius = (14.dp + (haloPulseProgress * 4f).dp).toPx()
+                            val haloAlpha = 0.16f + haloPulseProgress * 0.14f
                             drawCircle(
-                                color = mintColor.copy(alpha = 0.22f),
-                                radius = 16.dp.toPx(),
+                                color = mintColor.copy(alpha = haloAlpha),
+                                radius = haloRadius,
                                 center = Offset(ax, ay),
                             )
                             drawCircle(
@@ -313,84 +416,87 @@ fun AnatomyMapCanvas(
                                 center = Offset(ax, ay),
                             )
 
-                            leaderPath.reset()
-                            leaderPath.moveTo(lineStartX, lineStartY)
-                            leaderPath.lineTo(elbowX, lineStartY)
-                            leaderPath.lineTo(ax, ay)
-                            drawPath(
-                                path = leaderPath,
-                                color = mintColor,
-                                style = leaderStrokeStyle,
-                            )
+                            if (cProg > 0.01f) {
+                                leaderPath.reset()
+                                leaderPath.moveTo(lineStartX, lineStartY)
+                                leaderPath.lineTo(elbowX, lineStartY)
+                                leaderPath.lineTo(ax, ay)
+                                drawPath(
+                                    path = leaderPath,
+                                    color = mintColor.copy(alpha = cProg),
+                                    style = leaderStrokeStyle,
+                                )
 
-                            // Arrowhead at (ax, ay)
-                            val angle = atan2(ay - lineStartY, ax - elbowX)
-                            val arrowLen = 7.dp.toPx()
-                            val arrowSpread = 0.45f
-                            arrowPath.reset()
-                            arrowPath.moveTo(ax, ay)
-                            arrowPath.lineTo(
-                                ax - arrowLen * cos(angle - arrowSpread),
-                                ay - arrowLen * sin(angle - arrowSpread),
-                            )
-                            arrowPath.lineTo(
-                                ax - arrowLen * cos(angle + arrowSpread),
-                                ay - arrowLen * sin(angle + arrowSpread),
-                            )
-                            arrowPath.close()
-                            drawPath(path = arrowPath, color = mintColor)
+                                // Arrowhead at (ax, ay)
+                                val angle = atan2(ay - lineStartY, ax - elbowX)
+                                val arrowLen = 7.dp.toPx()
+                                val arrowSpread = 0.45f
+                                arrowPath.reset()
+                                arrowPath.moveTo(ax, ay)
+                                arrowPath.lineTo(
+                                    ax - arrowLen * cos(angle - arrowSpread),
+                                    ay - arrowLen * sin(angle - arrowSpread),
+                                )
+                                arrowPath.lineTo(
+                                    ax - arrowLen * cos(angle + arrowSpread),
+                                    ay - arrowLen * sin(angle + arrowSpread),
+                                )
+                                arrowPath.close()
+                                drawPath(path = arrowPath, color = mintColor.copy(alpha = cProg))
 
-                            // Callout box
-                            val calloutRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx())
-                            drawRoundRect(
-                                color = colors.surfaceElevated.copy(alpha = 0.94f),
-                                topLeft = Offset(calloutX, calloutY),
-                                size = Size(calloutWidthPx, calloutHeightPx),
-                                cornerRadius = calloutRadius,
-                            )
-                            drawRoundRect(
-                                color = mintColor,
-                                topLeft = Offset(calloutX, calloutY),
-                                size = Size(calloutWidthPx, calloutHeightPx),
-                                cornerRadius = calloutRadius,
-                                style = calloutBorderStroke,
-                            )
+                                // Callout box
+                                val calloutRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx())
+                                drawRoundRect(
+                                    color = colors.surfaceElevated.copy(alpha = 0.94f * cProg),
+                                    topLeft = Offset(calloutX, calloutY),
+                                    size = Size(calloutWidthPx, calloutHeightPx),
+                                    cornerRadius = calloutRadius,
+                                )
+                                drawRoundRect(
+                                    color = mintColor.copy(alpha = cProg),
+                                    topLeft = Offset(calloutX, calloutY),
+                                    size = Size(calloutWidthPx, calloutHeightPx),
+                                    cornerRadius = calloutRadius,
+                                    style = calloutBorderStroke,
+                                )
 
-                            val padH = 9.dp.toPx()
-                            val titleLayout = textMeasurer.measure(
-                                text = selected.nameRu,
-                                style = TextStyle(
-                                    color = colors.textPrimary,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                                overflow = TextOverflow.Ellipsis,
-                                maxLines = 1,
-                                constraints = Constraints(maxWidth = (calloutWidthPx - padH * 2).toInt().coerceAtLeast(10)),
-                            )
-                            drawText(
-                                textLayoutResult = titleLayout,
-                                topLeft = Offset(calloutX + padH, calloutY + 6.dp.toPx()),
-                            )
+                                val padH = 9.dp.toPx()
+                                val titleLayout = textMeasurer.measure(
+                                    text = selected.nameRu,
+                                    style = TextStyle(
+                                        color = colors.textPrimary.copy(alpha = cProg),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    overflow = TextOverflow.Ellipsis,
+                                    maxLines = 1,
+                                    constraints = Constraints(maxWidth = (calloutWidthPx - padH * 2).toInt().coerceAtLeast(10)),
+                                )
+                                drawText(
+                                    textLayoutResult = titleLayout,
+                                    topLeft = Offset(calloutX + padH, calloutY + 6.dp.toPx()),
+                                )
 
-                            val subLayout = textMeasurer.measure(
-                                text = "${selected.percent}% • ${selected.displayStatus}",
-                                style = TextStyle(
-                                    color = mintColor,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                ),
-                                overflow = TextOverflow.Ellipsis,
-                                maxLines = 1,
-                                constraints = Constraints(maxWidth = (calloutWidthPx - padH * 2).toInt().coerceAtLeast(10)),
-                            )
-                            drawText(
-                                textLayoutResult = subLayout,
-                                topLeft = Offset(calloutX + padH, calloutY + 24.dp.toPx()),
-                            )
+                                val subLayout = textMeasurer.measure(
+                                    text = "${selected.percent}% • ${selected.displayStatus}",
+                                    style = TextStyle(
+                                        color = mintColor.copy(alpha = cProg),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                    ),
+                                    overflow = TextOverflow.Ellipsis,
+                                    maxLines = 1,
+                                    constraints = Constraints(maxWidth = (calloutWidthPx - padH * 2).toInt().coerceAtLeast(10)),
+                                )
+                                drawText(
+                                    textLayoutResult = subLayout,
+                                    topLeft = Offset(calloutX + padH, calloutY + 24.dp.toPx()),
+                                )
+                            }
                         }
                     }
 
+                    }
                 }
             }
         }

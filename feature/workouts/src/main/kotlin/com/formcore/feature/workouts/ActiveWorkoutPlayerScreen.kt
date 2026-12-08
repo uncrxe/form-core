@@ -2,9 +2,18 @@ package com.formcore.feature.workouts
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -88,9 +97,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -104,12 +117,16 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.formcore.core.designsystem.AnimatedCheckmarkIcon
+import com.formcore.core.designsystem.AnimatedCountText
 import com.formcore.core.designsystem.FormCardSheet
 import com.formcore.core.designsystem.FormCardSheetSize
 import com.formcore.core.designsystem.FormCompactDialog
 import com.formcore.core.designsystem.FormElevatedActionButton
 import com.formcore.core.designsystem.FormInlineEmptyState
 import com.formcore.core.designsystem.FormListRow
+import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormSecondaryButton
 import com.formcore.core.designsystem.FormSection
@@ -117,22 +134,37 @@ import com.formcore.core.designsystem.FormSheetTextField
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.FormTokens
+import com.formcore.core.designsystem.LocalAnimationMode
+import com.formcore.core.designsystem.RollingCounterText
 import com.formcore.core.designsystem.TabularMetricStyle
+import com.formcore.core.designsystem.allowsFullMotion
+import com.formcore.core.designsystem.isOff
 import com.formcore.core.designsystem.miuixOverscroll
+import com.formcore.core.designsystem.pressScale
 import com.formcore.core.domain.ActiveWorkoutEngine
 import com.formcore.core.domain.CoreMath
+import com.formcore.core.domain.KG_TO_LBS
 import com.formcore.core.domain.MuscleNormalizer
+import com.formcore.core.domain.ProfileEngine
+import com.formcore.core.domain.ProgressionEngine
+import com.formcore.core.domain.ProgressionExerciseCategory
 import com.formcore.core.domain.RestTimerEngine
 import com.formcore.core.domain.WorkoutDurationCalculator
 import com.formcore.core.model.AppSettings
+import com.formcore.core.model.EquipmentCategory
 import com.formcore.core.model.ExerciseCategoryKey
 import com.formcore.core.model.ExerciseLibraryItem
 import com.formcore.core.model.ExerciseSet
 import com.formcore.core.model.MuscleDefinitions
 import com.formcore.core.model.POST_WORKOUT_WELLBEING_LABELS
+import com.formcore.core.model.ProgramExerciseTemplate
+import com.formcore.core.model.RestTimerState
+import com.formcore.core.model.WeightUnit
 import com.formcore.core.model.WorkoutExercise
 import com.formcore.core.model.WorkoutSession
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val REST_DURATION_PRESETS_SECONDS = listOf(30, 60, 90, 120, 180, 240)
@@ -146,6 +178,7 @@ private enum class RestPickerTarget {
 @Composable
 fun ActiveWorkoutPlayerScreen(
     playerState: ActiveWorkoutPlayerUiState,
+    timersState: StateFlow<WorkoutTimersUiState>,
     allCatalogExercises: List<ExerciseLibraryItem>,
     profileBodyWeightKg: Double?,
     appSettings: AppSettings,
@@ -198,6 +231,7 @@ fun ActiveWorkoutPlayerScreen(
     storageWarning: String? = null,
 ) {
     val colors = FormTheme.colors
+    val animationMode = LocalAnimationMode.current
     val haptic = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -205,6 +239,16 @@ fun ActiveWorkoutPlayerScreen(
     val exercises = session.exercises
     val currentIdx = playerState.selectedExerciseIndex.coerceIn(0, (exercises.size - 1).coerceAtLeast(0))
     val currentExercise = exercises.getOrNull(currentIdx)
+    val bannerEnter = when {
+        animationMode.isOff -> EnterTransition.None
+        !animationMode.allowsFullMotion -> fadeIn(FormMotion.enterTween(140))
+        else -> fadeIn(FormMotion.enterTween(FormMotion.DURATION_FAST_MS)) + expandVertically()
+    }
+    val bannerExit = when {
+        animationMode.isOff -> ExitTransition.None
+        !animationMode.allowsFullMotion -> fadeOut(FormMotion.exitTween(110))
+        else -> fadeOut(FormMotion.exitTween(120)) + shrinkVertically()
+    }
 
     var invalidSetPair by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var restPickerTarget by remember { mutableStateOf<RestPickerTarget?>(null) }
@@ -221,8 +265,10 @@ fun ActiveWorkoutPlayerScreen(
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) {
-                focusManager.clearFocus()
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                if (event == Lifecycle.Event.ON_STOP) {
+                    focusManager.clearFocus()
+                }
                 onFlushState()
             }
         }
@@ -267,7 +313,7 @@ fun ActiveWorkoutPlayerScreen(
             exercisesCount = exercises.size,
             completedSets = completedSetsAll,
             totalSets = totalSetsAll,
-            elapsedSeconds = playerState.elapsedSeconds,
+            timersState = timersState,
             isPaused = playerState.isWorkoutTimerPaused,
             soundEnabled = soundEnabled,
             onToggleSound = onToggleSound,
@@ -285,8 +331,13 @@ fun ActiveWorkoutPlayerScreen(
 
         // Overall session progress bar
         val sessionFraction = if (totalSetsAll > 0) completedSetsAll.toFloat() / totalSetsAll.toFloat() else 0f
+        val animatedSessionFraction by animateFloatAsState(
+            targetValue = sessionFraction.coerceIn(0f, 1f),
+            animationSpec = if (animationMode.isOff) snap() else FormMotion.enterTween(240),
+            label = "sessionProgress",
+        )
         LinearProgressIndicator(
-            progress = { sessionFraction.coerceIn(0f, 1f) },
+            progress = { animatedSessionFraction },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(3.dp),
@@ -295,7 +346,11 @@ fun ActiveWorkoutPlayerScreen(
         )
 
         // Banners (Storage warning / Safety veto / Deleted Set Undo)
-        AnimatedVisibility(visible = !storageWarning.isNullOrBlank()) {
+        AnimatedVisibility(
+            visible = !storageWarning.isNullOrBlank(),
+            enter = bannerEnter,
+            exit = bannerExit,
+        ) {
             storageWarning?.let { warning ->
                 Surface(
                     modifier = Modifier
@@ -328,7 +383,11 @@ fun ActiveWorkoutPlayerScreen(
             }
         }
 
-        AnimatedVisibility(visible = !playerState.safetyVetoBanner.isNullOrBlank()) {
+        AnimatedVisibility(
+            visible = !playerState.safetyVetoBanner.isNullOrBlank(),
+            enter = bannerEnter,
+            exit = bannerExit,
+        ) {
             playerState.safetyVetoBanner?.let { veto ->
                 Surface(
                     modifier = Modifier
@@ -364,7 +423,11 @@ fun ActiveWorkoutPlayerScreen(
             }
         }
 
-        AnimatedVisibility(visible = playerState.deletedSetUndo != null) {
+        AnimatedVisibility(
+            visible = playerState.deletedSetUndo != null,
+            enter = bannerEnter,
+            exit = bannerExit,
+        ) {
             playerState.deletedSetUndo?.let {
                 Surface(
                     modifier = Modifier
@@ -438,6 +501,7 @@ fun ActiveWorkoutPlayerScreen(
                 Surface(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 40.dp)
+                        .pressScale(targetScale = 0.95f)
                         .clip(RoundedCornerShape(12.dp))
                         .clickable {
                             focusManager.clearFocus()
@@ -477,6 +541,7 @@ fun ActiveWorkoutPlayerScreen(
                 Surface(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 40.dp)
+                        .pressScale(targetScale = 0.95f)
                         .clip(RoundedCornerShape(12.dp))
                         .clickable {
                             focusManager.clearFocus()
@@ -511,6 +576,7 @@ fun ActiveWorkoutPlayerScreen(
                 Surface(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 40.dp)
+                        .pressScale(targetScale = 0.95f)
                         .clip(RoundedCornerShape(12.dp))
                         .clickable {
                             focusManager.clearFocus()
@@ -607,6 +673,54 @@ fun ActiveWorkoutPlayerScreen(
                 val bwOnly = remember(currentExercise, customExercises) {
                     ActiveWorkoutEngine.isExerciseBodyweightOnly(currentExercise, customExercises)
                 }
+                val isTimed = remember(currentExercise) {
+                    currentExercise.isTimed || ProgressionEngine.isTimedExercise(currentExercise.exerciseId, currentExercise.name)
+                }
+                val isUnilateral = remember(currentExercise) {
+                    ProgressionEngine.isUnilateralExercise(currentExercise.exerciseId, currentExercise.name)
+                }
+                val exerciseCategory = remember(currentExercise, isTimed, bwOnly, catalogMatch, customExercises) {
+                    when {
+                        isTimed -> ProgressionExerciseCategory.TIMED
+                        bwOnly -> ProgressionExerciseCategory.BODYWEIGHT_ONLY
+                        currentExercise.isBodyweight -> ProgressionExerciseCategory.WEIGHTED_BODYWEIGHT
+                        else -> {
+                            val typeLower = (catalogMatch?.type ?: "").lowercase()
+                            when {
+                                typeLower.contains("изол") -> ProgressionExerciseCategory.ISOLATION
+                                typeLower.contains("базов") || typeLower.contains("силов") ||
+                                    currentExercise.requiredEquipment == EquipmentCategory.BARBELL ->
+                                    ProgressionExerciseCategory.COMPOUND
+                                else -> ProgressionEngine.classifyExerciseCategory(
+                                    ProgramExerciseTemplate(
+                                        exerciseId = currentExercise.exerciseId,
+                                        name = currentExercise.name,
+                                        targetMuscle = currentExercise.targetMuscle,
+                                        secondaryMuscles = currentExercise.secondaryMuscles,
+                                        isBodyweight = currentExercise.isBodyweight,
+                                        requiredEquipment = currentExercise.requiredEquipment,
+                                        sets = currentExercise.sets.size.coerceAtLeast(1),
+                                        reps = 10,
+                                        isTimed = isTimed,
+                                    ),
+                                    customExercises = customExercises,
+                                )
+                            }
+                        }
+                    }
+                }
+                val exerciseStepKg = remember(exerciseCategory, currentExercise.requiredEquipment, appSettings) {
+                    ProgressionEngine.resolveWeightStepKg(
+                        category = exerciseCategory,
+                        requiredEquipment = currentExercise.requiredEquipment,
+                        equipmentList = emptyList(),
+                        compoundStepKg = appSettings.compoundWeightStepKg,
+                        isolationStepKg = appSettings.isolationWeightStepKg,
+                    ).takeIf { it > 0.0 } ?: appSettings.compoundWeightStepKg
+                }
+                val recommendationText = currentExercise.progressionRecommendationRu?.takeIf { it.isNotBlank() }
+                    ?: playerState.recommendationsByExerciseIndex[currentIdx]?.rationaleRu?.takeIf { it.isNotBlank() }
+
                 val prevSets = playerState.previousSetsByExerciseIndex[currentIdx]
                 val completedInEx = currentExercise.sets.count { it.completed }
                 val totalInEx = currentExercise.sets.size
@@ -656,6 +770,18 @@ fun ActiveWorkoutPlayerScreen(
                                         accentColor = colors.mintSoft,
                                     )
                                 }
+                                if (isUnilateral) {
+                                    StatusBadgePill(
+                                        label = "На сторону",
+                                        accentColor = colors.mintSoft,
+                                    )
+                                }
+                                if (isTimed) {
+                                    StatusBadgePill(
+                                        label = "На время",
+                                        accentColor = colors.mintPrimary,
+                                    )
+                                }
                             }
                         }
 
@@ -678,12 +804,13 @@ fun ActiveWorkoutPlayerScreen(
 
                     if (!prevSets.isNullOrEmpty()) {
                         Spacer(modifier = Modifier.height(10.dp))
+                        val unitLabel = ProfileEngine.weightUnitLabelRu(appSettings.weightUnit)
                         val prevSummary = prevSets.take(4).joinToString(" · ") { st ->
                             val w = st.weightKg?.takeIf { it > 0.0 }
-                            if (bwOnly || w == null) {
-                                "${st.reps} повт"
-                            } else {
-                                "${formatWeightValue(w)}×${st.reps}"
+                            when {
+                                isTimed -> "${st.reps} сек"
+                                bwOnly || w == null -> "${st.reps} повт"
+                                else -> "${ProfileEngine.formatWeight(w, appSettings.weightUnit)} $unitLabel×${st.reps}"
                             }
                         }
                         Surface(
@@ -696,6 +823,26 @@ fun ActiveWorkoutPlayerScreen(
                                 color = colors.mintSoft,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                            )
+                        }
+                    }
+
+                    if (!recommendationText.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = colors.mintPrimary.copy(alpha = 0.08f),
+                            border = BorderStroke(1.dp, colors.mintGlowBorder),
+                        ) {
+                            Text(
+                                text = "Рекомендация: $recommendationText",
+                                color = colors.mintPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                lineHeight = 16.sp,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 10.dp, vertical = 7.dp),
@@ -739,7 +886,11 @@ fun ActiveWorkoutPlayerScreen(
                         )
                     }
 
-                    AnimatedVisibility(visible = showTechnique && !techniqueText.isNullOrBlank()) {
+                    AnimatedVisibility(
+                        visible = showTechnique && !techniqueText.isNullOrBlank(),
+                        enter = bannerEnter,
+                        exit = bannerExit,
+                    ) {
                         if (!techniqueText.isNullOrBlank()) {
                             Column(modifier = Modifier.padding(top = 10.dp)) {
                                 Surface(
@@ -800,7 +951,7 @@ fun ActiveWorkoutPlayerScreen(
                             textAlign = TextAlign.Center,
                         )
                         Text(
-                            text = if (bwOnly) "Нагрузка" else "Вес (кг)",
+                            text = if (bwOnly) "Нагрузка" else "Вес (${ProfileEngine.weightUnitLabelRu(appSettings.weightUnit)})",
                             color = colors.textSecondary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -808,7 +959,7 @@ fun ActiveWorkoutPlayerScreen(
                             textAlign = TextAlign.Center,
                         )
                         Text(
-                            text = "Повт.",
+                            text = if (isTimed) "Сек." else "Повт.",
                             color = colors.textSecondary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -844,6 +995,9 @@ fun ActiveWorkoutPlayerScreen(
                                 setIndex = setIdx,
                                 bodyweightOnly = bwOnly,
                                 allowExtraWeight = currentExercise.isBodyweight && !bwOnly,
+                                isTimed = isTimed,
+                                weightUnit = appSettings.weightUnit,
+                                weightStepKg = exerciseStepKg,
                                 canDelete = currentExercise.sets.size > 1,
                                 isInvalid = isInvalid,
                                 showQuickSteppers = isFocused || (!set.completed && setIdx == firstIncompleteIndex),
@@ -888,9 +1042,25 @@ fun ActiveWorkoutPlayerScreen(
                     val allSetsCompleted = currentExercise.sets.isNotEmpty() && currentExercise.sets.all { it.completed }
                     if (allSetsCompleted && currentIdx < exercises.lastIndex) {
                         val nextEx = exercises[currentIdx + 1]
+                        val bannerScale = remember(currentExercise.id, allSetsCompleted) {
+                            Animatable(if (animationMode.allowsFullMotion) 0.95f else 1f)
+                        }
+                        LaunchedEffect(currentExercise.id, allSetsCompleted, animationMode) {
+                            if (animationMode.allowsFullMotion) {
+                                bannerScale.animateTo(1f, animationSpec = FormMotion.SpringSnappy)
+                            } else {
+                                bannerScale.snapTo(1f)
+                            }
+                        }
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .graphicsLayer {
+                                    val s = bannerScale.value
+                                    scaleX = s
+                                    scaleY = s
+                                }
+                                .pressScale(targetScale = 0.98f)
                                 .clip(RoundedCornerShape(16.dp))
                                 .clickable {
                                     focusManager.clearFocus()
@@ -949,117 +1119,17 @@ fun ActiveWorkoutPlayerScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (playerState.restTimer != null) {
-                    val timer = playerState.restTimer
-                    val targetProgress = if (timer.totalSeconds > 0) {
-                        (playerState.restRemainingSeconds.toFloat() / timer.totalSeconds.toFloat()).coerceIn(0f, 1f)
-                    } else {
-                        0f
-                    }
-                    val progress by animateFloatAsState(
-                        targetValue = targetProgress,
-                        animationSpec = tween(durationMillis = 300, easing = LinearEasing),
-                        label = "restProgress",
+                    ActiveRestTimerCard(
+                        timer = playerState.restTimer,
+                        timersState = timersState,
+                        isRestTimerPaused = playerState.isRestTimerPaused,
+                        soundEnabled = soundEnabled,
+                        onToggleSound = onToggleSound,
+                        onToggleRestTimerPause = onToggleRestTimerPause,
+                        onAdjustRestTimer = onAdjustRestTimer,
+                        onOpenTimePicker = { restPickerTarget = RestPickerTarget.ACTIVE_TIMER },
+                        onSkipRestTimer = onSkipRestTimer,
                     )
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = colors.surfaceElevated,
-                        border = BorderStroke(1.dp, colors.mintGlowBorder),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = if (playerState.isRestTimerPaused) "ОТДЫХ НА ПАУЗЕ" else "ТАЙМЕР ОТДЫХА",
-                                        color = colors.mintSoft,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.8.sp,
-                                    )
-                                    if (timer.exerciseName.isNotBlank()) {
-                                        Text(
-                                            text = timer.exerciseName,
-                                            color = colors.textSecondary,
-                                            fontSize = 11.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = WorkoutDurationCalculator.formatStopwatch(playerState.restRemainingSeconds),
-                                    color = colors.mintPrimary,
-                                    style = TabularMetricStyle.copy(
-                                        fontSize = 24.sp,
-                                        fontWeight = FontWeight.Black,
-                                    ),
-                                )
-                                IconButton(
-                                    onClick = onToggleSound,
-                                    modifier = Modifier.size(34.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = if (soundEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
-                                        contentDescription = if (soundEnabled) "Отключить звук таймера" else "Включить звук таймера",
-                                        tint = if (soundEnabled) colors.mintPrimary else colors.textSecondary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
-
-                            LinearProgressIndicator(
-                                progress = { progress },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(4.dp)
-                                    .clip(CircleShape),
-                                color = colors.mintPrimary,
-                                trackColor = colors.surfaceCard,
-                            )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                RestCompactControlButton(
-                                    label = if (playerState.isRestTimerPaused) "Старт" else "Пауза",
-                                    icon = if (playerState.isRestTimerPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                                    onClick = onToggleRestTimerPause,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                RestCompactControlButton(
-                                    label = "-15с",
-                                    onClick = { onAdjustRestTimer(-15) },
-                                    modifier = Modifier.weight(0.75f),
-                                )
-                                RestCompactControlButton(
-                                    label = "+15с",
-                                    onClick = { onAdjustRestTimer(15) },
-                                    modifier = Modifier.weight(0.75f),
-                                )
-                                RestCompactControlButton(
-                                    label = "Время",
-                                    onClick = { restPickerTarget = RestPickerTarget.ACTIVE_TIMER },
-                                    modifier = Modifier.weight(0.85f),
-                                )
-                                RestCompactControlButton(
-                                    label = "Скип",
-                                    accent = colors.warning,
-                                    onClick = onSkipRestTimer,
-                                    modifier = Modifier.weight(0.75f),
-                                )
-                            }
-                        }
-                    }
                 }
 
                 // One-Handed Prev / Rest Start / Next Bar
@@ -1084,6 +1154,7 @@ fun ActiveWorkoutPlayerScreen(
                             modifier = Modifier
                                 .weight(1.2f)
                                 .defaultMinSize(minHeight = 46.dp)
+                                .pressScale(targetScale = 0.96f)
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable { onStartRestTimer(currentIdx) },
                             shape = RoundedCornerShape(14.dp),
@@ -1221,15 +1292,16 @@ fun ActiveWorkoutPlayerScreen(
                 }
             },
         ) {
+            val unitLabel = ProfileEngine.weightUnitLabelRu(appSettings.weightUnit)
             Text(
-                text = "${pending.exerciseName}: ${formatWeightValue(pending.newWeightKg)} кг",
+                text = "${pending.exerciseName}: ${ProfileEngine.formatWeight(pending.newWeightKg, appSettings.weightUnit)} $unitLabel",
                 color = colors.mintPrimary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
             )
             if (refWeight != null && refWeight > 0.0) {
                 Text(
-                    text = "Предыдущий ориентир: ${formatWeightValue(refWeight)} кг",
+                    text = "Предыдущий ориентир: ${ProfileEngine.formatWeight(refWeight, appSettings.weightUnit)} $unitLabel",
                     color = colors.textSecondary,
                     fontSize = 12.sp,
                 )
@@ -1249,7 +1321,9 @@ fun ActiveWorkoutPlayerScreen(
     if (playerState.showFinishSummaryModal) {
         FinishWorkoutSummaryDialog(
             playerState = playerState,
+            timersState = timersState,
             profileBodyWeightKg = profileBodyWeightKg,
+            weightUnit = appSettings.weightUnit,
             onUpdateNotes = onUpdateNotes,
             onUpdateSessionRpe = onUpdateSessionRpe,
             onConfirmFinish = onConfirmFinish,
@@ -1394,13 +1468,174 @@ fun ActiveWorkoutPlayerScreen(
 }
 
 @Composable
+private fun ActiveRestTimerCard(
+    timer: RestTimerState,
+    timersState: StateFlow<WorkoutTimersUiState>,
+    isRestTimerPaused: Boolean,
+    soundEnabled: Boolean,
+    onToggleSound: () -> Unit,
+    onToggleRestTimerPause: () -> Unit,
+    onAdjustRestTimer: (Int) -> Unit,
+    onOpenTimePicker: () -> Unit,
+    onSkipRestTimer: () -> Unit,
+) {
+    val colors = FormTheme.colors
+    val animationMode = LocalAnimationMode.current
+    val timers by timersState.collectAsStateWithLifecycle()
+    val targetProgress = if (timer.totalSeconds > 0) {
+        (timers.restRemainingSeconds.toFloat() / timer.totalSeconds.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val progress by animateFloatAsState(
+        targetValue = targetProgress,
+        animationSpec = if (animationMode.isOff) snap() else tween(durationMillis = 300, easing = LinearEasing),
+        label = "restProgress",
+    )
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = colors.surfaceElevated,
+        border = BorderStroke(1.dp, colors.mintGlowBorder),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isRestTimerPaused) "ОТДЫХ НА ПАУЗЕ" else "ТАЙМЕР ОТДЫХА",
+                        color = colors.mintSoft,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                    )
+                    if (timer.exerciseName.isNotBlank()) {
+                        Text(
+                            text = timer.exerciseName,
+                            color = colors.textSecondary,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val ringTrack = colors.surfaceCard
+                    val ringMint = colors.mintPrimary
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .drawWithCache {
+                                val strokePx = 3.dp.toPx()
+                                val stroke = Stroke(width = strokePx, cap = StrokeCap.Round)
+                                onDrawBehind {
+                                    drawArc(
+                                        color = ringTrack,
+                                        startAngle = 0f,
+                                        sweepAngle = 360f,
+                                        useCenter = false,
+                                        style = stroke,
+                                    )
+                                    val sweep = 360f * progress.coerceIn(0f, 1f)
+                                    if (sweep > 0.5f) {
+                                        drawArc(
+                                            color = ringMint,
+                                            startAngle = -90f,
+                                            sweepAngle = sweep,
+                                            useCenter = false,
+                                            style = stroke,
+                                        )
+                                    }
+                                }
+                            },
+                    )
+                    RollingCounterText(
+                        text = WorkoutDurationCalculator.formatStopwatch(timers.restRemainingSeconds),
+                        color = colors.mintPrimary,
+                        style = TabularMetricStyle.copy(
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Black,
+                        ),
+                    )
+                }
+                IconButton(
+                    onClick = onToggleSound,
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Icon(
+                        imageVector = if (soundEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
+                        contentDescription = if (soundEnabled) "Отключить звук таймера" else "Включить звук таймера",
+                        tint = if (soundEnabled) colors.mintPrimary else colors.textSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(CircleShape),
+                color = colors.mintPrimary,
+                trackColor = colors.surfaceCard,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RestCompactControlButton(
+                    label = if (isRestTimerPaused) "Старт" else "Пауза",
+                    icon = if (isRestTimerPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                    onClick = onToggleRestTimerPause,
+                    modifier = Modifier.weight(1f),
+                )
+                RestCompactControlButton(
+                    label = "-15с",
+                    onClick = { onAdjustRestTimer(-15) },
+                    modifier = Modifier.weight(0.75f),
+                )
+                RestCompactControlButton(
+                    label = "+15с",
+                    onClick = { onAdjustRestTimer(15) },
+                    modifier = Modifier.weight(0.75f),
+                )
+                RestCompactControlButton(
+                    label = "Время",
+                    onClick = onOpenTimePicker,
+                    modifier = Modifier.weight(0.85f),
+                )
+                RestCompactControlButton(
+                    label = "Скип",
+                    accent = colors.warning,
+                    onClick = onSkipRestTimer,
+                    modifier = Modifier.weight(0.75f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun PlayerTopHeaderBar(
     title: String,
     exerciseIndex: Int,
     exercisesCount: Int,
     completedSets: Int,
     totalSets: Int,
-    elapsedSeconds: Int,
+    timersState: StateFlow<WorkoutTimersUiState>,
     isPaused: Boolean,
     soundEnabled: Boolean,
     onToggleSound: () -> Unit,
@@ -1452,40 +1687,12 @@ private fun PlayerTopHeaderBar(
             )
         }
 
-        // Live Stopwatch Chip
-        Surface(
-            modifier = Modifier
-                .defaultMinSize(minHeight = 40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(onClick = onTogglePause),
-            shape = RoundedCornerShape(12.dp),
-            color = if (isPaused) colors.warning.copy(alpha = 0.14f) else colors.surfaceElevated,
-            border = BorderStroke(
-                1.dp,
-                if (isPaused) colors.warning.copy(alpha = 0.55f) else colors.borderElevated,
-            ),
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(
-                    imageVector = if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                    contentDescription = if (isPaused) "Возобновить время" else "Пауза времени",
-                    tint = if (isPaused) colors.warning else colors.mintPrimary,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    text = WorkoutDurationCalculator.formatStopwatch(elapsedSeconds),
-                    color = if (isPaused) colors.warning else colors.textPrimary,
-                    style = TabularMetricStyle.copy(
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                )
-            }
-        }
+        // Live Stopwatch Chip (leaf observer for 1 Hz timer updates)
+        PlayerStopwatchChip(
+            timersState = timersState,
+            isPaused = isPaused,
+            onTogglePause = onTogglePause,
+        )
 
         IconButton(
             onClick = onToggleSound,
@@ -1531,6 +1738,50 @@ private fun PlayerTopHeaderBar(
 }
 
 @Composable
+private fun PlayerStopwatchChip(
+    timersState: StateFlow<WorkoutTimersUiState>,
+    isPaused: Boolean,
+    onTogglePause: () -> Unit,
+) {
+    val colors = FormTheme.colors
+    val timers by timersState.collectAsStateWithLifecycle()
+    Surface(
+        modifier = Modifier
+            .defaultMinSize(minHeight = 40.dp)
+            .pressScale(targetScale = 0.95f)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onTogglePause),
+        shape = RoundedCornerShape(12.dp),
+        color = if (isPaused) colors.warning.copy(alpha = 0.14f) else colors.surfaceElevated,
+        border = BorderStroke(
+            1.dp,
+            if (isPaused) colors.warning.copy(alpha = 0.55f) else colors.borderElevated,
+        ),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(
+                imageVector = if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                contentDescription = if (isPaused) "Возобновить время" else "Пауза времени",
+                tint = if (isPaused) colors.warning else colors.mintPrimary,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = WorkoutDurationCalculator.formatStopwatch(timers.activeDraftElapsedSeconds),
+                color = if (isPaused) colors.warning else colors.textPrimary,
+                style = TabularMetricStyle.copy(
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
 private fun ActiveSetRowCard(
     exerciseKey: String,
     setKey: String,
@@ -1538,6 +1789,9 @@ private fun ActiveSetRowCard(
     setIndex: Int,
     bodyweightOnly: Boolean,
     allowExtraWeight: Boolean,
+    isTimed: Boolean,
+    weightUnit: WeightUnit,
+    weightStepKg: Double,
     canDelete: Boolean,
     isInvalid: Boolean,
     showQuickSteppers: Boolean,
@@ -1553,12 +1807,13 @@ private fun ActiveSetRowCard(
     onDeleteSet: () -> Unit,
 ) {
     val colors = FormTheme.colors
+    val animationMode = LocalAnimationMode.current
     val focusManager = LocalFocusManager.current
 
     fun displayWeightText(weightKg: Double?): String {
         if (weightKg == null) return ""
         if ((bodyweightOnly || allowExtraWeight) && weightKg <= 0.0) return ""
-        return formatWeightValue(weightKg)
+        return ProfileEngine.formatWeight(weightKg, weightUnit)
     }
 
     var weightText by remember(exerciseKey, setKey) {
@@ -1570,6 +1825,18 @@ private fun ActiveSetRowCard(
     var noteText by remember(exerciseKey, setKey) { mutableStateOf(set.note.orEmpty()) }
     var noteFocused by remember(exerciseKey, setKey) { mutableStateOf(false) }
     var showNoteInput by remember(exerciseKey, setKey) { mutableStateOf(!set.note.isNullOrBlank()) }
+    var prevCompleted by remember(exerciseKey, setKey) { mutableStateOf(set.completed) }
+    val completionFlashAlpha = remember(exerciseKey, setKey) { Animatable(0f) }
+
+    LaunchedEffect(set.completed, animationMode) {
+        if (set.completed && !prevCompleted && animationMode.allowsFullMotion) {
+            completionFlashAlpha.snapTo(0.28f)
+            completionFlashAlpha.animateTo(0f, animationSpec = FormMotion.enterTween(340))
+        } else if (!set.completed) {
+            completionFlashAlpha.snapTo(0f)
+        }
+        prevCompleted = set.completed
+    }
 
     LaunchedEffect(exerciseKey, setKey, set.note, noteFocused) {
         if (!noteFocused && noteText != set.note.orEmpty()) {
@@ -1580,13 +1847,25 @@ private fun ActiveSetRowCard(
         }
     }
 
-    LaunchedEffect(exerciseKey, setKey, set.weightKg, weightFocused, bodyweightOnly, allowExtraWeight) {
-        val externalChange = set.weightKg != lastObservedWeightKg
-        lastObservedWeightKg = set.weightKg
-        if (!weightFocused || externalChange) {
-            val currentParsed = weightText.toDoubleOrNull()
-            if (!weightFocused || currentParsed != set.weightKg) {
-                weightText = displayWeightText(set.weightKg)
+    LaunchedEffect(exerciseKey, setKey, set.weightKg, weightFocused, bodyweightOnly, allowExtraWeight, weightUnit) {
+        val prev = lastObservedWeightKg
+        val next = set.weightKg
+        lastObservedWeightKg = next
+        if (!weightFocused) {
+            val targetText = displayWeightText(next)
+            if (weightText != targetText) {
+                weightText = targetText
+            }
+        } else {
+            val typedDisplay = weightText.toDoubleOrNull()
+            val nextDisplay = next?.let { ProfileEngine.convertWeightForDisplay(it, weightUnit) }
+            val differsFromTyped = when {
+                typedDisplay == null && nextDisplay == null -> false
+                typedDisplay == null || nextDisplay == null -> true
+                else -> abs(typedDisplay - nextDisplay) > 0.25
+            }
+            if (prev != next && differsFromTyped) {
+                weightText = displayWeightText(next)
             }
         }
     }
@@ -1608,17 +1887,26 @@ private fun ActiveSetRowCard(
         }
     }
 
-    val containerColor = when {
-        isInvalid -> colors.danger.copy(alpha = 0.12f)
-        set.completed -> colors.inspectorCompletedBg
-        else -> colors.surfaceCard
-    }
-    val borderColor = when {
-        isInvalid -> colors.danger
-        set.completed -> colors.inspectorCompletedBorder
-        showQuickSteppers -> colors.mintGlowBorder
-        else -> colors.borderSubtle
-    }
+    val containerColor by animateColorAsState(
+        targetValue = when {
+            isInvalid -> colors.danger.copy(alpha = 0.12f)
+            set.completed -> colors.inspectorCompletedBg
+            else -> colors.surfaceCard
+        },
+        animationSpec = FormMotion.tweenFor(animationMode, FormMotion.DURATION_FAST_MS),
+        label = "setRowBg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            isInvalid -> colors.danger
+            set.completed -> colors.inspectorCompletedBorder
+            showQuickSteppers -> colors.mintGlowBorder
+            else -> colors.borderSubtle
+        },
+        animationSpec = FormMotion.tweenFor(animationMode, FormMotion.DURATION_FAST_MS),
+        label = "setRowBorder",
+    )
+    val flashTint = colors.mintPrimary
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -1627,7 +1915,16 @@ private fun ActiveSetRowCard(
         border = BorderStroke(1.dp, borderColor),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+            modifier = Modifier
+                .drawWithCache {
+                    onDrawBehind {
+                        val flash = completionFlashAlpha.value
+                        if (flash > 0.002f) {
+                            drawRect(color = flashTint.copy(alpha = flash))
+                        }
+                    }
+                }
+                .padding(horizontal = 10.dp, vertical = 9.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
@@ -1686,8 +1983,13 @@ private fun ActiveSetRowCard(
                                         onWeightChanged(null)
                                     } else {
                                         filtered.toDoubleOrNull()?.let { parsed ->
-                                            lastObservedWeightKg = parsed
-                                            onWeightChanged(parsed)
+                                            val weightKg = if (weightUnit == WeightUnit.LBS) {
+                                                parsed / KG_TO_LBS
+                                            } else {
+                                                parsed
+                                            }
+                                            lastObservedWeightKg = weightKg
+                                            onWeightChanged(weightKg)
                                         }
                                     }
                                 }
@@ -1733,8 +2035,9 @@ private fun ActiveSetRowCard(
                             decorationBox = { innerTextField ->
                                 Box(contentAlignment = Alignment.Center) {
                                     if (weightText.isEmpty()) {
+                                        val unitLabel = ProfileEngine.weightUnitLabelRu(weightUnit)
                                         Text(
-                                            text = if (allowExtraWeight) "+ доп. кг" else "Подберите",
+                                            text = if (allowExtraWeight) "+ доп. $unitLabel" else "Подберите",
                                             color = colors.textSecondary,
                                             fontSize = 12.sp,
                                             maxLines = 1,
@@ -1817,6 +2120,7 @@ private fun ActiveSetRowCard(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
+                        .pressScale(targetScale = 0.92f)
                         .clip(CircleShape)
                         .background(if (set.completed) colors.mintPrimary else colors.surfaceElevated)
                         .border(
@@ -1830,9 +2134,8 @@ private fun ActiveSetRowCard(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = if (set.completed) "Снять отметку подхода" else "Отметить подход выполненным",
+                    AnimatedCheckmarkIcon(
+                        checked = set.completed,
                         tint = if (set.completed) colors.canvasBg else colors.textSecondary,
                         modifier = Modifier.size(20.dp),
                     )
@@ -1867,14 +2170,26 @@ private fun ActiveSetRowCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (!bodyweightOnly) {
+                        val stepDisplay = if (weightUnit == WeightUnit.LBS) {
+                            if (weightStepKg <= 1.5) 2.5 else 5.0
+                        } else {
+                            weightStepKg
+                        }
+                        val stepDeltaKg = if (weightUnit == WeightUnit.LBS) {
+                            stepDisplay / KG_TO_LBS
+                        } else {
+                            stepDisplay
+                        }
+                        val unitLabel = ProfileEngine.weightUnitLabelRu(weightUnit)
+                        val stepStr = formatWeightValue(stepDisplay)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             MiniStepperPill(
-                                label = "-2.5 кг",
-                                onClick = { onAdjustWeight(-2.5) },
+                                label = "-$stepStr $unitLabel",
+                                onClick = { onAdjustWeight(-stepDeltaKg) },
                             )
                             MiniStepperPill(
-                                label = "+2.5 кг",
-                                onClick = { onAdjustWeight(2.5) },
+                                label = "+$stepStr $unitLabel",
+                                onClick = { onAdjustWeight(stepDeltaKg) },
                             )
                         }
                     } else {
@@ -1882,13 +2197,15 @@ private fun ActiveSetRowCard(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val repDelta = if (isTimed) 5 else 1
+                        val repLabel = if (isTimed) "сек" else "повт"
                         MiniStepperPill(
-                            label = "-1 повт",
-                            onClick = { onAdjustReps(-1) },
+                            label = "-$repDelta $repLabel",
+                            onClick = { onAdjustReps(-repDelta) },
                         )
                         MiniStepperPill(
-                            label = "+1 повт",
-                            onClick = { onAdjustReps(1) },
+                            label = "+$repDelta $repLabel",
+                            onClick = { onAdjustReps(repDelta) },
                         )
                     }
                 }
@@ -1925,7 +2242,19 @@ private fun ActiveSetRowCard(
                 }
             }
 
-            AnimatedVisibility(visible = showNoteInput) {
+            AnimatedVisibility(
+                visible = showNoteInput,
+                enter = when {
+                    animationMode.isOff -> EnterTransition.None
+                    !animationMode.allowsFullMotion -> fadeIn(FormMotion.enterTween(140))
+                    else -> fadeIn(FormMotion.enterTween(FormMotion.DURATION_FAST_MS)) + expandVertically()
+                },
+                exit = when {
+                    animationMode.isOff -> ExitTransition.None
+                    !animationMode.allowsFullMotion -> fadeOut(FormMotion.exitTween(110))
+                    else -> fadeOut(FormMotion.exitTween(120)) + shrinkVertically()
+                },
+            ) {
                 OutlinedTextField(
                     value = noteText,
                     onValueChange = { raw ->
@@ -1968,6 +2297,7 @@ private fun MiniStepperPill(
     Surface(
         modifier = Modifier
             .defaultMinSize(minHeight = 32.dp)
+            .pressScale(targetScale = 0.94f)
             .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(10.dp),
@@ -1999,6 +2329,7 @@ private fun SmallExerciseActionChip(
     Surface(
         modifier = Modifier
             .defaultMinSize(minHeight = 36.dp)
+            .pressScale(targetScale = 0.95f)
             .clip(RoundedCornerShape(11.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(11.dp),
@@ -2038,6 +2369,7 @@ private fun RestCompactControlButton(
     Surface(
         modifier = modifier
             .defaultMinSize(minHeight = 40.dp)
+            .pressScale(targetScale = 0.94f)
             .clip(RoundedCornerShape(11.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(11.dp),
@@ -2092,6 +2424,7 @@ private fun FooterNavButton(
     Surface(
         modifier = modifier
             .defaultMinSize(minHeight = 46.dp)
+            .pressScale(enabled = enabled, targetScale = 0.95f)
             .clip(RoundedCornerShape(14.dp))
             .clickable(enabled = enabled, onClick = onClick),
         shape = RoundedCornerShape(14.dp),
@@ -2257,7 +2590,11 @@ private fun ExerciseJumpBottomSheet(
                     ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                itemsIndexed(exercises, key = { idx, ex -> "${ex.id}_$idx" }) { idx, ex ->
+                itemsIndexed(
+                    items = exercises,
+                    key = { idx, ex -> "${ex.id}_$idx" },
+                    contentType = { _, _ -> "jump_exercise" },
+                ) { idx, ex ->
                     val isCurrent = idx == selectedIndex
                     val doneSets = ex.sets.count { it.completed }
                     val isSkipped = ex.skipped == true
@@ -2271,6 +2608,9 @@ private fun ExerciseJumpBottomSheet(
                         subtitle = statusSubtitle,
                         selected = isCurrent,
                         titleColor = if (isCurrent) colors.mintPrimary else colors.textPrimary,
+                        modifier = Modifier
+                            .animateItem()
+                            .pressScale(targetScale = 0.98f),
                         trailingContent = if (exercises.size > 1) {
                             {
                                 IconButton(
@@ -2393,10 +2733,17 @@ private fun AddExerciseToWorkoutBottomSheet(
                         .miuixOverscroll(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(filtered.take(80), key = { it.id }) { item ->
+                    items(
+                        items = filtered.take(80),
+                        key = { it.id },
+                        contentType = { "add_exercise_row" },
+                    ) { item ->
                         FormListRow(
                             title = item.name,
                             subtitle = "${MuscleNormalizer.displayNameRu(item.primaryMuscle.rawKey)} · ${item.equipmentNameRu}",
+                            modifier = Modifier
+                                .animateItem()
+                                .pressScale(targetScale = 0.98f),
                             trailingContent = {
                                 Icon(
                                     imageVector = Icons.Rounded.Add,
@@ -2418,7 +2765,9 @@ private fun AddExerciseToWorkoutBottomSheet(
 @Composable
 private fun FinishWorkoutSummaryDialog(
     playerState: ActiveWorkoutPlayerUiState,
+    timersState: StateFlow<WorkoutTimersUiState>,
     profileBodyWeightKg: Double?,
+    weightUnit: WeightUnit = WeightUnit.KG,
     onUpdateNotes: (String) -> Unit,
     onUpdateSessionRpe: (Int?) -> Unit,
     onConfirmFinish: (String?, Int?) -> Unit,
@@ -2502,22 +2851,43 @@ private fun FinishWorkoutSummaryDialog(
                     .padding(vertical = 12.dp, horizontal = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
+                val timers by timersState.collectAsStateWithLifecycle()
+                val volumeDisplay = ProfileEngine.convertWeightForDisplay(metrics.totalVolumeKg.toDouble(), weightUnit).roundToInt()
                 SummaryStatItem(
                     label = "Время",
-                    value = WorkoutDurationCalculator.formatDurationCompactRu(playerState.elapsedSeconds),
+                    value = WorkoutDurationCalculator.formatDurationCompactRu(timers.activeDraftElapsedSeconds),
                 )
-                SummaryStatItem(
+                SummaryStatCountItem(
                     label = "Подходы",
-                    value = "${metrics.completedSets}/$totalSetsCount",
+                    value = metrics.completedSets,
+                    suffix = "/$totalSetsCount",
                 )
-                SummaryStatItem(
+                SummaryStatCountItem(
                     label = "Тоннаж",
-                    value = "${metrics.totalVolumeKg} кг",
+                    value = volumeDisplay,
+                    suffix = " ${ProfileEngine.weightUnitLabelRu(weightUnit)}",
                 )
             }
 
             if (playerState.previewPersonalRecords.isNotEmpty()) {
+                val animationMode = LocalAnimationMode.current
+                val prScale = remember(playerState.previewPersonalRecords.size) {
+                    Animatable(if (animationMode.allowsFullMotion) 0.94f else 1f)
+                }
+                LaunchedEffect(playerState.previewPersonalRecords.size, animationMode) {
+                    if (animationMode.allowsFullMotion) {
+                        prScale.animateTo(1.03f, animationSpec = FormMotion.enterTween(160))
+                        prScale.animateTo(1f, animationSpec = FormMotion.SpringSnappy)
+                    } else {
+                        prScale.snapTo(1f)
+                    }
+                }
                 Surface(
+                    modifier = Modifier.graphicsLayer {
+                        val s = prScale.value
+                        scaleX = s
+                        scaleY = s
+                    },
                     shape = RoundedCornerShape(FormTokens.controlCornerRadius),
                     color = colors.inspectorCompletedBg,
                     border = BorderStroke(1.dp, colors.inspectorCompletedBorder),
@@ -2547,8 +2917,9 @@ private fun FinishWorkoutSummaryDialog(
                         }
                         playerState.previewPersonalRecords.take(3).forEach { pr ->
                             val weightKg = pr.weightKg
+                            val unitLabel = ProfileEngine.weightUnitLabelRu(weightUnit)
                             val detail = if (weightKg != null && weightKg > 0.0) {
-                                "${formatWeightValue(weightKg)} кг × ${pr.reps}"
+                                "${ProfileEngine.formatWeight(weightKg, weightUnit)} $unitLabel × ${pr.reps}"
                             } else {
                                 "${pr.reps} повторений"
                             }
@@ -2648,15 +3019,57 @@ private fun SummaryStatItem(
 }
 
 @Composable
+private fun SummaryStatCountItem(
+    label: String,
+    value: Int,
+    suffix: String = "",
+) {
+    val colors = FormTheme.colors
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        AnimatedCountText(
+            value = value,
+            suffix = suffix,
+            fromZero = true,
+            color = colors.textPrimary,
+            style = TabularMetricStyle.copy(
+                fontSize = 16.sp,
+                fontWeight = FontWeight.ExtraBold,
+            ),
+        )
+        Text(
+            text = label,
+            color = colors.textSecondary,
+            fontSize = 11.sp,
+        )
+    }
+}
+
+@Composable
 fun WorkoutCompletionDialog(
     session: WorkoutSession,
+    weightUnit: WeightUnit = WeightUnit.KG,
     onSelectWellbeing: (Int) -> Unit,
     onGoToHistory: () -> Unit = {},
     onSkip: () -> Unit,
 ) {
     val colors = FormTheme.colors
+    val animationMode = LocalAnimationMode.current
     var selectedRating by rememberSaveable(session.id) { mutableIntStateOf(4) }
     val durationSec = session.durationSeconds ?: (session.durationMinutes * 60)
+    val heroScale = remember(session.id) {
+        Animatable(if (animationMode.allowsFullMotion) 0.94f else 1f)
+    }
+    LaunchedEffect(session.id, animationMode) {
+        if (animationMode.allowsFullMotion) {
+            heroScale.animateTo(1.02f, animationSpec = FormMotion.enterTween(160))
+            heroScale.animateTo(1f, animationSpec = FormMotion.SpringSnappy)
+        } else {
+            heroScale.snapTo(1f)
+        }
+    }
 
     FormCardSheet(
         onDismissRequest = onSkip,
@@ -2719,23 +3132,30 @@ fun WorkoutCompletionDialog(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .graphicsLayer {
+                        val s = heroScale.value
+                        scaleX = s
+                        scaleY = s
+                    }
                     .clip(RoundedCornerShape(FormTokens.cardCornerRadius))
                     .background(colors.surfaceElevated)
                     .border(1.dp, colors.borderSubtle, RoundedCornerShape(FormTokens.cardCornerRadius))
                     .padding(vertical = 12.dp, horizontal = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
+                val volumeDisplay = ProfileEngine.convertWeightForDisplay(session.totalVolumeKg, weightUnit).roundToInt()
                 SummaryStatItem(
                     label = "Время",
                     value = WorkoutDurationCalculator.formatDurationCompactRu(durationSec),
                 )
-                SummaryStatItem(
+                SummaryStatCountItem(
                     label = "Подходы",
-                    value = "${session.completedSets}",
+                    value = session.completedSets,
                 )
-                SummaryStatItem(
+                SummaryStatCountItem(
                     label = "Тоннаж",
-                    value = "${session.totalVolumeKg.roundToInt()} кг",
+                    value = volumeDisplay,
+                    suffix = " ${ProfileEngine.weightUnitLabelRu(weightUnit)}",
                 )
             }
 
@@ -2750,6 +3170,7 @@ fun WorkoutCompletionDialog(
                             modifier = Modifier
                                 .weight(1f)
                                 .defaultMinSize(minHeight = FormTokens.tileMinHeight)
+                                .pressScale(targetScale = 0.93f)
                                 .clip(RoundedCornerShape(FormTokens.controlCornerRadius))
                                 .clickable { selectedRating = score },
                             shape = RoundedCornerShape(FormTokens.controlCornerRadius),

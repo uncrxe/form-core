@@ -12,7 +12,9 @@ import com.formcore.core.domain.ExerciseSafetyCandidate
 import com.formcore.core.domain.ExerciseSafetyDecision
 import com.formcore.core.domain.GeneratorParams
 import com.formcore.core.domain.LocalProgramGenerator
+import com.formcore.core.domain.ProgramPeriodizationEngine
 import com.formcore.core.domain.ProgramStatsCalculator
+import com.formcore.core.domain.ProgressionEngine
 import com.formcore.core.domain.RemoveSetOutcome
 import com.formcore.core.domain.RestTimerEngine
 import com.formcore.core.domain.SafetyGuard
@@ -30,8 +32,10 @@ import com.formcore.core.model.ExerciseLibraryItem
 import com.formcore.core.model.ExerciseLocation
 import com.formcore.core.model.MuscleGroup
 import com.formcore.core.model.ProgramCompletionStats
+import com.formcore.core.model.ProgramExerciseTemplate
 import com.formcore.core.model.ProgramStatus
 import com.formcore.core.model.ProgramWorkoutDay
+import com.formcore.core.model.ProgressionConfig
 import com.formcore.core.model.RestTimerState
 import com.formcore.core.model.SportType
 import com.formcore.core.model.UserFitnessParameters
@@ -56,12 +60,14 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.util.Collections
 import javax.inject.Inject
 import kotlin.math.round
 
@@ -176,6 +182,7 @@ class WorkoutsViewModel internal constructor(
     private var pendingLaunchDraftId: String? = null
     private var isLaunchingWorkout = false
     private var isCancellingWorkout = false
+    private val inFlightKeys = Collections.synchronizedSet(mutableSetOf<String>())
 
     private val lastValidWeightBySetKey = mutableMapOf<String, Double?>()
     private val knownBaseWeightBySetKey = mutableMapOf<String, Double>()
@@ -275,7 +282,7 @@ class WorkoutsViewModel internal constructor(
                     clockNowMs.value = nowProvider()
                     monotonicNowMs.value = elapsedRealtimeProvider()
                     while (isActive) {
-                        delay(500L)
+                        delay(1_000L)
                         val wallNow = nowProvider()
                         val monoNow = elapsedRealtimeProvider()
                         clockNowMs.value = wallNow
@@ -293,28 +300,46 @@ class WorkoutsViewModel internal constructor(
         }
     }
 
-    private val baseComputedState: Flow<BaseWorkoutsComputedState> = combine(
+    private val localDateFlow: Flow<LocalDate> = flow {
+        while (true) {
+            emit(LocalDate.now())
+            val waitMs = DateUtils.millisUntilNextLocalMidnight(nowProvider()).coerceAtLeast(1_000L)
+            delay(waitMs)
+        }
+    }.distinctUntilChanged()
+
+    val uiState: StateFlow<WorkoutsUiState> = combine(
         repository.observeWorkoutsSnapshot(),
         controls,
         playerControls,
-        localDraft,
-        localRestTimerState,
-    ) { snapshot, ui, playerUi, draftOverride, restState ->
+        combine(localDraft, localRestTimerState, localDateFlow) { d, r, today -> Triple(d, r, today) },
+    ) { snapshot, ui, playerUi, (draftOverride, restState, today) ->
         mapToBaseState(
             snapshot = snapshot,
             ui = ui,
             playerUi = playerUi,
             draftOverride = draftOverride,
             restState = restState,
+            today = today,
+        ).baseUiState
+    }
+        .flowOn(computeDispatcher)
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = WorkoutsUiState(),
         )
-    }.flowOn(computeDispatcher)
 
-    val uiState: StateFlow<WorkoutsUiState> = combine(
-        baseComputedState,
+    val timersState: StateFlow<WorkoutTimersUiState> = combine(
+        localDraft,
+        localRestTimerState,
+        latestSnapshot,
         clockNowMs,
         monotonicNowMs,
-    ) { base, nowMs, monoNowMs ->
-        val draftElapsed = base.effectiveDraft?.let { draft ->
+    ) { draftOverride, restState, snapshot, nowMs, monoNowMs ->
+        val effectiveDraft = draftOverride ?: snapshot?.activeDraft?.takeIf { it.id != suppressedDraftId }
+        val draftElapsed = effectiveDraft?.let { draft ->
             WorkoutDurationCalculator.calculateElapsedSeconds(
                 startTimestampMs = draft.startTimestamp,
                 accumulatedPausedMs = draft.accumulatedPausedMs ?: 0L,
@@ -324,29 +349,50 @@ class WorkoutsViewModel internal constructor(
                 nowMs = nowMs,
             )
         } ?: 0
-        val effectiveRestForCountdown = base.effectiveRestTimer?.let { timer ->
-            if (base.restMonotonicEndMs != null) {
-                timer.copy(endTimestampMs = base.restMonotonicEndMs)
-            } else {
-                timer
+        val effectiveRestTimer = when (restState) {
+            is RestTimerLocalState.Active -> restState.timer
+            RestTimerLocalState.Cleared -> null
+            RestTimerLocalState.Unhydrated -> snapshot?.activeRestTimer?.takeUnless {
+                RestTimerEngine.isExpired(it, nowMs)
             }
         }
-        val evalNowMs = if (base.restMonotonicEndMs != null) monoNowMs else nowMs
+        val restMonotonicEndMs = (restState as? RestTimerLocalState.Active)?.monotonicEndMs
+        val effectiveRestForCountdown = effectiveRestTimer?.let { timer ->
+            if (restMonotonicEndMs != null) timer.copy(endTimestampMs = restMonotonicEndMs) else timer
+        }
+        val evalNowMs = if (restMonotonicEndMs != null) monoNowMs else nowMs
         val restRemaining = RestTimerEngine.remainingSeconds(effectiveRestForCountdown, evalNowMs)
-        val updatedPlayer = base.baseUiState.activePlayerState?.copy(
-            elapsedSeconds = draftElapsed,
+        WorkoutTimersUiState(
+            activeDraftElapsedSeconds = draftElapsed,
             restRemainingSeconds = restRemaining,
         )
-        base.baseUiState.copy(
-            activePlayerState = updatedPlayer,
-            activeDraftElapsedSeconds = draftElapsed,
-            activeDraftRestRemainingSeconds = restRemaining,
+    }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = WorkoutTimersUiState(),
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = WorkoutsUiState(),
-    )
+
+    val rootOverlayState: StateFlow<WorkoutsRootOverlayState> = combine(
+        repository.observeWorkoutsSnapshot(),
+        controls,
+        playerControls,
+        localDraft,
+    ) { snapshot, ui, playerUi, draftOverride ->
+        val effectiveDraft = draftOverride ?: snapshot.activeDraft?.takeIf { it.id != suppressedDraftId }
+        WorkoutsRootOverlayState(
+            isPlayerOpen = playerUi.isPlayerOpen && effectiveDraft != null,
+            isCompletionDialogOpen = ui.completedSummarySession != null,
+            vibrateOnTimerEnd = snapshot.appSettings.vibrateOnTimerEnd,
+        )
+    }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = WorkoutsRootOverlayState(),
+        )
 
     private fun mapToBaseState(
         snapshot: WorkoutsSnapshot,
@@ -354,6 +400,7 @@ class WorkoutsViewModel internal constructor(
         playerUi: PlayerLocalControls,
         draftOverride: WorkoutSession?,
         restState: RestTimerLocalState,
+        today: LocalDate,
     ): BaseWorkoutsComputedState {
         val programs = snapshot.programs
         val statusCounts = mapOf(
@@ -381,6 +428,7 @@ class WorkoutsViewModel internal constructor(
             snapshot = snapshot,
             activeProgram = activeProgram,
             completedSessions = completedSessions,
+            today = today,
         )
 
         val allExercises = UnifiedExerciseCatalog.getAllLibraryItems(snapshot.customExercises)
@@ -402,6 +450,29 @@ class WorkoutsViewModel internal constructor(
             if (prog != null && day != null) {
                 val safetyEval = repository.evaluateWorkoutLaunchSafety(snapshot, day)
                 val startingSnapshot = snapshot.toStartingWeightSnapshot()
+                val activePlan = snapshot.programPlans[prog.id]
+                val programType = activePlan?.programType
+                    ?: ProgramPeriodizationEngine.inferProgramTypeFromGoal(prog.goal, prog.direction)
+                val progressionCfg = activePlan?.progression
+                    ?: ProgramPeriodizationEngine.defaultProgressionFor(programType).copy(
+                        defaultWeightStepKg = snapshot.appSettings.compoundWeightStepKg,
+                    )
+                val previewDate = ui.launchPreviewOverrideDate
+                    ?.takeIf { DateUtils.isValidIsoDateString(it) }
+                    ?.let { DateUtils.parseIsoDateLocal(it) }
+                    ?: today
+                val weekPrescription = activePlan?.let { plan ->
+                    val cycleState = ProgramPeriodizationEngine.evaluateCycleState(
+                        program = prog,
+                        plan = plan,
+                        sessions = snapshot.workoutSessions,
+                        globalWeeklySchedule = snapshot.weeklySchedule,
+                        today = previewDate,
+                    )
+                    ProgramPeriodizationEngine.computeMesocycleWeeks(plan = plan)
+                        .firstOrNull { it.weekNumber == cycleState.suggestedNextWeek }
+                }
+
                 val recs = day.exercises.mapIndexed { idx, ex ->
                     idx to StartingWeightRecommender.recommendStartingWeight(
                         request = StartingWeightRequest(
@@ -424,6 +495,22 @@ class WorkoutsViewModel internal constructor(
                     )
                 }.toMap()
 
+                val progRecs = day.exercises.mapIndexed { idx, ex ->
+                    idx to ProgressionEngine.recommendExercise(
+                        dayId = day.id,
+                        dayName = day.dayName,
+                        exerciseIndex = idx,
+                        exercise = ex,
+                        programType = programType,
+                        progression = progressionCfg,
+                        compoundStepKg = snapshot.appSettings.compoundWeightStepKg,
+                        isolationStepKg = snapshot.appSettings.isolationWeightStepKg,
+                        weekPrescription = weekPrescription,
+                        snapshot = startingSnapshot,
+                        now = previewDate,
+                    )
+                }.toMap()
+
                 WorkoutLaunchPreviewState(
                     program = prog,
                     day = day,
@@ -431,6 +518,7 @@ class WorkoutsViewModel internal constructor(
                     weightRecommendations = recs,
                     showStalePainDialog = ui.showStalePainDialog,
                     overrideDate = ui.launchPreviewOverrideDate,
+                    progressionRecommendations = progRecs,
                 )
             } else {
                 null
@@ -476,13 +564,52 @@ class WorkoutsViewModel internal constructor(
                 emptyList()
             }
 
+            val draftProgram = effectiveDraft.programId?.let { pid -> programs.firstOrNull { it.id == pid } }
+            val draftPlan = effectiveDraft.programId?.let { snapshot.programPlans[it] }
+            val draftProgramType = draftPlan?.programType
+                ?: ProgramPeriodizationEngine.inferProgramTypeFromGoal(
+                    draftProgram?.goal ?: snapshot.userParameters.goal,
+                    draftProgram?.direction,
+                )
+            val fallbackRecommendations = effectiveDraft.exercises.mapIndexedNotNull { idx, ex ->
+                if (!ex.progressionRecommendationRu.isNullOrBlank()) return@mapIndexedNotNull null
+                val firstSet = ex.sets.firstOrNull()
+                val baseReps = firstSet?.reps?.takeIf { it > 0 } ?: 10
+                val isTimed = ex.isTimed || ProgressionEngine.isTimedExercise(ex.exerciseId, ex.name)
+                val template = ProgramExerciseTemplate(
+                    exerciseId = ex.exerciseId,
+                    name = ex.name,
+                    targetMuscle = ex.targetMuscle,
+                    secondaryMuscles = ex.secondaryMuscles,
+                    isBodyweight = ex.isBodyweight,
+                    requiredEquipment = ex.requiredEquipment,
+                    sets = ex.sets.size.coerceAtLeast(1),
+                    reps = baseReps,
+                    repsMin = ex.targetRepsMin,
+                    repsMax = ex.targetRepsMax,
+                    isTimed = isTimed,
+                    restSeconds = ex.restSeconds,
+                )
+                idx to ProgressionEngine.recommendExercise(
+                    dayId = effectiveDraft.programDayId ?: "active_day",
+                    dayName = effectiveDraft.programDayName ?: effectiveDraft.name,
+                    exerciseIndex = idx,
+                    exercise = template,
+                    programType = draftProgramType,
+                    progression = draftPlan?.progression ?: ProgressionConfig(
+                        defaultWeightStepKg = snapshot.appSettings.compoundWeightStepKg,
+                    ),
+                    compoundStepKg = snapshot.appSettings.compoundWeightStepKg,
+                    isolationStepKg = snapshot.appSettings.isolationWeightStepKg,
+                    snapshot = snapshot.toStartingWeightSnapshot(),
+                )
+            }.toMap()
+
             ActiveWorkoutPlayerUiState(
                 session = effectiveDraft,
                 selectedExerciseIndex = safeIndex,
-                elapsedSeconds = 0,
                 isWorkoutTimerPaused = effectiveDraft.pausedAtTimestamp != null,
                 restTimer = effectiveRestTimer,
-                restRemainingSeconds = 0,
                 isRestTimerPaused = RestTimerEngine.isPaused(effectiveRestTimer),
                 previousSetsByExerciseIndex = previousSetsMap,
                 previewPersonalRecords = previewPrs,
@@ -502,6 +629,7 @@ class WorkoutsViewModel internal constructor(
                 showCancelConfirmDialog = playerUi.showCancelConfirmDialog,
                 finishErrorMessage = playerUi.finishErrorMessage,
                 isSavingFinish = playerUi.isSavingFinish,
+                recommendationsByExerciseIndex = fallbackRecommendations,
             )
         } else {
             null
@@ -544,8 +672,6 @@ class WorkoutsViewModel internal constructor(
                 appSettings = snapshot.appSettings,
                 isPlayerOpen = playerState != null,
                 activePlayerState = playerState,
-                activeDraftElapsedSeconds = 0,
-                activeDraftRestRemainingSeconds = 0,
                 pendingReplaceDraftRequest = ui.pendingReplaceDraftRequest,
                 pendingReplaceDraftOverrideDate = ui.pendingReplaceDraftOverrideDate,
                 pendingReplaceQuickStartDate = ui.pendingReplaceQuickStartDate,
@@ -565,8 +691,8 @@ class WorkoutsViewModel internal constructor(
         snapshot: WorkoutsSnapshot,
         activeProgram: WorkoutProgram?,
         completedSessions: List<com.formcore.core.model.WorkoutSession>,
+        today: LocalDate,
     ): TodayPlanResolved? {
-        val today = LocalDate.now()
         val todayIso = DateUtils.formatLocalIsoDate(today)
         val dayOfWeek = DateUtils.getMondayBasedDayOfWeek(today)
         val hasCompletedToday = completedSessions.any { it.date == todayIso }
@@ -754,8 +880,19 @@ class WorkoutsViewModel internal constructor(
         }
     }
 
-    fun onToggleFavorite(exerciseId: String) {
+    private fun launchGuarded(key: String, block: suspend () -> Unit) {
+        if (!inFlightKeys.add(key)) return
         viewModelScope.launch {
+            try {
+                block()
+            } finally {
+                inFlightKeys.remove(key)
+            }
+        }
+    }
+
+    fun onToggleFavorite(exerciseId: String) {
+        launchGuarded("fav_$exerciseId") {
             val isFav = exerciseId in (latestSnapshot.value?.favoriteExerciseIds ?: emptySet())
             repository.toggleFavorite(exerciseId, isFav)
         }
@@ -770,7 +907,7 @@ class WorkoutsViewModel internal constructor(
     }
 
     fun onSaveCustomExercise(item: ExerciseLibraryItem) {
-        viewModelScope.launch {
+        launchGuarded("save_custom_ex_${item.id}") {
             repository.saveCustomExercise(item)
             controls.update {
                 it.copy(
@@ -783,7 +920,7 @@ class WorkoutsViewModel internal constructor(
     }
 
     fun onDeleteCustomExercise(exerciseId: String) {
-        viewModelScope.launch {
+        launchGuarded("delete_custom_$exerciseId") {
             repository.deleteCustomExercise(exerciseId)
             controls.update {
                 it.copy(
@@ -808,7 +945,7 @@ class WorkoutsViewModel internal constructor(
         syncToSchedule: Boolean,
         selectedDayIndices: List<Int>?,
     ) {
-        viewModelScope.launch {
+        launchGuarded("adopt_program") {
             val adopted = repository.adoptDirectionProgram(
                 template = template,
                 syncToSchedule = syncToSchedule,
@@ -835,7 +972,8 @@ class WorkoutsViewModel internal constructor(
     }
 
     fun onGenerateLocalProgram(params: GeneratorParams, syncToSchedule: Boolean) {
-        viewModelScope.launch {
+        if (controls.value.isGenerating) return
+        launchGuarded("generate_program") {
             controls.update { it.copy(isGenerating = true, generatorErrorMessage = null) }
             val result = repository.generateLocalProgram(params, saveImmediately = true)
             result.onSuccess { generated ->
@@ -901,7 +1039,7 @@ class WorkoutsViewModel internal constructor(
     }
 
     fun onSaveEditedProgram(program: WorkoutProgram, syncToSchedule: Boolean) {
-        viewModelScope.launch {
+        launchGuarded("save_program_${program.id}") {
             val normalized = program.copy(daysPerWeek = program.workouts.size.coerceAtLeast(1))
             repository.saveProgram(normalized, makePrimaryActive = (normalized.status == ProgramStatus.ACTIVE))
             if (syncToSchedule) {
@@ -992,7 +1130,7 @@ class WorkoutsViewModel internal constructor(
     }
 
     fun onUpdateProgramGoal(programId: String, goal: String) {
-        viewModelScope.launch {
+        launchGuarded("update_goal_$programId") {
             repository.updateProgramGoal(programId, goal)
             controls.update {
                 it.copy(
@@ -1009,7 +1147,7 @@ class WorkoutsViewModel internal constructor(
     }
 
     fun onConfirmDeleteProgram(programId: String) {
-        viewModelScope.launch {
+        launchGuarded("delete_program_$programId") {
             repository.deleteProgram(programId)
             controls.update {
                 it.copy(
@@ -1022,7 +1160,7 @@ class WorkoutsViewModel internal constructor(
     }
 
     fun onSetProgramStatus(programId: String, status: ProgramStatus) {
-        viewModelScope.launch {
+        launchGuarded("set_status_$programId") {
             repository.setProgramStatus(programId, status)
             controls.update {
                 it.copy(
@@ -1039,7 +1177,7 @@ class WorkoutsViewModel internal constructor(
     }
 
     fun onDuplicateProgram(programId: String) {
-        viewModelScope.launch {
+        launchGuarded("duplicate_program_$programId") {
             val copy = repository.duplicateProgram(programId)
             controls.update {
                 it.copy(
@@ -1052,7 +1190,7 @@ class WorkoutsViewModel internal constructor(
     }
 
     fun onSyncProgramToSchedule(programId: String) {
-        viewModelScope.launch {
+        launchGuarded("sync_schedule_$programId") {
             repository.syncProgramToSchedule(programId)
             controls.update {
                 it.copy(
@@ -1080,7 +1218,7 @@ class WorkoutsViewModel internal constructor(
     }
 
     fun onSaveEquipmentList(items: List<EquipmentItem>) {
-        viewModelScope.launch {
+        launchGuarded("save_equipment") {
             repository.saveEquipmentList(items)
             controls.update {
                 it.copy(
@@ -1092,7 +1230,7 @@ class WorkoutsViewModel internal constructor(
     }
 
     fun onResetEquipment() {
-        viewModelScope.launch {
+        launchGuarded("reset_equipment") {
             repository.resetEquipmentToDefaults()
             controls.update {
                 it.copy(noticeBanner = "Набор инвентаря сброшен к значениям по умолчанию")
@@ -1109,7 +1247,7 @@ class WorkoutsViewModel internal constructor(
     }
 
     fun onSaveUserParameters(params: UserFitnessParameters) {
-        viewModelScope.launch {
+        launchGuarded("save_params") {
             repository.saveUserFitnessParameters(params)
             controls.update {
                 it.copy(
@@ -1161,7 +1299,7 @@ class WorkoutsViewModel internal constructor(
         staleAreas: List<StalePainArea>,
         keepPain: Boolean,
     ) {
-        viewModelScope.launch {
+        launchGuarded("confirm_stale_pain") {
             repository.recordStalePainConfirmationCheckin(staleAreas, keepPain)
             controls.update { it.copy(showStalePainDialog = false) }
             // Re-evaluate immediately using updated snapshot; if allowed, start draft directly when pain cleared
@@ -2117,6 +2255,8 @@ class WorkoutsViewModel internal constructor(
             snapshot = snapshot.toStartingWeightSnapshot(),
             goal = activeProgramGoal,
             experience = snapshot.userParameters.level,
+            compoundStepKg = snapshot.appSettings.compoundWeightStepKg,
+            isolationStepKg = snapshot.appSettings.isolationWeightStepKg,
             nowMs = nowProvider(),
         )
         val newIndex = draft.exercises.size
@@ -2354,7 +2494,7 @@ class WorkoutsViewModel internal constructor(
     fun onRecordPostWorkoutWellbeing(rating: Int?, skipped: Boolean) {
         val session = controls.value.completedSummarySession ?: return
         controls.update { it.copy(completedSummarySession = null) }
-        viewModelScope.launch {
+        launchGuarded("post_wellbeing_${session.id}") {
             repository.recordPostWorkoutWellbeing(
                 sessionId = session.id,
                 rating = rating,
@@ -2367,7 +2507,7 @@ class WorkoutsViewModel internal constructor(
         val session = controls.value.completedSummarySession
         controls.update { it.copy(completedSummarySession = null) }
         if (session != null && session.postWorkoutWellbeingStatus == null) {
-            viewModelScope.launch {
+            launchGuarded("post_wellbeing_${session.id}") {
                 repository.recordPostWorkoutWellbeing(
                     sessionId = session.id,
                     rating = null,

@@ -1,6 +1,13 @@
 package com.formcore.feature.workouts
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -84,24 +92,35 @@ import com.formcore.core.designsystem.FormCardSheetSize
 import com.formcore.core.designsystem.FormCompactDialog
 import com.formcore.core.designsystem.FormElevatedActionButton
 import com.formcore.core.designsystem.FormListRow
+import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormSection
 import com.formcore.core.designsystem.FormSheetTextField
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.FormTokens
+import com.formcore.core.designsystem.LocalAnimationMode
+import com.formcore.core.designsystem.ShimmerBox
 import com.formcore.core.designsystem.TabularMetricStyle
+import com.formcore.core.designsystem.allowsFullMotion
 import com.formcore.core.designsystem.formBottomNavContentPadding
+import com.formcore.core.designsystem.isOff
 import com.formcore.core.designsystem.miuixOverscroll
+import com.formcore.core.designsystem.pressScale
 import com.formcore.core.designsystem.preventParentHorizontalSwipe
+import com.formcore.core.designsystem.staggeredAppear
 import com.formcore.core.domain.MuscleNormalizer
+import com.formcore.core.domain.ProfileEngine
+import com.formcore.core.domain.ProgressionEngine
 import com.formcore.core.domain.StartingWeightRecommendation
 import com.formcore.core.domain.WorkoutDurationCalculator
 import com.formcore.core.model.ActiveDirection
 import com.formcore.core.model.ProgramCompletionStats
 import com.formcore.core.model.ProgramStatus
 import com.formcore.core.model.ProgramWorkoutDay
+import com.formcore.core.model.WeightUnit
 import com.formcore.core.model.WorkoutProgram
+import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
 
 @Composable
@@ -116,6 +135,7 @@ fun WorkoutsScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = FormTheme.colors
+    val animationMode = LocalAnimationMode.current
 
     LaunchedEffect(externalRequest?.requestId) {
         val req = externalRequest ?: return@LaunchedEffect
@@ -211,6 +231,7 @@ fun WorkoutsScreen(
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
+                                .pressScale(targetScale = 0.96f)
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable { viewModel.onSelectSubTab(tab) },
                             shape = RoundedCornerShape(10.dp),
@@ -235,7 +256,22 @@ fun WorkoutsScreen(
                 }
             }
 
-            AnimatedVisibility(visible = !state.noticeBanner.isNullOrBlank()) {
+            val noticeEnter = when {
+                animationMode.isOff -> EnterTransition.None
+                !animationMode.allowsFullMotion -> fadeIn(FormMotion.enterTween(140))
+                else -> fadeIn(FormMotion.enterTween(FormMotion.DURATION_FAST_MS)) + expandVertically()
+            }
+            val noticeExit = when {
+                animationMode.isOff -> ExitTransition.None
+                !animationMode.allowsFullMotion -> fadeOut(FormMotion.exitTween(110))
+                else -> fadeOut(FormMotion.exitTween(120)) + shrinkVertically()
+            }
+
+            AnimatedVisibility(
+                visible = !state.noticeBanner.isNullOrBlank(),
+                enter = noticeEnter,
+                exit = noticeExit,
+            ) {
                 state.noticeBanner?.let { banner ->
                     Surface(
                         shape = RoundedCornerShape(14.dp),
@@ -272,7 +308,11 @@ fun WorkoutsScreen(
                 }
             }
 
-            AnimatedVisibility(visible = !state.storageWarning.isNullOrBlank()) {
+            AnimatedVisibility(
+                visible = !state.storageWarning.isNullOrBlank(),
+                enter = noticeEnter,
+                exit = noticeExit,
+            ) {
                 state.storageWarning?.let { warning ->
                     Surface(
                         shape = RoundedCornerShape(14.dp),
@@ -305,39 +345,51 @@ fun WorkoutsScreen(
             }
         }
 
-        when (state.activeSubTab) {
-            WorkoutsMainSubTab.PROGRAMS -> ProgramsSubTabContent(
-                state = state,
-                computeLiveStats = viewModel::computeLiveStatsFor,
-                onOpenDirections = viewModel::onOpenDirectionsSheet,
-                onOpenGenerator = viewModel::onOpenGeneratorSheet,
-                onOpenCreateProgram = viewModel::onOpenCreateNewProgram,
-                onSelectFilter = viewModel::onSelectProgramFilter,
-                onSelectProgram = viewModel::onSelectProgram,
-                onEditProgram = viewModel::onOpenEditProgram,
-                onManageProgram = viewModel::onOpenManageProgram,
-                onOpenWorkoutPreview = viewModel::onOpenWorkoutPreview,
-                onResumeActiveDraft = viewModel::onResumeActiveDraft,
-                onDiscardActiveDraft = viewModel::onConfirmCancelWorkout,
-            )
+        AnimatedContent(
+            targetState = state.activeSubTab,
+            transitionSpec = {
+                FormMotion.sharedAxisContentTransform(
+                    forward = targetState.ordinal >= initialState.ordinal,
+                    mode = animationMode,
+                )
+            },
+            label = "workoutsSubTab",
+        ) { activeSubTab ->
+            when (activeSubTab) {
+                WorkoutsMainSubTab.PROGRAMS -> ProgramsSubTabContent(
+                    state = state,
+                    timersState = viewModel.timersState,
+                    computeLiveStats = viewModel::computeLiveStatsFor,
+                    onOpenDirections = viewModel::onOpenDirectionsSheet,
+                    onOpenGenerator = viewModel::onOpenGeneratorSheet,
+                    onOpenCreateProgram = viewModel::onOpenCreateNewProgram,
+                    onSelectFilter = viewModel::onSelectProgramFilter,
+                    onSelectProgram = viewModel::onSelectProgram,
+                    onEditProgram = viewModel::onOpenEditProgram,
+                    onManageProgram = viewModel::onOpenManageProgram,
+                    onOpenWorkoutPreview = viewModel::onOpenWorkoutPreview,
+                    onResumeActiveDraft = viewModel::onResumeActiveDraft,
+                    onDiscardActiveDraft = viewModel::onConfirmCancelWorkout,
+                )
 
-            WorkoutsMainSubTab.CATALOG -> ExerciseCatalogContent(
-                state = state,
-                onSearchChanged = viewModel::onSearchQueryChanged,
-                onSelectCategory = viewModel::onSelectCatalogCategory,
-                onSelectSubCategory = viewModel::onSelectSubCategory,
-                onSelectEquipment = viewModel::onSelectEquipmentFilter,
-                onSelectLocation = viewModel::onSelectLocationFilter,
-                onSelectDifficulty = viewModel::onSelectDifficultyFilter,
-                onToggleFavoritesOnly = viewModel::onToggleFavoritesOnly,
-                onToggleAdvancedFilters = viewModel::onToggleAdvancedFilters,
-                onResetFilters = viewModel::onResetCatalogFilters,
-                onToggleExpandExercise = viewModel::onToggleExpandExercise,
-                onToggleFavorite = viewModel::onToggleFavorite,
-                onOpenCreateCustom = { viewModel.onOpenCustomExerciseSheet(null) },
-                onEditCustomExercise = { viewModel.onOpenCustomExerciseSheet(it) },
-                onDeleteCustomExercise = viewModel::onDeleteCustomExercise,
-            )
+                WorkoutsMainSubTab.CATALOG -> ExerciseCatalogContent(
+                    state = state,
+                    onSearchChanged = viewModel::onSearchQueryChanged,
+                    onSelectCategory = viewModel::onSelectCatalogCategory,
+                    onSelectSubCategory = viewModel::onSelectSubCategory,
+                    onSelectEquipment = viewModel::onSelectEquipmentFilter,
+                    onSelectLocation = viewModel::onSelectLocationFilter,
+                    onSelectDifficulty = viewModel::onSelectDifficultyFilter,
+                    onToggleFavoritesOnly = viewModel::onToggleFavoritesOnly,
+                    onToggleAdvancedFilters = viewModel::onToggleAdvancedFilters,
+                    onResetFilters = viewModel::onResetCatalogFilters,
+                    onToggleExpandExercise = viewModel::onToggleExpandExercise,
+                    onToggleFavorite = viewModel::onToggleFavorite,
+                    onOpenCreateCustom = { viewModel.onOpenCustomExerciseSheet(null) },
+                    onEditCustomExercise = { viewModel.onOpenCustomExerciseSheet(it) },
+                    onDeleteCustomExercise = viewModel::onDeleteCustomExercise,
+                )
+            }
         }
     }
     }
@@ -420,6 +472,7 @@ fun WorkoutsScreen(
     state.launchPreview?.let { preview ->
         WorkoutLaunchPreviewSheet(
             preview = preview,
+            weightUnit = state.appSettings.weightUnit,
             onAttemptLaunch = { viewModel.onAttemptLaunchWorkout(preview) },
             onDismiss = viewModel::onDismissWorkoutPreview,
         )
@@ -521,6 +574,7 @@ fun WorkoutsScreen(
     state.completedSummarySession?.let { completed ->
         WorkoutCompletionDialog(
             session = completed,
+            weightUnit = state.appSettings.weightUnit,
             onSelectWellbeing = { rating -> viewModel.onRecordPostWorkoutWellbeing(rating, skipped = false) },
             onGoToHistory = {
                 viewModel.onDismissCompletionScreen()
@@ -536,9 +590,9 @@ fun ActiveWorkoutPlayerOverlay(
     modifier: Modifier = Modifier,
     viewModel: WorkoutsViewModel = hiltViewModel(),
 ) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val overlayState by viewModel.rootOverlayState.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
-    val vibrateOnTimerEnd by rememberUpdatedState(state.appSettings.vibrateOnTimerEnd)
+    val vibrateOnTimerEnd by rememberUpdatedState(overlayState.vibrateOnTimerEnd)
     var restTimerSoundEnabled by rememberSaveable { mutableStateOf(true) }
     val currentSoundEnabled by rememberUpdatedState(restTimerSoundEnabled)
     val restTimerAudioPlayer = rememberRestTimerAudioPlayer()
@@ -562,6 +616,24 @@ fun ActiveWorkoutPlayerOverlay(
         }
     }
 
+    if (overlayState.isPlayerOpen) {
+        ActiveWorkoutPlayerOverlayContent(
+            viewModel = viewModel,
+            restTimerSoundEnabled = restTimerSoundEnabled,
+            onToggleSound = { restTimerSoundEnabled = !restTimerSoundEnabled },
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun ActiveWorkoutPlayerOverlayContent(
+    viewModel: WorkoutsViewModel,
+    restTimerSoundEnabled: Boolean,
+    onToggleSound: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val activePlayer = state.activePlayerState
     if (state.isPlayerOpen && activePlayer != null) {
         Box(
@@ -575,6 +647,7 @@ fun ActiveWorkoutPlayerOverlay(
         ) {
             ActiveWorkoutPlayerScreen(
                 playerState = activePlayer,
+                timersState = viewModel.timersState,
                 allCatalogExercises = state.allCatalogExercises,
                 profileBodyWeightKg = state.profile?.weightKg,
                 appSettings = state.appSettings,
@@ -622,7 +695,7 @@ fun ActiveWorkoutPlayerOverlay(
                 onDismissCancel = viewModel::onDismissCancelWorkout,
                 onFlushState = viewModel::onFlushPlayerState,
                 soundEnabled = restTimerSoundEnabled,
-                onToggleSound = { restTimerSoundEnabled = !restTimerSoundEnabled },
+                onToggleSound = onToggleSound,
                 storageWarning = state.storageWarning,
             )
         }
@@ -638,6 +711,7 @@ private fun HeaderIconPill(
     val colors = FormTheme.colors
     Surface(
         modifier = Modifier
+            .pressScale(targetScale = 0.95f)
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(12.dp),
@@ -669,6 +743,7 @@ private fun HeaderIconPill(
 @Composable
 private fun ProgramsSubTabContent(
     state: WorkoutsUiState,
+    timersState: StateFlow<WorkoutTimersUiState>,
     computeLiveStats: (WorkoutProgram) -> ProgramCompletionStats,
     onOpenDirections: () -> Unit,
     onOpenGenerator: () -> Unit,
@@ -726,9 +801,12 @@ private fun ProgramsSubTabContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // Quick creation tools bar
-        item(key = "program_tools_bar") {
+        item(key = "program_tools_bar", contentType = "tools_bar") {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateItem()
+                    .staggeredAppear(index = 0, key = "workouts_tools"),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 QuickCreationToolCard(
@@ -758,15 +836,32 @@ private fun ProgramsSubTabContent(
             }
         }
 
+        if (state.isLoading && state.programs.isEmpty()) {
+            items(3, key = { "prog_skeleton_$it" }, contentType = { "skeleton" }) { idx ->
+                ShimmerBox(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (idx == 0) 130.dp else 96.dp)
+                        .animateItem(),
+                    shape = RoundedCornerShape(20.dp),
+                )
+            }
+            return@LazyColumn
+        }
+
         // Active Draft banner with direct resume into Active Workout Player
         state.activeDraft?.let { draft ->
-            item(key = "active_draft") {
+            item(key = "active_draft", contentType = "active_draft") {
                 val totalSets = draft.exercises.filter { it.skipped != true }.sumOf { it.sets.size }
                 val doneSets = draft.exercises.filter { it.skipped != true }.sumOf { ex -> ex.sets.count { it.completed } }
                 FormSurfaceCard(
                     contentPadding = 14.dp,
                     shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.clickable(onClick = onResumeActiveDraft),
+                    modifier = Modifier
+                        .animateItem()
+                        .staggeredAppear(index = 1, key = "workouts_draft")
+                        .pressScale(targetScale = 0.985f)
+                        .clickable(onClick = onResumeActiveDraft),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -790,22 +885,7 @@ private fun ProgramsSubTabContent(
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.8.sp,
                                 )
-                                Text(
-                                    text = WorkoutDurationCalculator.formatStopwatch(state.activeDraftElapsedSeconds),
-                                    color = colors.mintSoft,
-                                    style = TabularMetricStyle.copy(
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                )
-                                if (state.activeDraftRestRemainingSeconds > 0) {
-                                    Text(
-                                        text = "· Отдых ${WorkoutDurationCalculator.formatStopwatch(state.activeDraftRestRemainingSeconds)}",
-                                        color = colors.warning,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
+                                ActiveDraftTimerBadge(timersState = timersState)
                             }
                             Text(
                                 text = draft.name,
@@ -855,13 +935,16 @@ private fun ProgramsSubTabContent(
             if (today.programId != null && today.matchingWorkoutDay != null) {
                 val activeProg = state.programs.firstOrNull { it.id == today.programId }
                 if (activeProg != null) {
-                    item(key = "today_plan_hero") {
+                    item(key = "today_plan_hero", contentType = "today_plan") {
                         TodayProgramLaunchCard(
                             todayPlan = today,
                             program = activeProg,
                             onStartPreview = {
                                 onOpenWorkoutPreview(activeProg, today.matchingWorkoutDay)
                             },
+                            modifier = Modifier
+                                .animateItem()
+                                .staggeredAppear(index = 2, key = "workouts_today"),
                         )
                     }
                 }
@@ -869,9 +952,12 @@ private fun ProgramsSubTabContent(
         }
 
         // Status filter pills
-        item(key = "program_status_filters") {
+        item(key = "program_status_filters", contentType = "status_filters") {
             LazyRow(
-                modifier = Modifier.preventParentHorizontalSwipe(),
+                modifier = Modifier
+                    .animateItem()
+                    .staggeredAppear(index = 3, key = "workouts_filters")
+                    .preventParentHorizontalSwipe(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(ProgramFilterStatus.entries, key = { it.name }) { filterStatus ->
@@ -888,8 +974,13 @@ private fun ProgramsSubTabContent(
         }
 
         if (state.filteredPrograms.isEmpty()) {
-            item(key = "programs_empty") {
-                FormSurfaceCard(contentPadding = 20.dp) {
+            item(key = "programs_empty", contentType = "programs_empty") {
+                FormSurfaceCard(
+                    contentPadding = 20.dp,
+                    modifier = Modifier
+                        .animateItem()
+                        .staggeredAppear(index = 4, key = "workouts_empty"),
+                ) {
                     Text(
                         text = if (state.programs.isEmpty()) "Программ пока нет" else "Нет программ в этом статусе",
                         color = colors.textPrimary,
@@ -915,9 +1006,12 @@ private fun ProgramsSubTabContent(
             }
         } else {
             // Horizontal selector if multiple programs
-            item(key = "program_selector_carousel") {
+            item(key = "program_selector_carousel", contentType = "program_carousel") {
                 LazyRow(
-                    modifier = Modifier.preventParentHorizontalSwipe(),
+                    modifier = Modifier
+                        .animateItem()
+                        .staggeredAppear(index = 4, key = "workouts_carousel")
+                        .preventParentHorizontalSwipe(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(state.filteredPrograms, key = { it.id }) { prog ->
@@ -926,6 +1020,8 @@ private fun ProgramsSubTabContent(
                         Surface(
                             modifier = Modifier
                                 .width(220.dp)
+                                .animateItem()
+                                .pressScale(targetScale = 0.97f)
                                 .clip(RoundedCornerShape(18.dp))
                                 .clickable { onSelectProgram(prog.id) },
                             shape = RoundedCornerShape(18.dp),
@@ -977,7 +1073,7 @@ private fun ProgramsSubTabContent(
             }
 
             state.selectedProgram?.let { selectedProg ->
-                item(key = "selected_program_header_${selectedProg.id}") {
+                item(key = "selected_program_header_${selectedProg.id}", contentType = "program_header") {
                     val liveStats = remember(selectedProg, state.completedSessions) {
                         computeLiveStats(selectedProg)
                     }
@@ -986,13 +1082,17 @@ private fun ProgramsSubTabContent(
                         stats = liveStats,
                         onEdit = { onEditProgram(selectedProg) },
                         onManage = { onManageProgram(selectedProg.id) },
+                        modifier = Modifier
+                            .animateItem()
+                            .staggeredAppear(index = 5, key = "workouts_prog_${selectedProg.id}"),
                     )
                 }
 
-                items(
+                itemsIndexed(
                     items = selectedProg.workouts,
-                    key = { "${selectedProg.id}_${it.id}" },
-                ) { day ->
+                    key = { _, it -> "${selectedProg.id}_${it.id}" },
+                    contentType = { _, _ -> "program_day" },
+                ) { idx, day ->
                     val expanded = expandedDayId == day.id
                     ProgramDayCard(
                         day = day,
@@ -1001,10 +1101,37 @@ private fun ProgramsSubTabContent(
                             expandedDayId = if (expanded) null else day.id
                         },
                         onStartPreview = { onOpenWorkoutPreview(selectedProg, day) },
+                        modifier = Modifier
+                            .animateItem()
+                            .staggeredAppear(index = 6 + idx, key = "workouts_day_${selectedProg.id}_${day.id}"),
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ActiveDraftTimerBadge(
+    timersState: StateFlow<WorkoutTimersUiState>,
+) {
+    val colors = FormTheme.colors
+    val timers by timersState.collectAsStateWithLifecycle()
+    Text(
+        text = WorkoutDurationCalculator.formatStopwatch(timers.activeDraftElapsedSeconds),
+        color = colors.mintSoft,
+        style = TabularMetricStyle.copy(
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+        ),
+    )
+    if (timers.restRemainingSeconds > 0) {
+        Text(
+            text = "· Отдых ${WorkoutDurationCalculator.formatStopwatch(timers.restRemainingSeconds)}",
+            color = colors.warning,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+        )
     }
 }
 
@@ -1020,6 +1147,7 @@ private fun QuickCreationToolCard(
     val colors = FormTheme.colors
     Surface(
         modifier = modifier
+            .pressScale(targetScale = 0.95f)
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
@@ -1068,9 +1196,13 @@ private fun TodayProgramLaunchCard(
     todayPlan: TodayPlanResolved,
     program: WorkoutProgram,
     onStartPreview: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = FormTheme.colors
-    FormSurfaceCard(contentPadding = 16.dp) {
+    FormSurfaceCard(
+        contentPadding = 16.dp,
+        modifier = modifier,
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1131,11 +1263,15 @@ private fun SelectedProgramDetailCard(
     stats: ProgramCompletionStats,
     onEdit: () -> Unit,
     onManage: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = FormTheme.colors
     val statusColor = programStatusColor(program.status)
 
-    FormSurfaceCard(contentPadding = 18.dp) {
+    FormSurfaceCard(
+        contentPadding = 18.dp,
+        modifier = modifier,
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1181,6 +1317,22 @@ private fun SelectedProgramDetailCard(
                 color = colors.textSecondary,
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
+            )
+        }
+        if (program.weeklyProgressionPlan.isNotEmpty()) {
+            val deloadWeeks = program.weeklyProgressionPlan
+                .filter { it.isDeload }
+                .joinToString(", ") { "${it.weekNumber}-й" }
+            val cycleSummary = buildString {
+                append("Цикл прогрессии: ${program.weeklyProgressionPlan.size} нед.")
+                if (deloadWeeks.isNotEmpty()) append(" · разгрузка на $deloadWeeks нед.")
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = cycleSummary,
+                color = colors.mintSoft,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
             )
         }
 
@@ -1296,12 +1448,16 @@ private fun ProgramDayCard(
     expanded: Boolean,
     onToggleExpand: () -> Unit,
     onStartPreview: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = FormTheme.colors
+    val animationMode = LocalAnimationMode.current
     FormSurfaceCard(
         contentPadding = 16.dp,
         shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.clickable(onClick = onToggleExpand),
+        modifier = modifier
+            .pressScale(targetScale = 0.985f)
+            .clickable(onClick = onToggleExpand),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1348,7 +1504,19 @@ private fun ProgramDayCard(
             }
         }
 
-        AnimatedVisibility(visible = expanded) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = when {
+                animationMode.isOff -> EnterTransition.None
+                !animationMode.allowsFullMotion -> fadeIn(FormMotion.enterTween(140))
+                else -> fadeIn(FormMotion.enterTween(FormMotion.DURATION_FAST_MS)) + expandVertically()
+            },
+            exit = when {
+                animationMode.isOff -> ExitTransition.None
+                !animationMode.allowsFullMotion -> fadeOut(FormMotion.exitTween(110))
+                else -> fadeOut(FormMotion.exitTween(120)) + shrinkVertically()
+            },
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1616,6 +1784,7 @@ private fun ProgramManagementActionRow(
 @Composable
 private fun WorkoutLaunchPreviewSheet(
     preview: WorkoutLaunchPreviewState,
+    weightUnit: WeightUnit = WeightUnit.KG,
     onAttemptLaunch: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -1675,9 +1844,24 @@ private fun WorkoutLaunchPreviewSheet(
                 conservativeMode = eval.conservativeMode,
             )
 
-            FormSection(title = "План упражнений и стартовые веса") {
+            if (preview.program.weeklyProgressionPlan.isNotEmpty()) {
+                val firstWeek = preview.program.weeklyProgressionPlan.first()
+                Text(
+                    text = "${firstWeek.titleRu}: ${firstWeek.noteRu}",
+                    color = colors.mintSoft,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                )
+            }
+
+            FormSection(title = "План упражнений и рабочие веса") {
                 preview.day.exercises.forEachIndexed { idx, ex ->
                     val rec: StartingWeightRecommendation? = preview.weightRecommendations[idx]
+                    val progRec = preview.progressionRecommendations[idx]
+                    val isTimed = ex.isTimed || ProgressionEngine.isTimedExercise(ex.exerciseId, ex.name)
+                    val isUnilateral = ProgressionEngine.isUnilateralExercise(ex.exerciseId, ex.name)
+                    val setsCount = progRec?.recommendedSets ?: ex.sets
+                    val repsTarget = progRec?.recommendedReps ?: ex.reps
                     val blockedItem = blockedByIndex[idx]
                     val isBlocked = blockedItem != null
 
@@ -1708,7 +1892,7 @@ private fun WorkoutLaunchPreviewSheet(
                                     modifier = Modifier.weight(1f),
                                 )
                                 Text(
-                                    text = "${ex.sets} × ${ex.reps}",
+                                    text = if (isTimed) "$setsCount × $repsTarget сек" else "$setsCount × $repsTarget",
                                     color = colors.mintPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
@@ -1720,30 +1904,49 @@ private fun WorkoutLaunchPreviewSheet(
                                 fontSize = 11.sp,
                             )
 
-                            if (rec != null) {
+                            val weightLabel = when {
+                                progRec != null && isTimed -> "На время"
+                                progRec != null && progRec.isBodyweightOnly -> "Свой вес"
+                                progRec != null && progRec.recommendedWeightKg > 0.0 ->
+                                    "${ProfileEngine.formatWeight(progRec.recommendedWeightKg, weightUnit)} ${ProfileEngine.weightUnitLabelRu(weightUnit)}"
+                                rec != null -> rec.displayLabel
+                                else -> null
+                            }
+
+                            if (weightLabel != null || isUnilateral || rec?.usedTrialRamp == true) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
-                                    StatusBadgePill(
-                                        label = rec.displayLabel,
-                                        accentColor = colors.mintPrimary,
-                                    )
-                                    if (rec.usedTrialRamp) {
+                                    if (weightLabel != null) {
+                                        StatusBadgePill(
+                                            label = weightLabel,
+                                            accentColor = colors.mintPrimary,
+                                        )
+                                    }
+                                    if (isUnilateral) {
+                                        StatusBadgePill(
+                                            label = "На сторону",
+                                            accentColor = colors.mintSoft,
+                                        )
+                                    }
+                                    if (rec?.usedTrialRamp == true) {
                                         StatusBadgePill(
                                             label = "Пробный старт",
                                             accentColor = colors.warning,
                                         )
                                     }
                                 }
-                                if (rec.reason.isNotBlank()) {
-                                    Text(
-                                        text = rec.reason,
-                                        color = colors.textSecondary,
-                                        fontSize = 11.sp,
-                                        lineHeight = 15.sp,
-                                    )
-                                }
+                            }
+                            val hintText = progRec?.rationaleRu?.takeIf { it.isNotBlank() }
+                                ?: rec?.reason?.takeIf { it.isNotBlank() }
+                            if (!hintText.isNullOrBlank()) {
+                                Text(
+                                    text = "Рекомендация: $hintText",
+                                    color = colors.textSecondary,
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp,
+                                )
                             }
 
                             if (isBlocked && blockedItem != null && blockedItem.decision.vetoReasons.isNotEmpty()) {

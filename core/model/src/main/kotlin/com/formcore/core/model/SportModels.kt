@@ -149,6 +149,7 @@ data class SportSession(
     val loadScore: Int? = null,
     val strengthSessionId: String? = null,
     val completedAt: Long? = null,
+    val occurredAtEpochMs: Long? = null,
 )
 
 @Serializable

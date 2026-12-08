@@ -456,7 +456,7 @@ private fun AnalyticsSubTabContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (!state.isLoading && !state.hasAnyCompletedData) {
-            item {
+            item(key = "analytics_empty", contentType = "analytics_empty") {
                 FormSurfaceCard(contentPadding = 22.dp) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -499,7 +499,7 @@ private fun AnalyticsSubTabContent(
         }
 
         // Period Filter Pills
-        item {
+        item(key = "period_selector", contentType = "analytics_period_selector") {
             PeriodSelectorRow(
                 selected = state.selectedPeriod,
                 onSelect = onSelectPeriod,
@@ -507,7 +507,7 @@ private fun AnalyticsSubTabContent(
         }
 
         // Strength Summary KPI Grid
-        item {
+        item(key = "strength_summary", contentType = "analytics_strength_summary") {
             StrengthSummaryCard(
                 period = state.selectedPeriod,
                 summary = snap.strengthSummary,
@@ -517,7 +517,7 @@ private fun AnalyticsSubTabContent(
         }
 
         // Week & Month Comparison Card
-        item {
+        item(key = "week_month_comparison", contentType = "analytics_comparison") {
             WeekAndMonthComparisonCard(
                 week = snap.weekComparison,
                 month = snap.monthComparison,
@@ -526,7 +526,7 @@ private fun AnalyticsSubTabContent(
 
         // Multi-Sport Load Card (strictly separate from strength tonnage)
         if (snap.sportSummary.completedSportCount > 0 || state.historyEntries.any { it is HistoryEntryItem.Sport }) {
-            item {
+            item(key = "sport_summary", contentType = "analytics_sport_summary") {
                 SportSummaryCard(
                     period = state.selectedPeriod,
                     sportSummary = snap.sportSummary,
@@ -535,7 +535,7 @@ private fun AnalyticsSubTabContent(
         }
 
         // 8-Week Frequency & Tonnage Chart
-        item {
+        item(key = "weekly_chart", contentType = "analytics_bar_chart") {
             FormSurfaceCard(contentPadding = 16.dp) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -565,7 +565,7 @@ private fun AnalyticsSubTabContent(
         }
 
         // 6-Month Volume Chart
-        item {
+        item(key = "monthly_chart", contentType = "analytics_bar_chart") {
             FormSurfaceCard(contentPadding = 16.dp) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -595,7 +595,7 @@ private fun AnalyticsSubTabContent(
         }
 
         // Exercise Working Weight & 1RM Progression Card
-        item {
+        item(key = "exercise_progression", contentType = "analytics_exercise_progression") {
             ExerciseProgressionCard(
                 selectedExerciseName = state.selectedExerciseName,
                 isBodyweightOnly = state.selectedExerciseBodyweightOnly,
@@ -610,7 +610,7 @@ private fun AnalyticsSubTabContent(
         }
 
         // Personal Records Card
-        item {
+        item(key = "personal_records", contentType = "analytics_personal_records") {
             PersonalRecordsCard(
                 records = snap.personalRecords,
                 showAll = state.showAllPersonalRecords,
@@ -620,7 +620,7 @@ private fun AnalyticsSubTabContent(
         }
 
         // Muscle Distribution & Recovery Card
-        item {
+        item(key = "muscle_distribution", contentType = "analytics_muscle_distribution") {
             MuscleDistributionCard(
                 period = state.selectedPeriod,
                 categories = snap.muscleCategorySummaries,
@@ -632,7 +632,7 @@ private fun AnalyticsSubTabContent(
 
         // Adaptive Load & Post-Workout Wellbeing Card
         state.adaptiveAnalysis?.let { analysis ->
-            item {
+            item(key = "adaptive_analytics", contentType = "analytics_adaptive") {
                 AdaptiveAnalyticsSection(
                     analysis = analysis,
                     history = state.adaptiveHistory,
@@ -1991,7 +1991,7 @@ private fun HistorySubTabContent(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // Search + Filters Card
-        item {
+        item(key = "history_filters", contentType = "history_filters") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // Search Bar
                 Surface(
@@ -2165,7 +2165,7 @@ private fun HistorySubTabContent(
         }
 
         if (state.historyEntries.isEmpty()) {
-            item {
+            item(key = "history_empty", contentType = "history_empty") {
                 FormSurfaceCard(contentPadding = 22.dp) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -2216,7 +2216,16 @@ private fun HistorySubTabContent(
                 }
             }
         } else {
-            items(state.historyEntries, key = { it.id }) { entry ->
+            items(
+                items = state.historyEntries,
+                key = { it.id },
+                contentType = { entry ->
+                    when (entry) {
+                        is HistoryEntryItem.Strength -> "history_strength_card"
+                        is HistoryEntryItem.Sport -> "history_sport_card"
+                    }
+                },
+            ) { entry ->
                 when (entry) {
                     is HistoryEntryItem.Strength -> StrengthHistoryCard(
                         entry = entry,
@@ -2659,7 +2668,11 @@ private fun ExercisePickerSheetContent(
                         .miuixOverscroll(),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    items(filtered, key = { it }) { name ->
+                    items(
+                        items = filtered,
+                        key = { it },
+                        contentType = { "exercise_picker_row" },
+                    ) { name ->
                         val isSelected = name.equals(selectedExercise, ignoreCase = true)
                         FormListRow(
                             title = name,

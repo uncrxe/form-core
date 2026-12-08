@@ -1,5 +1,7 @@
 package com.formcore.core.data
 
+import com.formcore.core.database.DatabaseTransactionRunner
+import com.formcore.core.database.NoOpDatabaseTransactionRunner
 import com.formcore.core.database.dao.ExerciseCatalogDao
 import com.formcore.core.database.dao.ProfileDetailsDao
 import com.formcore.core.database.dao.SportSessionDao
@@ -83,11 +85,12 @@ class DefaultStatisticsRepository @Inject constructor(
     private val workoutProgramDao: WorkoutProgramDao,
     private val profileDetailsDao: ProfileDetailsDao,
     private val reminderCoordinator: ReminderCoordinator = NoOpReminderCoordinator,
+    private val transactionRunner: DatabaseTransactionRunner = NoOpDatabaseTransactionRunner,
 ) : StatisticsRepository {
 
     override fun observeStatisticsData(): Flow<StatisticsSnapshot> {
         val sessionsBundleFlow = combine(
-            workoutSessionDao.observeAllSessions(),
+            workoutSessionDao.observeCompletedSessions(),
             sportSessionDao.observeAllSportSessions(),
             userProfileDao.observeProfile(),
             exerciseCatalogDao.observeCustomExercises(),
@@ -135,7 +138,7 @@ class DefaultStatisticsRepository @Inject constructor(
         }
 
         val existing = existingEntity.toDomain()
-        val historicalSessions = workoutSessionDao.getSessionsSnapshot().map { it.toDomain() }
+        val historicalSessions = workoutSessionDao.getCompletedSessionsSnapshot().map { it.toDomain() }
         val userBodyWeightKg = userProfileDao.observeProfile().firstOrNull()?.toDomain()?.weightKg
         val customExercises = exerciseCatalogDao.observeCustomExercises()
             .firstOrNull()
@@ -189,6 +192,11 @@ class DefaultStatisticsRepository @Inject constructor(
         }
 
         val nowMs = System.currentTimeMillis()
+        val resolvedCompletedAt = if (session.status == SportSessionStatus.COMPLETED) {
+            session.completedAt ?: nowMs
+        } else {
+            null
+        }
         val normalized = session.copy(
             id = session.id.ifBlank { "sport_${nowMs}_${UUID.randomUUID().toString().take(4)}" },
             title = trimmedTitle,
@@ -201,11 +209,8 @@ class DefaultStatisticsRepository @Inject constructor(
             rpe = loadResult.usedRpe ?: session.rpe,
             loadScore = loadResult.loadUnits,
             notes = session.notes?.trim()?.takeIf { it.isNotEmpty() },
-            completedAt = if (session.status == SportSessionStatus.COMPLETED) {
-                session.completedAt ?: nowMs
-            } else {
-                null
-            },
+            completedAt = resolvedCompletedAt,
+            occurredAtEpochMs = DateUtils.resolveCanonicalEpochMs(session.date, resolvedCompletedAt),
         )
         sportSessionDao.upsertSportSession(normalized.toEntity())
         reminderCoordinator.syncScheduledReminders()
@@ -230,27 +235,29 @@ class DefaultStatisticsRepository @Inject constructor(
         now: LocalDate,
         nowMs: Long,
     ): Result<List<String>> = runCatching {
-        val existingPwds = workoutProgramDao.getProgramsWithDaysSnapshot()
-        val currentPrograms = existingPwds.map { it.toDomain() }
-        val sortOrderById = existingPwds.associate { it.program.id to it.program.sortOrder }
+        transactionRunner.runInTransaction {
+            val existingPwds = workoutProgramDao.getProgramsWithDaysSnapshot()
+            val currentPrograms = existingPwds.map { it.toDomain() }
+            val sortOrderById = existingPwds.associate { it.program.id to it.program.sortOrder }
 
-        val applied = AdaptiveLoadEngine.applyRecommendationDiffsToPrograms(currentPrograms, recommendation)
-        currentPrograms.zip(applied.updatedPrograms).forEach { (orig, updated) ->
-            if (orig != updated) {
-                val (progEntity, dayEntities) = updated.toEntity(sortOrder = sortOrderById[updated.id] ?: 0)
-                workoutProgramDao.saveProgramWithDays(progEntity, dayEntities)
+            val applied = AdaptiveLoadEngine.applyRecommendationDiffsToPrograms(currentPrograms, recommendation)
+            currentPrograms.zip(applied.updatedPrograms).forEach { (orig, updated) ->
+                if (orig != updated) {
+                    val (progEntity, dayEntities) = updated.toEntity(sortOrder = sortOrderById[updated.id] ?: 0)
+                    workoutProgramDao.saveProgramWithDays(progEntity, dayEntities)
+                }
             }
-        }
 
-        val entry = AdaptiveLoadEngine.buildRecommendationHistoryEntry(
-            recommendation = recommendation,
-            status = AdaptiveRecommendationDecisionStatus.ACCEPTED,
-            appliedDetails = applied.appliedChangesSummary.takeIf { it.isNotEmpty() }?.joinToString("; "),
-            now = now,
-            nowMs = nowMs,
-        )
-        profileDetailsDao.upsertAdaptiveHistory(entry.toEntity())
-        applied.appliedChangesSummary
+            val entry = AdaptiveLoadEngine.buildRecommendationHistoryEntry(
+                recommendation = recommendation,
+                status = AdaptiveRecommendationDecisionStatus.ACCEPTED,
+                appliedDetails = applied.appliedChangesSummary.takeIf { it.isNotEmpty() }?.joinToString("; "),
+                now = now,
+                nowMs = nowMs,
+            )
+            profileDetailsDao.upsertAdaptiveHistory(entry.toEntity())
+            applied.appliedChangesSummary
+        }
     }
 
     override suspend fun dismissAdaptiveRecommendation(

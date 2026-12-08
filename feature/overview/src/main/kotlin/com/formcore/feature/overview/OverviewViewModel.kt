@@ -11,25 +11,38 @@ import com.formcore.core.domain.DateUtils
 import com.formcore.core.domain.WorkoutDurationCalculator
 import com.formcore.core.model.AdaptiveRecommendation
 import com.formcore.core.model.AnimationMode
+import com.formcore.core.model.AnnualCalendarData
 import com.formcore.core.model.AnnualCalendarSquare
 import com.formcore.core.model.CalendarDayStatus
+import com.formcore.core.model.DayActivityItem
 import com.formcore.core.model.ProgramStatus
+import com.formcore.core.model.ProgramWorkoutDay
 import com.formcore.core.model.SportSession
 import com.formcore.core.model.SportType
 import com.formcore.core.model.WeeklyScheduleDay
+import com.formcore.core.model.WorkoutProgram
 import com.formcore.core.model.WorkoutSession
 import com.formcore.core.model.WorkoutSessionStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.util.Collections
 import javax.inject.Inject
 
 private data class OverviewLocalControls(
@@ -40,14 +53,58 @@ private data class OverviewLocalControls(
     val statusMessage: String? = null,
 )
 
+private data class OverviewDomainComputed(
+    val year: Int,
+    val today: LocalDate,
+    val todayIso: String,
+    val capitalizedToday: String,
+    val completedSessionsTotal: Int,
+    val formattedActiveTime: String,
+    val streakDays: Int,
+    val annualCalendarData: AnnualCalendarData,
+    val squareByDateStr: Map<String, AnnualCalendarSquare>,
+    val monthStartColumns: Map<Int, String>,
+    val todaySchedule: List<DayActivityItem>,
+    val weeklySchedule: List<WeeklyScheduleDay>,
+    val workoutSessions: List<WorkoutSession>,
+    val sportSessions: List<SportSession>,
+    val customExercises: List<com.formcore.core.model.ExerciseLibraryItem>,
+    val userProfile: com.formcore.core.model.UserProfile?,
+    val adaptiveLoadAnalysis: com.formcore.core.domain.AdaptiveLoadAnalysis?,
+    val activeProgram: WorkoutProgram?,
+    val nextWorkout: ProgramWorkoutDay?,
+    val isMotionReduced: Boolean,
+)
+
 @HiltViewModel
-class OverviewViewModel @Inject constructor(
+class OverviewViewModel internal constructor(
     private val overviewRepository: OverviewRepository,
     settingsRepository: SettingsRepository,
+    private val computeDispatcher: CoroutineDispatcher,
+    private val nowProvider: () -> Long = { System.currentTimeMillis() },
 ) : ViewModel() {
 
-    private val selectedYear = MutableStateFlow(LocalDate.now().year)
+    @Inject
+    constructor(
+        overviewRepository: OverviewRepository,
+        settingsRepository: SettingsRepository,
+    ) : this(
+        overviewRepository = overviewRepository,
+        settingsRepository = settingsRepository,
+        computeDispatcher = Dispatchers.Default,
+        nowProvider = { System.currentTimeMillis() },
+    )
+
+    private val localDateFlow: Flow<LocalDate> = flow {
+        while (true) {
+            emit(LocalDate.now())
+            val waitMs = DateUtils.millisUntilNextLocalMidnight(nowProvider()).coerceAtLeast(1_000L)
+            delay(waitMs)
+        }
+    }.distinctUntilChanged()
+
     private val localControls = MutableStateFlow(OverviewLocalControls())
+    private val inFlightKeys = Collections.synchronizedSet(mutableSetOf<String>())
 
     init {
         viewModelScope.launch {
@@ -55,15 +112,28 @@ class OverviewViewModel @Inject constructor(
         }
     }
 
+    private fun launchGuarded(key: String, block: suspend () -> Unit) {
+        if (!inFlightKeys.add(key)) return
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (ce: CancellationException) {
+                throw ce
+            } finally {
+                inFlightKeys.remove(key)
+            }
+        }
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    val uiState: StateFlow<OverviewUiState> = selectedYear
-        .flatMapLatest { year ->
-            val today = LocalDate.now()
+    private val domainComputedFlow: Flow<OverviewDomainComputed> = localDateFlow
+        .flatMapLatest { today ->
+            val year = today.year
+            val monthCols = CalendarCalculator.computeMonthStartColumns(year)
             combine(
                 overviewRepository.observeOverview(year = year, today = today),
                 settingsRepository.observeSettings(),
-                localControls,
-            ) { snapshot, settings, controls ->
+            ) { snapshot, settings ->
                 val todayIso = DateUtils.formatLocalIsoDate(today)
                 val todayDow = DateUtils.getMondayBasedDayOfWeek(today)
                 val todayActivities = snapshot.weeklySchedule
@@ -79,9 +149,6 @@ class OverviewViewModel @Inject constructor(
                         program.workouts.firstOrNull { it.id == dayId }
                     } ?: program.workouts.firstOrNull()
                 }
-                val inspectingSquare = controls.inspectingDateStr?.let { targetDate ->
-                    snapshot.annualCalendarData.squares.firstOrNull { it.dateStr == targetDate }
-                }
                 val adaptiveLoadAnalysis = AdaptiveLoadEngine.analyzeAdaptiveLoad(
                     AdaptiveLoadAnalysisInput(
                         workouts = snapshot.workoutSessions,
@@ -92,18 +159,19 @@ class OverviewViewModel @Inject constructor(
                         now = today,
                     ),
                 )
-
-                OverviewUiState(
+                OverviewDomainComputed(
                     year = year,
-                    capitalizedToday = DateUtils.formatTodayHeaderRu(today),
+                    today = today,
                     todayIso = todayIso,
+                    capitalizedToday = DateUtils.formatTodayHeaderRu(today),
                     completedSessionsTotal = snapshot.totalActivityStats.totalSessionsCount,
                     formattedActiveTime = WorkoutDurationCalculator.formatActiveDurationRu(
                         snapshot.totalActivityStats.totalActiveMinutes,
                     ),
                     streakDays = snapshot.yearStats.streakDays,
                     annualCalendarData = snapshot.annualCalendarData,
-                    monthStartColumns = CalendarCalculator.computeMonthStartColumns(year),
+                    squareByDateStr = snapshot.annualCalendarData.squares.associateBy { it.dateStr },
+                    monthStartColumns = monthCols,
                     todaySchedule = todayActivities,
                     weeklySchedule = snapshot.weeklySchedule,
                     workoutSessions = snapshot.workoutSessions,
@@ -113,15 +181,45 @@ class OverviewViewModel @Inject constructor(
                     adaptiveLoadAnalysis = adaptiveLoadAnalysis,
                     activeProgram = activeProgram,
                     nextWorkout = nextWorkout,
-                    inspectingDay = inspectingSquare,
-                    activeSheet = controls.activeSheet,
-                    sportSheetError = controls.sportSheetError,
-                    editStrengthError = controls.editStrengthError,
-                    statusMessage = controls.statusMessage,
                     isMotionReduced = settings.reducedMotion || settings.animationMode != AnimationMode.FULL,
                 )
             }
         }
+        .flowOn(computeDispatcher)
+        .distinctUntilChanged()
+
+    val uiState: StateFlow<OverviewUiState> = combine(
+        domainComputedFlow,
+        localControls,
+    ) { domain, controls ->
+        val inspectingSquare = controls.inspectingDateStr?.let { domain.squareByDateStr[it] }
+        OverviewUiState(
+            year = domain.year,
+            capitalizedToday = domain.capitalizedToday,
+            todayIso = domain.todayIso,
+            completedSessionsTotal = domain.completedSessionsTotal,
+            formattedActiveTime = domain.formattedActiveTime,
+            streakDays = domain.streakDays,
+            annualCalendarData = domain.annualCalendarData,
+            monthStartColumns = domain.monthStartColumns,
+            todaySchedule = domain.todaySchedule,
+            weeklySchedule = domain.weeklySchedule,
+            workoutSessions = domain.workoutSessions,
+            sportSessions = domain.sportSessions,
+            customExercises = domain.customExercises,
+            userProfile = domain.userProfile,
+            adaptiveLoadAnalysis = domain.adaptiveLoadAnalysis,
+            activeProgram = domain.activeProgram,
+            nextWorkout = domain.nextWorkout,
+            inspectingDay = inspectingSquare,
+            activeSheet = controls.activeSheet,
+            sportSheetError = controls.sportSheetError,
+            editStrengthError = controls.editStrengthError,
+            statusMessage = controls.statusMessage,
+            isMotionReduced = domain.isMotionReduced,
+        )
+    }
+        .distinctUntilChanged()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000L),
@@ -205,7 +303,7 @@ class OverviewViewModel @Inject constructor(
     }
 
     fun onSaveEditedStrengthSession(session: WorkoutSession) {
-        viewModelScope.launch {
+        launchGuarded("save_strength_${session.id}") {
             overviewRepository.updateCompletedStrengthSession(session)
                 .onSuccess { updated ->
                     localControls.update {
@@ -231,7 +329,7 @@ class OverviewViewModel @Inject constructor(
     }
 
     fun onSaveSportSession(session: SportSession) {
-        viewModelScope.launch {
+        launchGuarded("save_sport") {
             overviewRepository.saveSportSession(session)
                 .onSuccess { saved ->
                     localControls.update {
@@ -253,7 +351,7 @@ class OverviewViewModel @Inject constructor(
     }
 
     fun onDeleteSportSession(sessionId: String) {
-        viewModelScope.launch {
+        launchGuarded("del_sport_$sessionId") {
             overviewRepository.deleteSportSession(sessionId)
             localControls.update {
                 val nextSheet = if (it.activeSheet is OverviewSheetState.SportSessionSheet) null else it.activeSheet
@@ -267,7 +365,7 @@ class OverviewViewModel @Inject constructor(
     }
 
     fun onSaveWeeklySchedule(schedule: List<WeeklyScheduleDay>) {
-        viewModelScope.launch {
+        launchGuarded("save_schedule") {
             overviewRepository.saveWeeklySchedule(schedule)
             localControls.update {
                 it.copy(
@@ -279,13 +377,13 @@ class OverviewViewModel @Inject constructor(
     }
 
     fun onSetDayStatus(dateStr: String, status: CalendarDayStatus) {
-        viewModelScope.launch {
+        launchGuarded("day_status_$dateStr") {
             overviewRepository.setCustomDayStatus(dateStr, status)
         }
     }
 
     fun onDeleteStrengthSession(sessionId: String) {
-        viewModelScope.launch {
+        launchGuarded("del_strength_$sessionId") {
             overviewRepository.deleteStrengthSession(sessionId)
             localControls.update {
                 it.copy(statusMessage = "Силовая тренировка удалена из истории.")
@@ -294,7 +392,7 @@ class OverviewViewModel @Inject constructor(
     }
 
     fun onAcceptAdaptiveRecommendation(recommendation: AdaptiveRecommendation) {
-        viewModelScope.launch {
+        launchGuarded("accept_rec_${recommendation.signature}") {
             overviewRepository.acceptAdaptiveRecommendation(recommendation)
                 .onSuccess { changes ->
                     val summary = if (changes.isNotEmpty()) {
@@ -313,7 +411,7 @@ class OverviewViewModel @Inject constructor(
     }
 
     fun onDismissAdaptiveRecommendation(recommendation: AdaptiveRecommendation) {
-        viewModelScope.launch {
+        launchGuarded("dismiss_rec_${recommendation.signature}") {
             overviewRepository.dismissAdaptiveRecommendation(recommendation)
                 .onSuccess {
                     localControls.update { it.copy(statusMessage = "Рекомендация отклонена.") }

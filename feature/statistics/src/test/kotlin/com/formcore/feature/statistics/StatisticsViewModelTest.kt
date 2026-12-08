@@ -256,11 +256,11 @@ class StatisticsViewModelTest {
     @Test
     fun `initial state loads real completed stats and filters periods accurately`() = runTest {
         val repo = FakeStatisticsRepository(sampleSnapshot())
-        val vm = StatisticsViewModel(repo, FakeSettingsRepository()).apply {
+        val vm = StatisticsViewModel(repo, FakeSettingsRepository(), mainDispatcherRule.testDispatcher).apply {
             nowProvider = { today }
             nowMsProvider = { nowMs }
         }
-        val job = launch { vm.uiState.collect {} }
+        val job = backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
 
         val state30d = vm.uiState.value
@@ -283,11 +283,11 @@ class StatisticsViewModelTest {
     @Test
     fun `selecting bodyweight-only exercise switches progression metric away from weight`() = runTest {
         val repo = FakeStatisticsRepository(sampleSnapshot())
-        val vm = StatisticsViewModel(repo, FakeSettingsRepository()).apply {
+        val vm = StatisticsViewModel(repo, FakeSettingsRepository(), mainDispatcherRule.testDispatcher).apply {
             nowProvider = { today }
             nowMsProvider = { nowMs }
         }
-        val job = launch { vm.uiState.collect {} }
+        val job = backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
 
         assertEquals(ExerciseProgressMetric.WEIGHT, vm.uiState.value.selectedProgressMetric)
@@ -306,11 +306,11 @@ class StatisticsViewModelTest {
     @Test
     fun `history filtering, session inspection and delete confirmation update repository`() = runTest {
         val repo = FakeStatisticsRepository(sampleSnapshot())
-        val vm = StatisticsViewModel(repo, FakeSettingsRepository()).apply {
+        val vm = StatisticsViewModel(repo, FakeSettingsRepository(), mainDispatcherRule.testDispatcher).apply {
             nowProvider = { today }
             nowMsProvider = { nowMs }
         }
-        val job = launch { vm.uiState.collect {} }
+        val job = backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
 
         vm.onSelectSubTab(StatisticsSubTab.HISTORY)
@@ -340,11 +340,11 @@ class StatisticsViewModelTest {
     @Test
     fun `accepting adaptive recommendation records decision and sets status message`() = runTest {
         val repo = FakeStatisticsRepository(sampleSnapshot())
-        val vm = StatisticsViewModel(repo, FakeSettingsRepository()).apply {
+        val vm = StatisticsViewModel(repo, FakeSettingsRepository(), mainDispatcherRule.testDispatcher).apply {
             nowProvider = { today }
             nowMsProvider = { nowMs }
         }
-        val job = launch { vm.uiState.collect {} }
+        val job = backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
 
         val rec = AdaptiveRecommendation(
@@ -372,11 +372,11 @@ class StatisticsViewModelTest {
     @Test
     fun `editing completed strength and sport sessions updates state while rejecting in-progress drafts`() = runTest {
         val repo = FakeStatisticsRepository(sampleSnapshot())
-        val vm = StatisticsViewModel(repo, FakeSettingsRepository()).apply {
+        val vm = StatisticsViewModel(repo, FakeSettingsRepository(), mainDispatcherRule.testDispatcher).apply {
             nowProvider = { today }
             nowMsProvider = { nowMs }
         }
-        val job = launch { vm.uiState.collect {} }
+        val job = backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
 
         val draft = repo.flow.value.workoutSessions.first { it.id == "s_draft" }

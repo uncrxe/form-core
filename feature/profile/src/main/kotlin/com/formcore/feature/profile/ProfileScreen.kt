@@ -1,6 +1,15 @@
 package com.formcore.feature.profile
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,6 +38,7 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.FitnessCenter
@@ -48,11 +58,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,15 +79,26 @@ import com.formcore.core.designsystem.FormCompactDialog
 import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
-import com.formcore.core.designsystem.LocalReducedMotion
+import com.formcore.core.designsystem.LocalAnimationMode
 import com.formcore.core.designsystem.TabularMetricStyle
+import com.formcore.core.designsystem.allowsFullMotion
 import com.formcore.core.designsystem.formBottomNavContentPadding
+import com.formcore.core.designsystem.isOff
 import com.formcore.core.designsystem.miuixOverscroll
+import com.formcore.core.designsystem.pressScale
+import com.formcore.core.designsystem.staggeredAppear
 import com.formcore.core.domain.EquipmentPreset
 import com.formcore.core.domain.ProfileEngine
 import com.formcore.core.domain.ProfileLiftKey
 import com.formcore.core.domain.ProfileLiftProgressionSummary
 import com.formcore.core.model.WeightUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -84,8 +109,50 @@ fun ProfileScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = FormTheme.colors
+    val animationMode = LocalAnimationMode.current
+    val context = LocalContext.current
+    val ioScope = rememberCoroutineScope()
     val unit = state.settings.weightUnit
     val unitLabel = ProfileEngine.weightUnitLabelRu(unit)
+
+    val createBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        viewModel.exportBackupJson { rawJson ->
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val stream = context.contentResolver.openOutputStream(uri, "wt")
+                        ?: context.contentResolver.openOutputStream(uri)
+                        ?: error("Не удалось открыть выбранный файл для записи.")
+                    stream.use { output ->
+                        output.write(rawJson.toByteArray(Charsets.UTF_8))
+                        output.flush()
+                    }
+                }
+            }
+        }
+    }
+
+    val openBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        ioScope.launch {
+            val readResult = withContext(Dispatchers.IO) {
+                runCatching {
+                    val stream = context.contentResolver.openInputStream(uri)
+                        ?: error("Не удалось открыть выбранный файл.")
+                    stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                }
+            }
+            readResult
+                .onSuccess(viewModel::onBackupFileSelected)
+                .onFailure { err ->
+                    viewModel.onBackupIoError(err.message ?: "Ошибка чтения файла резервной копии.")
+                }
+        }
+    }
 
     Box(
         modifier = modifier
@@ -106,10 +173,12 @@ fun ProfileScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // Header
-            item(key = "header") {
+            item(key = "header", contentType = "profile_header") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .animateItem()
+                        .staggeredAppear(0, key = "profile_hdr")
                         .padding(horizontal = 2.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
@@ -124,6 +193,7 @@ fun ProfileScreen(
 
                     Surface(
                         onClick = viewModel::onOpenEditProfile,
+                        modifier = Modifier.pressScale(targetScale = 0.96f),
                         shape = RoundedCornerShape(12.dp),
                         color = colors.surfaceElevated,
                         border = BorderStroke(1.dp, colors.borderElevated),
@@ -151,8 +221,20 @@ fun ProfileScreen(
             }
 
             // Status Notice Banner
-            item(key = "notice") {
-                AnimatedVisibility(visible = state.statusNotice != null) {
+            item(key = "notice", contentType = "profile_notice") {
+                AnimatedVisibility(
+                    visible = state.statusNotice != null,
+                    enter = when {
+                        animationMode.isOff -> EnterTransition.None
+                        !animationMode.allowsFullMotion -> fadeIn(FormMotion.enterTween(160))
+                        else -> fadeIn(FormMotion.enterTween(180)) + expandVertically(FormMotion.enterTween(200))
+                    },
+                    exit = when {
+                        animationMode.isOff -> ExitTransition.None
+                        !animationMode.allowsFullMotion -> fadeOut(FormMotion.exitTween(110))
+                        else -> fadeOut(FormMotion.exitTween(130)) + shrinkVertically(FormMotion.exitTween(160))
+                    },
+                ) {
                     val notice = state.statusNotice
                     if (notice != null) {
                         val isError = notice.type == ProfileNoticeType.ERROR
@@ -201,8 +283,13 @@ fun ProfileScreen(
             }
 
             // Athlete Bio Card
-            item(key = "bio_card") {
-                FormSurfaceCard(contentPadding = 18.dp) {
+            item(key = "bio_card", contentType = "profile_bio") {
+                FormSurfaceCard(
+                    modifier = Modifier
+                        .animateItem()
+                        .staggeredAppear(1, key = "profile_bio"),
+                    contentPadding = 18.dp,
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -321,28 +408,37 @@ fun ProfileScreen(
             }
 
             // Equipment Entrances
-            item(key = "personal_config_header") {
+            item(key = "personal_config_header", contentType = "profile_section_label") {
                 Text(
                     text = "Инвентарь",
                     color = colors.textSecondary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 4.dp),
+                    modifier = Modifier
+                        .animateItem()
+                        .staggeredAppear(2, key = "profile_cfg")
+                        .padding(horizontal = 4.dp),
                 )
             }
 
-            item(key = "equipment_card") {
+            item(key = "equipment_card", contentType = "profile_equipment") {
                 EquipmentEntranceCard(
                     activeCount = state.activeEquipmentCount,
                     preset = state.activeEquipmentPreset,
                     onClick = viewModel::onOpenEquipment,
+                    modifier = Modifier
+                        .animateItem()
+                        .staggeredAppear(2, key = "profile_eq"),
                 )
             }
 
             // Body Measurements & Wellbeing Check-ins Row
-            item(key = "tracking_row") {
+            item(key = "tracking_row", contentType = "profile_trackers") {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateItem()
+                        .staggeredAppear(3, key = "profile_track"),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     val latestMeas = state.bodyMeasurements.firstOrNull()
@@ -380,19 +476,27 @@ fun ProfileScreen(
             }
 
             // Working Weight Progression (Bench / Squat / Deadlift / Pullups)
-            item(key = "lift_progression") {
+            item(key = "lift_progression", contentType = "profile_lift_chart") {
                 LiftProgressionCard(
                     selectedLift = state.selectedLift,
                     progression = state.liftProgression,
                     unit = unit,
                     onSelectLift = viewModel::onSelectLift,
                     onOpenDetails = viewModel::onOpenDetailedProgress,
+                    modifier = Modifier
+                        .animateItem()
+                        .staggeredAppear(4, key = "profile_lift"),
                 )
             }
 
             // Overall Activity & Real Lifetime Stats
-            item(key = "overall_activity") {
-                FormSurfaceCard(contentPadding = 16.dp) {
+            item(key = "overall_activity", contentType = "profile_lifetime_stats") {
+                FormSurfaceCard(
+                    modifier = Modifier
+                        .animateItem()
+                        .staggeredAppear(5, key = "profile_stats"),
+                    contentPadding = 16.dp,
+                ) {
                     Text(
                         text = "ОБЩАЯ СТАТИСТИКА АКТИВНОСТИ",
                         color = colors.textSecondary,
@@ -452,14 +556,21 @@ fun ProfileScreen(
             }
 
             // App Settings Entrance
-            item(key = "settings_entrance") {
-                FormSurfaceCard(contentPadding = 12.dp) {
+            item(key = "settings_entrance", contentType = "profile_settings_link") {
+                FormSurfaceCard(
+                    modifier = Modifier
+                        .animateItem()
+                        .staggeredAppear(6, key = "profile_settings"),
+                    contentPadding = 12.dp,
+                ) {
                     Surface(
                         onClick = viewModel::onOpenSettings,
                         shape = RoundedCornerShape(16.dp),
                         color = colors.surfaceElevated,
                         border = BorderStroke(1.dp, colors.borderElevated),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .pressScale(targetScale = 0.985f),
                     ) {
                         Row(
                             modifier = Modifier
@@ -536,8 +647,15 @@ fun ProfileScreen(
             settings = state.settings,
             searchQuery = state.settingsSearchQuery,
             storageHealth = state.storageHealth,
+            isBackupBusy = state.isBackupBusy,
             onSearchChange = viewModel::onUpdateSettingsSearch,
             onUpdateSettings = viewModel::onUpdateSettings,
+            onExportBackup = {
+                createBackupLauncher.launch(viewModel.suggestedBackupFileName())
+            },
+            onImportBackup = {
+                openBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+            },
             onRequestReset = viewModel::onRequestResetAllData,
             onDismiss = viewModel::onDismissSettings,
         )
@@ -571,6 +689,60 @@ fun ProfileScreen(
             onSave = viewModel::onSaveWellbeingCheckin,
             onDismiss = viewModel::onDismissWellbeingSheet,
         )
+    }
+
+    state.pendingBackupImport?.let { pending ->
+        val summary = pending.summary
+        val formattedDate = Instant.ofEpochMilli(summary.exportedAtMs)
+            .atZone(ZoneId.systemDefault())
+            .format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm", Locale.getDefault()))
+
+        FormCompactDialog(
+            onDismissRequest = viewModel::onDismissPendingBackupImport,
+            title = "Восстановить из копии?",
+            icon = Icons.Rounded.Download,
+            iconTint = colors.mintPrimary,
+            buttons = {
+                TextButton(
+                    onClick = viewModel::onDismissPendingBackupImport,
+                    enabled = !state.isBackupBusy,
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.textSecondary),
+                ) {
+                    Text(text = "Отмена", fontWeight = FontWeight.SemiBold)
+                }
+                TextButton(
+                    onClick = viewModel::onConfirmBackupImport,
+                    enabled = !state.isBackupBusy,
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.mintPrimary),
+                ) {
+                    Text(text = "Восстановить", fontWeight = FontWeight.Bold)
+                }
+            },
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "SHA-256 проверка пройдена. Копия от $formattedDate (схема БД v${summary.dbSchemaVersion}).",
+                    color = colors.textPrimary,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                )
+                Text(
+                    text = "Содержит: ${summary.workoutSessionsCount} трен., ${summary.programsCount} прогр., " +
+                        "${summary.sportSessionsCount} спорт, ${summary.measurementsCount} замеров, " +
+                        "${summary.checkinsCount} чек-инов" +
+                        if (summary.hasActiveDraft) ", активный черновик" else "",
+                    color = colors.textSecondary,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                )
+                Text(
+                    text = "Текущие данные перед заменой будут автоматически сохранены в локальную страховочную копию.",
+                    color = colors.textMuted,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                )
+            }
+        }
     }
 
     if (state.isResetConfirmOpen) {
@@ -644,11 +816,14 @@ private fun EquipmentEntranceCard(
     activeCount: Int,
     preset: EquipmentPreset,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = FormTheme.colors
     FormSurfaceCard(
         contentPadding = 16.dp,
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = modifier
+            .pressScale(targetScale = 0.985f)
+            .clickable(onClick = onClick),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -721,7 +896,9 @@ private fun QuickTrackerCard(
 ) {
     val colors = FormTheme.colors
     FormSurfaceCard(
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = modifier
+            .pressScale(targetScale = 0.975f)
+            .clickable(onClick = onClick),
         contentPadding = 14.dp,
         shape = RoundedCornerShape(20.dp),
     ) {
@@ -780,9 +957,10 @@ private fun LiftProgressionCard(
     unit: WeightUnit,
     onSelectLift: (ProfileLiftKey) -> Unit,
     onOpenDetails: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = FormTheme.colors
-    val reducedMotion = LocalReducedMotion.current
+    val animationMode = LocalAnimationMode.current
     val unitLabel = ProfileEngine.weightUnitLabelRu(unit)
 
     val bestWeightKg = progression.bestWeightKg
@@ -796,7 +974,7 @@ private fun LiftProgressionCard(
         else -> "Пока нет рекорда"
     }
 
-    FormSurfaceCard(contentPadding = 16.dp) {
+    FormSurfaceCard(modifier = modifier, contentPadding = 16.dp) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -851,6 +1029,7 @@ private fun LiftProgressionCard(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(10.dp))
+                            .pressScale(targetScale = 0.96f)
                             .clickable { onSelectLift(lift) },
                         shape = RoundedCornerShape(10.dp),
                         color = if (isSelected) colors.navActivePill else Color.Transparent,
@@ -888,7 +1067,9 @@ private fun LiftProgressionCard(
                 shape = RoundedCornerShape(16.dp),
                 color = colors.surfaceElevated,
                 border = BorderStroke(1.dp, colors.borderElevated),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pressScale(targetScale = 0.985f),
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(
@@ -933,7 +1114,7 @@ private fun LiftProgressionCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.Bottom,
                     ) {
-                        recentPoints.forEach { pt ->
+                        recentPoints.forEachIndexed { idx, pt ->
                             val rawVal = if (progression.useRepsChart) {
                                 pt.maxReps.toDouble()
                             } else {
@@ -945,6 +1126,15 @@ private fun LiftProgressionCard(
                                 String.format(java.util.Locale.US, "%.1f", rawVal)
                             }
                             val fraction = max(0.18f, (rawVal / maxVal).toFloat().coerceIn(0f, 1f))
+                            val animFraction by animateFloatAsState(
+                                targetValue = fraction,
+                                animationSpec = FormMotion.tweenFor(
+                                    mode = animationMode,
+                                    durationMs = 340,
+                                    delayMs = idx.coerceAtMost(5) * 35,
+                                ),
+                                label = "profileLiftBar_$idx",
+                            )
 
                             Column(
                                 modifier = Modifier
@@ -969,7 +1159,11 @@ private fun LiftProgressionCard(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .fillMaxHeight(fraction)
+                                            .fillMaxHeight()
+                                            .graphicsLayer {
+                                                scaleY = animFraction.coerceIn(0.18f, 1f)
+                                                transformOrigin = TransformOrigin(0.5f, 1f)
+                                            }
                                             .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
                                             .background(colors.mintPrimary),
                                     )

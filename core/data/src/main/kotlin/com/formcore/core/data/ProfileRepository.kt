@@ -1,6 +1,12 @@
 package com.formcore.core.data
 
 import com.formcore.core.database.DatabaseResetGateway
+import com.formcore.core.database.DatabaseSafetyBackupGateway
+import com.formcore.core.database.DatabaseTransactionRunner
+import com.formcore.core.database.FormDatabase
+import com.formcore.core.database.NoOpDatabaseSafetyBackupGateway
+import com.formcore.core.database.NoOpDatabaseTransactionRunner
+import com.formcore.core.database.dao.ActiveWorkoutDraftDao
 import com.formcore.core.database.dao.ActivityDayDao
 import com.formcore.core.database.dao.ExerciseCatalogDao
 import com.formcore.core.database.dao.ProfileDetailsDao
@@ -9,19 +15,29 @@ import com.formcore.core.database.dao.UserProfileDao
 import com.formcore.core.database.dao.WeeklyScheduleDao
 import com.formcore.core.database.dao.WorkoutProgramDao
 import com.formcore.core.database.dao.WorkoutSessionDao
+import com.formcore.core.database.entity.ActiveWorkoutDraftEntity
+import com.formcore.core.database.entity.CustomActivityDayEntity
+import com.formcore.core.database.entity.FavoriteExerciseEntity
+import com.formcore.core.database.mapper.toCustomEntity
 import com.formcore.core.database.mapper.toDomain
 import com.formcore.core.database.mapper.toEntity
+import com.formcore.core.datastore.BackupPreferencesSnapshot
 import com.formcore.core.datastore.ProfilePreferencesGateway
+import com.formcore.core.domain.BackupInspectionSummary
 import com.formcore.core.domain.DateUtils
 import com.formcore.core.domain.EquipmentPreset
+import com.formcore.core.domain.FormBackupCodec
+import com.formcore.core.domain.FormBackupPayload
 import com.formcore.core.domain.ProfileEngine
 import com.formcore.core.model.AppSettings
 import com.formcore.core.model.BodyMeasurement
 import com.formcore.core.model.CalendarDayStatus
+import com.formcore.core.model.DEFAULT_EQUIPMENT_LIST
 import com.formcore.core.model.DEFAULT_WEEKLY_SCHEDULE
 import com.formcore.core.model.EMPTY_USER_FITNESS_PARAMETERS
 import com.formcore.core.model.EquipmentItem
 import com.formcore.core.model.ExerciseLibraryItem
+import com.formcore.core.model.RestTimerState
 import com.formcore.core.model.SportSession
 import com.formcore.core.model.UserFitnessParameters
 import com.formcore.core.model.UserProfile
@@ -32,12 +48,15 @@ import com.formcore.core.model.WorkoutSession
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
 data class StorageHealthSummary(
-    val schemaVersion: Int = 2,
+    val schemaVersion: Int = FormDatabase.SCHEMA_VERSION,
     val workoutSessionsCount: Int = 0,
     val programsCount: Int = 0,
     val sportSessionsCount: Int = 0,
@@ -71,6 +90,9 @@ interface ProfileRepository {
     suspend fun updateSettings(transform: (AppSettings) -> AppSettings): Result<Unit>
     suspend fun saveBodyMeasurement(measurement: BodyMeasurement): Result<BodyMeasurement>
     suspend fun saveWellbeingCheckin(checkin: WellbeingCheckin): Result<WellbeingCheckin>
+    suspend fun exportBackupJson(): Result<String>
+    suspend fun inspectBackupJson(rawJson: String): Result<BackupInspectionSummary>
+    suspend fun importBackupJson(rawJson: String): Result<BackupInspectionSummary>
     suspend fun resetAllData(): Result<Unit>
 }
 
@@ -108,7 +130,15 @@ class DefaultProfileRepository @Inject constructor(
     private val preferencesGateway: ProfilePreferencesGateway,
     private val databaseResetGateway: DatabaseResetGateway,
     private val reminderCoordinator: ReminderCoordinator = NoOpReminderCoordinator,
+    private val activeWorkoutDraftDao: ActiveWorkoutDraftDao? = null,
+    private val transactionRunner: DatabaseTransactionRunner = NoOpDatabaseTransactionRunner,
+    private val safetyBackupGateway: DatabaseSafetyBackupGateway = NoOpDatabaseSafetyBackupGateway,
 ) : ProfileRepository {
+
+    private val backupJson = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
 
     override fun observeProfileWorkspace(): Flow<ProfileWorkspaceSnapshot> {
         val metaFlow = combine(
@@ -126,7 +156,7 @@ class DefaultProfileRepository @Inject constructor(
         }
 
         val activityFlow = combine(
-            workoutSessionDao.observeAllSessions(),
+            workoutSessionDao.observeCompletedSessions(),
             sportSessionDao.observeAllSportSessions(),
             workoutProgramDao.observeProgramsWithDays(),
             weeklyScheduleDao.observeWeeklySchedule(),
@@ -172,7 +202,7 @@ class DefaultProfileRepository @Inject constructor(
                 bodyMeasurements = logs.measurements,
                 customExercises = logs.customExercises,
                 storageHealth = StorageHealthSummary(
-                    schemaVersion = 2,
+                    schemaVersion = FormDatabase.SCHEMA_VERSION,
                     workoutSessionsCount = activity.workouts.size,
                     programsCount = activity.programs.size,
                     sportSessionsCount = activity.sports.size,
@@ -188,67 +218,73 @@ class DefaultProfileRepository @Inject constructor(
         profile: UserProfile,
         syncToParameters: Boolean,
     ): Result<Unit> = runCatching {
-        val existing = userProfileDao.observeProfile().firstOrNull()?.toDomain()
-        val normalized = profile.copy(
-            name = profile.name.trim(),
-            age = profile.age.coerceAtLeast(0),
-            heightCm = profile.heightCm.coerceAtLeast(0),
-            weightKg = profile.weightKg.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0,
-            fitnessGoal = profile.fitnessGoal.trim().ifBlank { "Развитие мышц" },
-            experienceLevel = profile.experienceLevel.trim().ifBlank { "Средний" },
-            streakDays = existing?.streakDays ?: profile.streakDays,
-            trainingExperienceMonths = profile.trainingExperienceMonths ?: existing?.trainingExperienceMonths,
-            priorSports = if (profile.priorSports.isNotEmpty()) profile.priorSports else (existing?.priorSports ?: emptyList()),
-        )
-        userProfileDao.upsertProfile(normalized.toEntity())
-
-        if (syncToParameters) {
-            val currentParams = profileDetailsDao.observeFitnessParameters().firstOrNull()?.toDomain()
-                ?: EMPTY_USER_FITNESS_PARAMETERS
-            val syncedParams = currentParams.copy(
-                goal = normalized.fitnessGoal.ifBlank { currentParams.goal },
-                level = normalized.experienceLevel.ifBlank { currentParams.level },
-                trainingExperienceMonths = normalized.trainingExperienceMonths ?: currentParams.trainingExperienceMonths,
+        transactionRunner.runInTransaction {
+            val existing = userProfileDao.observeProfile().firstOrNull()?.toDomain()
+            val normalized = profile.copy(
+                name = profile.name.trim(),
+                age = profile.age.coerceAtLeast(0),
+                heightCm = profile.heightCm.coerceAtLeast(0),
+                weightKg = profile.weightKg.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0,
+                fitnessGoal = profile.fitnessGoal.trim().ifBlank { "Развитие мышц" },
+                experienceLevel = profile.experienceLevel.trim().ifBlank { "Средний" },
+                streakDays = existing?.streakDays ?: profile.streakDays,
+                trainingExperienceMonths = profile.trainingExperienceMonths ?: existing?.trainingExperienceMonths,
+                priorSports = if (profile.priorSports.isNotEmpty()) profile.priorSports else (existing?.priorSports ?: emptyList()),
             )
-            profileDetailsDao.upsertFitnessParameters(syncedParams.toEntity())
+            userProfileDao.upsertProfile(normalized.toEntity())
+
+            if (syncToParameters) {
+                val currentParams = profileDetailsDao.observeFitnessParameters().firstOrNull()?.toDomain()
+                    ?: EMPTY_USER_FITNESS_PARAMETERS
+                val syncedParams = currentParams.copy(
+                    goal = normalized.fitnessGoal.ifBlank { currentParams.goal },
+                    level = normalized.experienceLevel.ifBlank { currentParams.level },
+                    trainingExperienceMonths = normalized.trainingExperienceMonths ?: currentParams.trainingExperienceMonths,
+                )
+                profileDetailsDao.upsertFitnessParameters(syncedParams.toEntity())
+            }
         }
     }
 
     override suspend fun saveUserParameters(params: UserFitnessParameters): Result<Unit> = runCatching {
-        val clean = params.copy(
-            goal = params.goal.trim(),
-            level = params.level.trim(),
-            location = params.location.trim(),
-            daysPerWeek = params.daysPerWeek.coerceIn(0, 7),
-            durationMinutes = params.durationMinutes.coerceIn(0, 180),
-            excludedExercises = params.excludedExercises.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
-            healthRestrictions = params.healthRestrictions.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
-            notes = params.notes?.trim()?.takeIf { it.isNotEmpty() },
-        )
-        profileDetailsDao.upsertFitnessParameters(clean.toEntity())
+        transactionRunner.runInTransaction {
+            val clean = params.copy(
+                goal = params.goal.trim(),
+                level = params.level.trim(),
+                location = params.location.trim(),
+                daysPerWeek = params.daysPerWeek.coerceIn(0, 7),
+                durationMinutes = params.durationMinutes.coerceIn(0, 180),
+                excludedExercises = params.excludedExercises.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
+                healthRestrictions = params.healthRestrictions.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
+                notes = params.notes?.trim()?.takeIf { it.isNotEmpty() },
+            )
+            profileDetailsDao.upsertFitnessParameters(clean.toEntity())
 
-        val existingProfile = userProfileDao.observeProfile().firstOrNull()?.toDomain() ?: UserProfile()
-        val updatedProfile = existingProfile.copy(
-            fitnessGoal = clean.goal.ifBlank { existingProfile.fitnessGoal },
-            experienceLevel = clean.level.ifBlank { existingProfile.experienceLevel },
-            trainingExperienceMonths = clean.trainingExperienceMonths ?: existingProfile.trainingExperienceMonths,
-            priorSports = if (clean.priorSports.isNotEmpty()) clean.priorSports else existingProfile.priorSports,
-        )
-        userProfileDao.upsertProfile(updatedProfile.toEntity())
+            val existingProfile = userProfileDao.observeProfile().firstOrNull()?.toDomain() ?: UserProfile()
+            val updatedProfile = existingProfile.copy(
+                fitnessGoal = clean.goal.ifBlank { existingProfile.fitnessGoal },
+                experienceLevel = clean.level.ifBlank { existingProfile.experienceLevel },
+                trainingExperienceMonths = clean.trainingExperienceMonths ?: existingProfile.trainingExperienceMonths,
+                priorSports = if (clean.priorSports.isNotEmpty()) clean.priorSports else existingProfile.priorSports,
+            )
+            userProfileDao.upsertProfile(updatedProfile.toEntity())
+        }
     }
 
     override suspend fun saveEquipmentList(items: List<EquipmentItem>): Result<Unit> = runCatching {
         val normalized = ProfileEngine.mergeEquipmentWithDefaults(items)
-        profileDetailsDao.clearEquipment()
-        profileDetailsDao.upsertEquipment(normalized.map { it.toEntity() })
+        transactionRunner.runInTransaction {
+            profileDetailsDao.replaceEquipmentTransactional(normalized.map { it.toEntity() })
+        }
     }
 
     override suspend fun applyEquipmentPreset(preset: EquipmentPreset): Result<List<EquipmentItem>> = runCatching {
-        val current = profileDetailsDao.observeEquipment().firstOrNull()?.map { it.toDomain() }.orEmpty()
-        val updated = ProfileEngine.applyEquipmentPreset(current, preset)
-        profileDetailsDao.clearEquipment()
-        profileDetailsDao.upsertEquipment(updated.map { it.toEntity() })
-        updated
+        transactionRunner.runInTransaction {
+            val current = profileDetailsDao.observeEquipment().firstOrNull()?.map { it.toDomain() }.orEmpty()
+            val updated = ProfileEngine.applyEquipmentPreset(current, preset)
+            profileDetailsDao.replaceEquipmentTransactional(updated.map { it.toEntity() })
+            updated
+        }
     }
 
     override suspend fun updateSettings(transform: (AppSettings) -> AppSettings): Result<Unit> = runCatching {
@@ -298,9 +334,184 @@ class DefaultProfileRepository @Inject constructor(
         normalized
     }
 
+    override suspend fun exportBackupJson(): Result<String> = runCatching {
+        val prefsSnapshot = preferencesGateway.exportPreferencesForBackup()
+        val activeDraftFromDao = activeWorkoutDraftDao?.getActiveDraftSnapshot()?.sessionJson?.takeIf { it.isNotBlank() }?.let { raw ->
+            try {
+                backupJson.decodeFromString<WorkoutSession>(raw)
+            } catch (_: SerializationException) {
+                null
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+        }
+        val activeDraftFromPrefs = prefsSnapshot.activeDraftJson?.takeIf { it.isNotBlank() }?.let { raw ->
+            try {
+                backupJson.decodeFromString<WorkoutSession>(raw)
+            } catch (_: SerializationException) {
+                null
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+        }
+        val activeRestTimer = prefsSnapshot.activeRestTimerJson?.takeIf { it.isNotBlank() }?.let { raw ->
+            try {
+                backupJson.decodeFromString<RestTimerState>(raw)
+            } catch (_: SerializationException) {
+                null
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+        }
+        val payload = FormBackupPayload(
+            userProfile = userProfileDao.observeProfile().firstOrNull()?.toDomain(),
+            userParameters = profileDetailsDao.observeFitnessParameters().firstOrNull()?.toDomain(),
+            equipmentList = profileDetailsDao.observeEquipment().firstOrNull().orEmpty().map { it.toDomain() },
+            workoutPrograms = workoutProgramDao.getProgramsWithDaysSnapshot().map { it.toDomain() },
+            workoutSessions = workoutSessionDao.getCompletedSessionsSnapshot().map { it.toDomain() },
+            activeDraft = activeDraftFromDao ?: activeDraftFromPrefs,
+            activeRestTimer = activeRestTimer,
+            sportSessions = sportSessionDao.observeAllSportSessions().firstOrNull().orEmpty().map { it.toDomain() },
+            weeklySchedule = weeklyScheduleDao.observeWeeklySchedule().firstOrNull().orEmpty().map { it.toDomain() },
+            customActivityDays = activityDayDao.observeCustomActivityDays().firstOrNull().orEmpty()
+                .associate { it.dateStr to it.status },
+            wellbeingCheckins = profileDetailsDao.observeWellbeingCheckins().firstOrNull().orEmpty().map { it.toDomain() },
+            bodyMeasurements = profileDetailsDao.observeBodyMeasurements().firstOrNull().orEmpty().map { it.toDomain() },
+            adaptiveHistory = profileDetailsDao.observeAdaptiveHistory().firstOrNull().orEmpty().map { it.toDomain() },
+            customExercises = exerciseCatalogDao.observeCustomExercises().firstOrNull().orEmpty().map { it.toDomain() },
+            favoriteExerciseIds = exerciseCatalogDao.observeFavoriteExerciseIds().firstOrNull().orEmpty(),
+            appSettings = prefsSnapshot.settings,
+            programPlans = prefsSnapshot.programPlans,
+            activeDirection = prefsSnapshot.activeDirection,
+            anatomyResetTimeMs = prefsSnapshot.anatomyResetTimeMs,
+        )
+        FormBackupCodec.encode(
+            payload = payload,
+            dbSchemaVersion = FormDatabase.SCHEMA_VERSION,
+        )
+    }
+
+    override suspend fun inspectBackupJson(rawJson: String): Result<BackupInspectionSummary> =
+        FormBackupCodec.decodeAndValidate(
+            rawJson = rawJson,
+            maxSupportedDbSchemaVersion = FormDatabase.SCHEMA_VERSION,
+        ).map { it.summary }
+
+    override suspend fun importBackupJson(rawJson: String): Result<BackupInspectionSummary> = runCatching {
+        val validated = FormBackupCodec.decodeAndValidate(
+            rawJson = rawJson,
+            maxSupportedDbSchemaVersion = FormDatabase.SCHEMA_VERSION,
+        ).getOrThrow()
+
+        // Capture physical + JSON safety snapshot of current user data BEFORE overwriting anything
+        safetyBackupGateway.capturePhysicalSafetyBackup("pre_import")
+        exportBackupJson().getOrNull()?.let { currentBackup ->
+            safetyBackupGateway.saveInternalAutoBackupJson(currentBackup, "pre_import")
+        }
+
+        val payload = validated.envelope.payload
+        val nowMs = System.currentTimeMillis()
+        transactionRunner.runInTransaction {
+            databaseResetGateway.clearAllTables()
+
+            payload.userProfile?.let { userProfileDao.upsertProfile(it.toEntity()) }
+            payload.userParameters?.let { profileDetailsDao.upsertFitnessParameters(it.toEntity()) }
+
+            val mergedEquipment = ProfileEngine.mergeEquipmentWithDefaults(payload.equipmentList)
+            profileDetailsDao.upsertEquipment(mergedEquipment.map { it.toEntity() })
+
+            val scheduleToRestore = payload.weeklySchedule.ifEmpty { DEFAULT_WEEKLY_SCHEDULE }
+            weeklyScheduleDao.upsertSchedule(scheduleToRestore.map { it.toEntity() })
+
+            payload.workoutPrograms.forEachIndexed { idx, program ->
+                val (progEntity, dayEntities) = program.toEntity(sortOrder = idx)
+                workoutProgramDao.saveProgramWithDays(progEntity, dayEntities)
+            }
+
+            if (payload.workoutSessions.isNotEmpty()) {
+                val sessionEntities = payload.workoutSessions.map { session ->
+                    session.copy(
+                        occurredAtEpochMs = session.occurredAtEpochMs
+                            ?: DateUtils.resolveCanonicalEpochMs(session.date, session.completedAt ?: session.startTimestamp),
+                    ).toEntity()
+                }
+                workoutSessionDao.upsertSessions(sessionEntities)
+            }
+
+            payload.activeDraft?.let { draft ->
+                val encodedDraft = backupJson.encodeToString(draft)
+                if (activeWorkoutDraftDao != null) {
+                    activeWorkoutDraftDao.upsertActiveDraft(
+                        ActiveWorkoutDraftEntity(
+                            id = 0,
+                            sessionId = draft.id,
+                            sessionJson = encodedDraft,
+                            updatedAtMs = draft.startTimestamp ?: nowMs,
+                        ),
+                    )
+                }
+            }
+
+            if (payload.sportSessions.isNotEmpty()) {
+                val sportEntities = payload.sportSessions.map { sport ->
+                    sport.copy(
+                        occurredAtEpochMs = sport.occurredAtEpochMs
+                            ?: DateUtils.resolveCanonicalEpochMs(sport.date, sport.completedAt),
+                    ).toEntity()
+                }
+                sportSessionDao.upsertSportSessions(sportEntities)
+            }
+
+            if (payload.customActivityDays.isNotEmpty()) {
+                activityDayDao.upsertDays(
+                    payload.customActivityDays.map { (dateStr, status) ->
+                        CustomActivityDayEntity(dateStr = dateStr, status = status)
+                    },
+                )
+            }
+
+            if (payload.wellbeingCheckins.isNotEmpty()) {
+                profileDetailsDao.upsertWellbeingCheckins(payload.wellbeingCheckins.map { it.toEntity() })
+            }
+            if (payload.bodyMeasurements.isNotEmpty()) {
+                profileDetailsDao.upsertBodyMeasurements(payload.bodyMeasurements.map { it.toEntity() })
+            }
+            if (payload.adaptiveHistory.isNotEmpty()) {
+                profileDetailsDao.upsertAdaptiveHistoryList(payload.adaptiveHistory.map { it.toEntity() })
+            }
+            if (payload.customExercises.isNotEmpty()) {
+                exerciseCatalogDao.upsertCustomExercises(payload.customExercises.map { it.toCustomEntity() })
+            }
+            if (payload.favoriteExerciseIds.isNotEmpty()) {
+                exerciseCatalogDao.upsertFavorites(
+                    payload.favoriteExerciseIds.mapIndexed { idx, id ->
+                        FavoriteExerciseEntity(exerciseId = id, addedAt = nowMs - idx)
+                    },
+                )
+            }
+        }
+
+        val draftJsonStr = payload.activeDraft?.let { backupJson.encodeToString(it) }
+        val restTimerJsonStr = payload.activeRestTimer?.let { backupJson.encodeToString(it) }
+        preferencesGateway.restorePreferencesFromBackup(
+            BackupPreferencesSnapshot(
+                settings = payload.appSettings,
+                programPlans = payload.programPlans,
+                activeDirection = payload.activeDirection,
+                anatomyResetTimeMs = payload.anatomyResetTimeMs,
+                activeDraftJson = draftJsonStr,
+                activeRestTimerJson = restTimerJsonStr,
+            ),
+        )
+        reminderCoordinator.syncScheduledReminders()
+        validated.summary
+    }
+
     override suspend fun resetAllData(): Result<Unit> = runCatching {
+        safetyBackupGateway.capturePhysicalSafetyBackup("pre_reset")
         databaseResetGateway.clearAllTables()
         preferencesGateway.resetAllPreferences()
         reminderCoordinator.cancelAllReminders()
     }
 }
+

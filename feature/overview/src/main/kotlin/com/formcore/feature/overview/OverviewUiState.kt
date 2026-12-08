@@ -1,5 +1,6 @@
 package com.formcore.feature.overview
 
+import androidx.compose.runtime.Immutable
 import com.formcore.core.domain.AdaptiveLoadAnalysis
 import com.formcore.core.model.AnnualCalendarData
 import com.formcore.core.model.AnnualCalendarSquare
@@ -15,6 +16,7 @@ import com.formcore.core.model.WorkoutProgram
 import com.formcore.core.model.WorkoutSession
 import java.time.LocalDate
 
+@Immutable
 sealed interface OverviewSheetState {
     data class SportSessionSheet(
         val defaultDateIso: String,
@@ -32,6 +34,7 @@ sealed interface OverviewSheetState {
     ) : OverviewSheetState
 }
 
+@Immutable
 data class OverviewUiState(
     val year: Int = LocalDate.now().year,
     val capitalizedToday: String = "",

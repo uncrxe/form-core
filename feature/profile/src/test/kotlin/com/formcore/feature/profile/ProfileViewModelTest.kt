@@ -3,8 +3,11 @@ package com.formcore.feature.profile
 import com.formcore.core.data.ProfileRepository
 import com.formcore.core.data.ProfileWorkspaceSnapshot
 import com.formcore.core.data.StorageHealthSummary
+import com.formcore.core.domain.BackupInspectionSummary
 import com.formcore.core.domain.EquipmentPreset
 import com.formcore.core.domain.ExerciseProgressMetric
+import com.formcore.core.domain.FormBackupCodec
+import com.formcore.core.domain.FormBackupPayload
 import com.formcore.core.domain.ProfileEngine
 import com.formcore.core.domain.ProfileLiftKey
 import com.formcore.core.model.AccentColorMode
@@ -123,6 +126,56 @@ class ProfileViewModelTest {
             return Result.success(saved)
         }
 
+        override suspend fun exportBackupJson(): Result<String> = runCatching {
+            val cur = flow.value
+            FormBackupCodec.encode(
+                payload = FormBackupPayload(
+                    userProfile = cur.userProfile,
+                    userParameters = cur.userParameters,
+                    equipmentList = cur.equipmentList,
+                    workoutPrograms = cur.programs,
+                    workoutSessions = cur.workoutSessions,
+                    sportSessions = cur.sportSessions,
+                    weeklySchedule = cur.weeklySchedule,
+                    customActivityDays = cur.rawActivityMap,
+                    wellbeingCheckins = cur.wellbeingCheckins,
+                    bodyMeasurements = cur.bodyMeasurements,
+                    customExercises = cur.customExercises,
+                    appSettings = cur.settings,
+                ),
+                dbSchemaVersion = 4,
+            )
+        }
+
+        override suspend fun inspectBackupJson(rawJson: String): Result<BackupInspectionSummary> =
+            FormBackupCodec.decodeAndValidate(rawJson, maxSupportedDbSchemaVersion = 4).map { it.summary }
+
+        override suspend fun importBackupJson(rawJson: String): Result<BackupInspectionSummary> = runCatching {
+            val decoded = FormBackupCodec.decodeAndValidate(rawJson, maxSupportedDbSchemaVersion = 4).getOrThrow()
+            val payload = decoded.envelope.payload
+            flow.value = ProfileWorkspaceSnapshot(
+                userProfile = payload.userProfile ?: UserProfile(),
+                userParameters = payload.userParameters ?: UserFitnessParameters(),
+                equipmentList = payload.equipmentList,
+                settings = payload.appSettings,
+                workoutSessions = payload.workoutSessions,
+                sportSessions = payload.sportSessions,
+                programs = payload.workoutPrograms,
+                weeklySchedule = payload.weeklySchedule,
+                rawActivityMap = payload.customActivityDays,
+                wellbeingCheckins = payload.wellbeingCheckins,
+                bodyMeasurements = payload.bodyMeasurements,
+                customExercises = payload.customExercises,
+                storageHealth = StorageHealthSummary(
+                    workoutSessionsCount = payload.workoutSessions.size,
+                    programsCount = payload.workoutPrograms.size,
+                    sportSessionsCount = payload.sportSessions.size,
+                    bodyMeasurementsCount = payload.bodyMeasurements.size,
+                ),
+            )
+            decoded.summary
+        }
+
         override suspend fun resetAllData(): Result<Unit> {
             resetAllCalled = true
             flow.value = ProfileWorkspaceSnapshot()
@@ -170,10 +223,13 @@ class ProfileViewModelTest {
 
     @Test
     fun `switching lift updates progression and detailed progress defaults pullups to REPS`() = runTest {
-        val vm = ProfileViewModel(ProfileUseCases(FakeProfileRepository(sampleSnapshot()))).apply {
+        val vm = ProfileViewModel(
+            ProfileUseCases(FakeProfileRepository(sampleSnapshot())),
+            mainDispatcherRule.testDispatcher,
+        ).apply {
             nowProvider = { LocalDate.of(2026, 11, 25) }
         }
-        val job = launch { vm.uiState.collect {} }
+        val job = backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
 
         assertEquals(ProfileLiftKey.BENCH, vm.uiState.value.selectedLift)
@@ -196,10 +252,10 @@ class ProfileViewModelTest {
     @Test
     fun `saving profile, parameters, equipment, measurements and settings updates state and emits notice`() = runTest {
         val repo = FakeProfileRepository(sampleSnapshot())
-        val vm = ProfileViewModel(ProfileUseCases(repo)).apply {
+        val vm = ProfileViewModel(ProfileUseCases(repo), mainDispatcherRule.testDispatcher).apply {
             nowProvider = { LocalDate.of(2026, 11, 25) }
         }
-        val job = launch { vm.uiState.collect {} }
+        val job = backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
 
         vm.onOpenEditProfile()
@@ -240,10 +296,10 @@ class ProfileViewModelTest {
     @Test
     fun `request and confirm reset clears workspace and closes sheets`() = runTest {
         val repo = FakeProfileRepository(sampleSnapshot())
-        val vm = ProfileViewModel(ProfileUseCases(repo)).apply {
+        val vm = ProfileViewModel(ProfileUseCases(repo), mainDispatcherRule.testDispatcher).apply {
             nowProvider = { LocalDate.of(2026, 11, 25) }
         }
-        val job = launch { vm.uiState.collect {} }
+        val job = backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
 
         vm.onOpenSettings()
@@ -269,10 +325,10 @@ class ProfileViewModelTest {
     @Test
     fun `notification toggles and custom reminderTime update settings cleanly`() = runTest {
         val repo = FakeProfileRepository(sampleSnapshot())
-        val vm = ProfileViewModel(ProfileUseCases(repo)).apply {
+        val vm = ProfileViewModel(ProfileUseCases(repo), mainDispatcherRule.testDispatcher).apply {
             nowProvider = { LocalDate.of(2026, 11, 25) }
         }
-        val job = launch { vm.uiState.collect {} }
+        val job = backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
 
         vm.onUpdateSettings {
@@ -290,6 +346,37 @@ class ProfileViewModelTest {
         assertFalse(s.workoutReminders)
         assertTrue(s.scheduledActivityReminders)
         assertEquals("07:45", s.reminderTime)
+
+        job.cancel()
+    }
+
+    @Test
+    fun `backup export, inspection preview, and import confirm restore state and handle invalid files`() = runTest {
+        val sourceRepo = FakeProfileRepository(sampleSnapshot())
+        val exported = sourceRepo.exportBackupJson().getOrThrow()
+
+        val emptyRepo = FakeProfileRepository(ProfileWorkspaceSnapshot())
+        val vm = ProfileViewModel(ProfileUseCases(emptyRepo), mainDispatcherRule.testDispatcher).apply {
+            nowProvider = { LocalDate.of(2026, 11, 25) }
+        }
+        val job = backgroundScope.launch { vm.uiState.collect {} }
+        runCurrent()
+
+        vm.onBackupFileSelected("corrupted json")
+        runCurrent()
+        assertNull(vm.uiState.value.pendingBackupImport)
+        assertEquals(ProfileNoticeType.ERROR, vm.uiState.value.statusNotice?.type)
+
+        vm.onBackupFileSelected(exported)
+        runCurrent()
+        assertNotNull(vm.uiState.value.pendingBackupImport)
+        assertEquals(1, vm.uiState.value.pendingBackupImport?.summary?.workoutSessionsCount)
+
+        vm.onConfirmBackupImport()
+        runCurrent()
+        assertNull(vm.uiState.value.pendingBackupImport)
+        assertEquals("Алексей", vm.uiState.value.userProfile.name)
+        assertEquals(ProfileNoticeType.SUCCESS, vm.uiState.value.statusNotice?.type)
 
         job.cancel()
     }

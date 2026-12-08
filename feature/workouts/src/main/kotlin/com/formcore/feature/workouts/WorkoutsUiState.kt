@@ -1,5 +1,7 @@
 package com.formcore.feature.workouts
 
+import androidx.compose.runtime.Immutable
+import com.formcore.core.domain.ExerciseProgressionRecommendation
 import com.formcore.core.domain.ExerciseSafetyDecision
 import com.formcore.core.domain.StartingWeightRecommendation
 import com.formcore.core.domain.WorkoutLaunchSafetyEvaluation
@@ -11,7 +13,6 @@ import com.formcore.core.model.EquipmentItem
 import com.formcore.core.model.ExerciseLibraryItem
 import com.formcore.core.model.ExerciseSet
 import com.formcore.core.model.PersonalRecordInfo
-import com.formcore.core.model.ProgramExerciseTemplate
 import com.formcore.core.model.ProgramStatus
 import com.formcore.core.model.ProgramWorkoutDay
 import com.formcore.core.model.RestTimerState
@@ -46,6 +47,7 @@ enum class WeightCommitResult {
     VETOED,
 }
 
+@Immutable
 data class CatalogFilterState(
     val searchQuery: String = "",
     val selectedCategoryRaw: String = "all",
@@ -57,6 +59,7 @@ data class CatalogFilterState(
     val showAdvancedFilters: Boolean = false,
 )
 
+@Immutable
 data class TodayPlanResolved(
     val dayName: String,
     val programName: String?,
@@ -85,6 +88,7 @@ sealed interface WorkoutsExternalRequest {
     ) : WorkoutsExternalRequest
 }
 
+@Immutable
 data class WorkoutLaunchPreviewState(
     val program: WorkoutProgram,
     val day: ProgramWorkoutDay,
@@ -92,14 +96,30 @@ data class WorkoutLaunchPreviewState(
     val weightRecommendations: Map<Int, StartingWeightRecommendation>,
     val showStalePainDialog: Boolean = false,
     val overrideDate: String? = null,
+    val progressionRecommendations: Map<Int, ExerciseProgressionRecommendation> = emptyMap(),
 )
 
+@Immutable
 data class ProgramManagementSheetState(
     val program: WorkoutProgram,
     val showChangeGoalDialog: Boolean = false,
     val showConfirmDelete: Boolean = false,
 )
 
+@Immutable
+data class WorkoutTimersUiState(
+    val activeDraftElapsedSeconds: Int = 0,
+    val restRemainingSeconds: Int = 0,
+)
+
+@Immutable
+data class WorkoutsRootOverlayState(
+    val isPlayerOpen: Boolean = false,
+    val isCompletionDialogOpen: Boolean = false,
+    val vibrateOnTimerEnd: Boolean = true,
+)
+
+@Immutable
 data class WorkoutsUiState(
     val isLoading: Boolean = true,
     val activeSubTab: WorkoutsMainSubTab = WorkoutsMainSubTab.PROGRAMS,
@@ -138,12 +158,10 @@ data class WorkoutsUiState(
     val managementSheet: ProgramManagementSheetState? = null,
     val launchPreview: WorkoutLaunchPreviewState? = null,
 
-    // Active Workout Player
+    // Active Workout Player (1 Hz timer ticks live separately in WorkoutTimersUiState)
     val appSettings: AppSettings = AppSettings(),
     val isPlayerOpen: Boolean = false,
     val activePlayerState: ActiveWorkoutPlayerUiState? = null,
-    val activeDraftElapsedSeconds: Int = 0,
-    val activeDraftRestRemainingSeconds: Int = 0,
     val pendingReplaceDraftRequest: Pair<WorkoutProgram, ProgramWorkoutDay>? = null,
     val pendingReplaceDraftOverrideDate: String? = null,
     val pendingReplaceQuickStartDate: String? = null,
@@ -159,6 +177,7 @@ data class WorkoutsUiState(
         get() = equipmentList.count { it.selected || it.owned == true }
 }
 
+@Immutable
 data class PendingWeightJumpConfirmation(
     val exerciseIndex: Int,
     val setIndex: Int,
@@ -170,19 +189,19 @@ data class PendingWeightJumpConfirmation(
     val advisories: List<String>,
 )
 
+@Immutable
 data class DeletedSetUndoState(
     val exerciseIndex: Int,
     val removedSet: ExerciseSet,
     val originalIndex: Int,
 )
 
+@Immutable
 data class ActiveWorkoutPlayerUiState(
     val session: WorkoutSession,
     val selectedExerciseIndex: Int = 0,
-    val elapsedSeconds: Int = 0,
     val isWorkoutTimerPaused: Boolean = false,
     val restTimer: RestTimerState? = null,
-    val restRemainingSeconds: Int = 0,
     val isRestTimerPaused: Boolean = false,
     val previousSetsByExerciseIndex: Map<Int, List<ExerciseSet>> = emptyMap(),
     val previewPersonalRecords: List<PersonalRecordInfo> = emptyList(),
@@ -197,6 +216,7 @@ data class ActiveWorkoutPlayerUiState(
     val showCancelConfirmDialog: Boolean = false,
     val finishErrorMessage: String? = null,
     val isSavingFinish: Boolean = false,
+    val recommendationsByExerciseIndex: Map<Int, ExerciseProgressionRecommendation> = emptyMap(),
 )
 
 sealed interface ActiveWorkoutEffect {
@@ -209,6 +229,7 @@ sealed interface ActiveWorkoutEffect {
     ) : ActiveWorkoutEffect
 }
 
+@Immutable
 data class ExerciseSafetyBannerInfo(
     val decision: ExerciseSafetyDecision,
     val startingWeight: StartingWeightRecommendation,
