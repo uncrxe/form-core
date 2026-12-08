@@ -5,6 +5,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -466,7 +467,7 @@ private fun TodayPlanCard(
 
     FormSurfaceCard(
         modifier = modifier.animateContentSize(
-            animationSpec = if (animationMode.isOff) snap() else FormMotion.SpringSoft,
+            animationSpec = if (animationMode.isOff) snap() else spring(dampingRatio = 0.85f, stiffness = 380f),
         ),
         contentPadding = 14.dp,
     ) {
