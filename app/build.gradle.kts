@@ -9,12 +9,12 @@ plugins {
 
 android {
     namespace = "com.formcore.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.formcore.app"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0.0"
 
@@ -23,32 +23,52 @@ android {
         }
     }
 
+    val releaseKeystorePath = (
+        System.getenv("ANDROID_KEYSTORE_PATH")
+            ?: System.getenv("KEYSTORE_PATH")
+            ?: providers.gradleProperty("RELEASE_KEYSTORE_PATH").orNull
+        )?.trim().orEmpty()
+    val releaseStorePassword = (
+        System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            ?: System.getenv("KEYSTORE_PASSWORD")
+            ?: providers.gradleProperty("RELEASE_KEYSTORE_PASSWORD").orNull
+        )?.trim().orEmpty()
+    val releaseKeyAlias = (
+        System.getenv("ANDROID_KEY_ALIAS")
+            ?: System.getenv("KEY_ALIAS")
+            ?: providers.gradleProperty("RELEASE_KEY_ALIAS").orNull
+        )?.trim().orEmpty()
+    val releaseKeyPassword = (
+        System.getenv("ANDROID_KEY_PASSWORD")
+            ?: System.getenv("KEY_PASSWORD")
+            ?: releaseStorePassword
+        ).trim()
+    val allowUnsignedRelease = providers.gradleProperty("allowUnsignedRelease")
+        .orNull
+        ?.equals("true", ignoreCase = true) == true
+    val hasCompleteReleaseSigning = releaseKeystorePath.isNotEmpty() &&
+        file(releaseKeystorePath).isFile &&
+        releaseStorePassword.isNotEmpty() &&
+        releaseKeyAlias.isNotEmpty() &&
+        releaseKeyPassword.isNotEmpty()
+
     signingConfigs {
         create("release") {
-            val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
-                ?: System.getenv("KEYSTORE_PATH")
-            if (!keystorePath.isNullOrBlank() && file(keystorePath).exists()) {
-                storeFile = file(keystorePath)
-                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                    ?: System.getenv("KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-                    ?: System.getenv("KEY_ALIAS")
-                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
-                    ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                    ?: System.getenv("KEYSTORE_PASSWORD")
+            if (hasCompleteReleaseSigning) {
+                storeFile = file(releaseKeystorePath)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
         }
     }
 
     buildTypes {
         release {
-            val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
-                ?: System.getenv("KEYSTORE_PATH")
-            val hasReleaseKeystore = !keystorePath.isNullOrBlank() && file(keystorePath).exists()
-            signingConfig = if (hasReleaseKeystore) {
+            signingConfig = if (hasCompleteReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
-                signingConfigs.getByName("debug")
+                null
             }
             isMinifyEnabled = true
             isShrinkResources = true
@@ -56,6 +76,21 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+        }
+    }
+
+    tasks.matching { task ->
+        task.name in setOf("packageRelease", "assembleRelease", "bundleRelease", "packageReleaseBundle")
+    }.configureEach {
+        doFirst {
+            if (!hasCompleteReleaseSigning && !allowUnsignedRelease) {
+                throw GradleException(
+                    "Release signing is not configured. Refusing to sign release build with debug keystore. " +
+                        "Provide ANDROID_KEYSTORE_PATH/KEYSTORE_PATH (existing file), " +
+                        "ANDROID_KEYSTORE_PASSWORD/KEYSTORE_PASSWORD, and ANDROID_KEY_ALIAS/KEY_ALIAS " +
+                        "(or pass -PallowUnsignedRelease=true for an unsigned release artifact)."
+                )
+            }
         }
     }
 

@@ -91,6 +91,8 @@ object FormBackupCodec {
         prettyPrint = false
     }
 
+    const val MAX_BACKUP_JSON_CHARS = 25 * 1024 * 1024
+
     fun encode(
         payload: FormBackupPayload,
         dbSchemaVersion: Int,
@@ -114,6 +116,11 @@ object FormBackupCodec {
     ): Result<ValidatedBackup> {
         if (rawJson.isBlank()) {
             return Result.failure(IllegalArgumentException("Выбранный файл резервной копии пуст."))
+        }
+        if (rawJson.length > MAX_BACKUP_JSON_CHARS) {
+            return Result.failure(
+                IllegalArgumentException("Файл резервной копии слишком большой (${rawJson.length / (1024 * 1024)} МБ)."),
+            )
         }
         val envelope = try {
             json.decodeFromString<FormBackupEnvelope>(rawJson)
@@ -142,8 +149,13 @@ object FormBackupCodec {
         if (envelope.dbSchemaVersion <= 0 || envelope.dbSchemaVersion > maxSupportedDbSchemaVersion) {
             return Result.failure(
                 IllegalArgumentException(
-                    "Резервная копия создана в более новой версии базы данных (v${envelope.dbSchemaVersion}). Обновите приложение.",
+                    "Резервная копия создана в более новой или некорректной версии базы данных (v${envelope.dbSchemaVersion}).",
                 ),
+            )
+        }
+        if (envelope.exportedAtMs < 0L) {
+            return Result.failure(
+                IllegalArgumentException("Некорректная метка времени экспорта в файле резервной копии."),
             )
         }
 
@@ -151,6 +163,13 @@ object FormBackupCodec {
         if (!envelope.sha256Checksum.equals(expectedChecksum, ignoreCase = true)) {
             return Result.failure(
                 IllegalArgumentException("Контрольная сумма SHA-256 не совпадает — файл повреждён или изменён."),
+            )
+        }
+
+        val payloadError = validatePayload(envelope.payload)
+        if (payloadError != null) {
+            return Result.failure(
+                IllegalArgumentException("Резервная копия содержит повреждённые данные: $payloadError"),
             )
         }
 
@@ -167,6 +186,104 @@ object FormBackupCodec {
             hasActiveDraft = payload.activeDraft != null,
         )
         return Result.success(ValidatedBackup(envelope = envelope, summary = summary))
+    }
+
+    private fun validatePayload(payload: FormBackupPayload): String? {
+        payload.userProfile?.let { p ->
+            if (p.age < 0 || p.heightCm < 0 || !p.weightKg.isFinite() || p.weightKg < 0.0 || p.streakDays < 0) {
+                return "некорректные параметры профиля"
+            }
+        }
+        payload.userParameters?.let { params ->
+            if (params.daysPerWeek < 0 || params.durationMinutes < 0) {
+                return "некорректные тренировочные параметры"
+            }
+        }
+        payload.equipmentList.forEach { eq ->
+            if (eq.name.isBlank()) return "пустое название инвентаря"
+            val optWeights = listOf(eq.minWeightKg, eq.maxWeightKg, eq.weightStepKg, eq.singleDumbbellWeightKg)
+            if (optWeights.any { w -> w != null && (!w.isFinite() || w < 0.0) }) {
+                return "некорректный вес инвентаря «${eq.name}»"
+            }
+        }
+        payload.workoutPrograms.forEach { prog ->
+            if (prog.id.isBlank() || prog.name.isBlank() || prog.daysPerWeek < 0) {
+                return "некорректная структура программы тренировок"
+            }
+        }
+        fun validateSession(session: WorkoutSession, label: String): String? {
+            if (session.id.isBlank() || session.date.isBlank() || session.durationMinutes < 0 ||
+                session.completedSets < 0 || !session.totalVolumeKg.isFinite() || session.totalVolumeKg < 0.0
+            ) {
+                return "некорректные поля $label"
+            }
+            session.exercises.forEach { ex ->
+                if (ex.id.isBlank() || ex.name.isBlank()) {
+                    return "упражнение без идентификатора или названия в $label"
+                }
+                ex.sets.forEach { set ->
+                    val w = set.weightKg
+                    if (set.setNumber < 1 || set.reps < 0 || (w != null && (!w.isFinite() || w < 0.0))) {
+                        return "некорректный подход в упражнении «${ex.name}»"
+                    }
+                }
+            }
+            return null
+        }
+        payload.workoutSessions.forEach { session ->
+            validateSession(session, "сессии тренировки")?.let { return it }
+        }
+        payload.activeDraft?.let { draft ->
+            validateSession(draft, "активного черновика")?.let { return it }
+        }
+        payload.activeRestTimer?.let { timer ->
+            if (timer.totalSeconds <= 0) {
+                return "некорректное время таймера отдыха"
+            }
+        }
+        payload.sportSessions.forEach { sport ->
+            if (sport.id.isBlank() || sport.date.isBlank() || sport.plannedDurationMinutes < 0) {
+                return "некорректная спортивная сессия"
+            }
+        }
+        payload.wellbeingCheckins.forEach { checkin ->
+            if (checkin.id.isBlank() || checkin.date.isBlank()) {
+                return "некорректный чек-ин самочувствия"
+            }
+            val sleep = checkin.sleepHours
+            if (sleep != null && (!sleep.isFinite() || sleep < 0.0)) {
+                return "некорректное время сна в чек-ине"
+            }
+        }
+        payload.bodyMeasurements.forEach { bm ->
+            if (bm.id.isBlank() || bm.date.isBlank()) {
+                return "некорректный замер тела"
+            }
+            val fields = listOf(bm.weightKg, bm.waistCm, bm.chestCm, bm.armCm, bm.thighCm)
+            if (fields.any { v -> v != null && (!v.isFinite() || v <= 0.0) }) {
+                return "некорректные числовые значения замера тела"
+            }
+        }
+        payload.adaptiveHistory.forEach { entry ->
+            if (entry.id.isBlank() || entry.recommendationId.isBlank()) {
+                return "некорректная запись истории адаптации"
+            }
+        }
+        payload.customExercises.forEach { ex ->
+            if (ex.id.isBlank() || ex.name.isBlank() || ex.defaultSets < 0 || ex.defaultReps < 0 ||
+                !ex.defaultWeight.isFinite() || ex.defaultWeight < 0.0
+            ) {
+                return "некорректное пользовательское упражнение"
+            }
+        }
+        val settings = payload.appSettings
+        if (!settings.compoundWeightStepKg.isFinite() || settings.compoundWeightStepKg <= 0.0 ||
+            !settings.isolationWeightStepKg.isFinite() || settings.isolationWeightStepKg <= 0.0 ||
+            settings.defaultRestSeconds < 0 || settings.refreshRateHz < 0
+        ) {
+            return "некорректные настройки приложения"
+        }
+        return null
     }
 
     internal fun computePayloadSha256(payload: FormBackupPayload): String {

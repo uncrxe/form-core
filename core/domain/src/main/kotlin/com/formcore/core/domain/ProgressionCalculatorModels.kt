@@ -57,6 +57,31 @@ data class CalculatorExerciseInput(
     val isCompound: Boolean = true,
 )
 
+sealed interface WeightStepValidation {
+    val normalizedStepKg: Double?
+
+    data class Valid(override val normalizedStepKg: Double) : WeightStepValidation
+
+    data class Normalized(
+        override val normalizedStepKg: Double,
+        val reason: String,
+    ) : WeightStepValidation
+
+    data class Invalid(val errorMessage: String) : WeightStepValidation {
+        override val normalizedStepKg: Double? = null
+    }
+}
+
+@Serializable
+data class ProgressionCalculatorSeed(
+    val exercises: List<CalculatorExerciseInput> = emptyList(),
+    val suggestedCurrent1RmKg: Double? = null,
+    val experienceLevel: ExperienceLevel = ExperienceLevel.INTERMEDIATE,
+    val workoutsPerWeek: Int = 3,
+    val weightStepKg: Double = ProgressionCalculatorConfig.Bounds.DEFAULT_WEIGHT_STEP_KG,
+    val hasWorkoutHistory: Boolean = false,
+)
+
 @Serializable
 data class CalculatorInput(
     val mode: CalculatorMode,

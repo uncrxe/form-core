@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.formcore.core.designsystem"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 26

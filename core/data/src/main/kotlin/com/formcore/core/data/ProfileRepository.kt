@@ -45,9 +45,14 @@ import com.formcore.core.model.WeeklyScheduleDay
 import com.formcore.core.model.WellbeingCheckin
 import com.formcore.core.model.WorkoutProgram
 import com.formcore.core.model.WorkoutSession
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -139,6 +144,8 @@ class DefaultProfileRepository @Inject constructor(
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
+
+    private val backupMutex = Mutex()
 
     override fun observeProfileWorkspace(): Flow<ProfileWorkspaceSnapshot> {
         val metaFlow = combine(
@@ -334,7 +341,7 @@ class DefaultProfileRepository @Inject constructor(
         normalized
     }
 
-    override suspend fun exportBackupJson(): Result<String> = runCatching {
+    private suspend fun captureCurrentBackupState(): Pair<FormBackupPayload, BackupPreferencesSnapshot> {
         val prefsSnapshot = preferencesGateway.exportPreferencesForBackup()
         val activeDraftFromDao = activeWorkoutDraftDao?.getActiveDraftSnapshot()?.sessionJson?.takeIf { it.isNotBlank() }?.let { raw ->
             try {
@@ -385,10 +392,104 @@ class DefaultProfileRepository @Inject constructor(
             activeDirection = prefsSnapshot.activeDirection,
             anatomyResetTimeMs = prefsSnapshot.anatomyResetTimeMs,
         )
-        FormBackupCodec.encode(
-            payload = payload,
-            dbSchemaVersion = FormDatabase.SCHEMA_VERSION,
-        )
+        return payload to prefsSnapshot
+    }
+
+    private suspend fun replaceRoomFromPayload(payload: FormBackupPayload, nowMs: Long) {
+        databaseResetGateway.clearAllTables()
+
+        payload.userProfile?.let { userProfileDao.upsertProfile(it.toEntity()) }
+        payload.userParameters?.let { profileDetailsDao.upsertFitnessParameters(it.toEntity()) }
+
+        val mergedEquipment = ProfileEngine.mergeEquipmentWithDefaults(payload.equipmentList)
+        profileDetailsDao.upsertEquipment(mergedEquipment.map { it.toEntity() })
+
+        val scheduleToRestore = payload.weeklySchedule.ifEmpty { DEFAULT_WEEKLY_SCHEDULE }
+        weeklyScheduleDao.upsertSchedule(scheduleToRestore.map { it.toEntity() })
+
+        payload.workoutPrograms.distinctBy { it.id }.forEachIndexed { idx, program ->
+            val (progEntity, dayEntities) = program.toEntity(sortOrder = idx)
+            workoutProgramDao.saveProgramWithDays(progEntity, dayEntities)
+        }
+
+        val uniqueSessions = payload.workoutSessions.distinctBy { it.id }
+        if (uniqueSessions.isNotEmpty()) {
+            val sessionEntities = uniqueSessions.map { session ->
+                session.copy(
+                    occurredAtEpochMs = session.occurredAtEpochMs
+                        ?: DateUtils.resolveCanonicalEpochMs(session.date, session.completedAt ?: session.startTimestamp),
+                ).toEntity()
+            }
+            workoutSessionDao.upsertSessions(sessionEntities)
+        }
+
+        payload.activeDraft?.let { draft ->
+            val encodedDraft = backupJson.encodeToString(draft)
+            if (activeWorkoutDraftDao != null) {
+                activeWorkoutDraftDao.upsertActiveDraft(
+                    ActiveWorkoutDraftEntity(
+                        id = 0,
+                        sessionId = draft.id,
+                        sessionJson = encodedDraft,
+                        updatedAtMs = draft.startTimestamp ?: nowMs,
+                    ),
+                )
+            }
+        }
+
+        val uniqueSports = payload.sportSessions.distinctBy { it.id }
+        if (uniqueSports.isNotEmpty()) {
+            val sportEntities = uniqueSports.map { sport ->
+                sport.copy(
+                    occurredAtEpochMs = sport.occurredAtEpochMs
+                        ?: DateUtils.resolveCanonicalEpochMs(sport.date, sport.completedAt),
+                ).toEntity()
+            }
+            sportSessionDao.upsertSportSessions(sportEntities)
+        }
+
+        if (payload.customActivityDays.isNotEmpty()) {
+            activityDayDao.upsertDays(
+                payload.customActivityDays.map { (dateStr, status) ->
+                    CustomActivityDayEntity(dateStr = dateStr, status = status)
+                },
+            )
+        }
+
+        val uniqueCheckins = payload.wellbeingCheckins.distinctBy { it.id }
+        if (uniqueCheckins.isNotEmpty()) {
+            profileDetailsDao.upsertWellbeingCheckins(uniqueCheckins.map { it.toEntity() })
+        }
+        val uniqueMeasurements = payload.bodyMeasurements.distinctBy { it.id }
+        if (uniqueMeasurements.isNotEmpty()) {
+            profileDetailsDao.upsertBodyMeasurements(uniqueMeasurements.map { it.toEntity() })
+        }
+        val uniqueAdaptive = payload.adaptiveHistory.distinctBy { it.id }
+        if (uniqueAdaptive.isNotEmpty()) {
+            profileDetailsDao.upsertAdaptiveHistoryList(uniqueAdaptive.map { it.toEntity() })
+        }
+        val uniqueCustomExercises = payload.customExercises.distinctBy { it.id }
+        if (uniqueCustomExercises.isNotEmpty()) {
+            exerciseCatalogDao.upsertCustomExercises(uniqueCustomExercises.map { it.toCustomEntity() })
+        }
+        val uniqueFavorites = payload.favoriteExerciseIds.distinct()
+        if (uniqueFavorites.isNotEmpty()) {
+            exerciseCatalogDao.upsertFavorites(
+                uniqueFavorites.mapIndexed { idx, id ->
+                    FavoriteExerciseEntity(exerciseId = id, addedAt = nowMs - idx)
+                },
+            )
+        }
+    }
+
+    override suspend fun exportBackupJson(): Result<String> = backupMutex.withLock {
+        runCatching {
+            val (payload, _) = captureCurrentBackupState()
+            FormBackupCodec.encode(
+                payload = payload,
+                dbSchemaVersion = FormDatabase.SCHEMA_VERSION,
+            )
+        }
     }
 
     override suspend fun inspectBackupJson(rawJson: String): Result<BackupInspectionSummary> =
@@ -397,121 +498,90 @@ class DefaultProfileRepository @Inject constructor(
             maxSupportedDbSchemaVersion = FormDatabase.SCHEMA_VERSION,
         ).map { it.summary }
 
-    override suspend fun importBackupJson(rawJson: String): Result<BackupInspectionSummary> = runCatching {
-        val validated = FormBackupCodec.decodeAndValidate(
-            rawJson = rawJson,
-            maxSupportedDbSchemaVersion = FormDatabase.SCHEMA_VERSION,
-        ).getOrThrow()
+    override suspend fun importBackupJson(rawJson: String): Result<BackupInspectionSummary> = backupMutex.withLock {
+        runCatching {
+            val validated = FormBackupCodec.decodeAndValidate(
+                rawJson = rawJson,
+                maxSupportedDbSchemaVersion = FormDatabase.SCHEMA_VERSION,
+            ).getOrThrow()
 
-        // Capture physical + JSON safety snapshot of current user data BEFORE overwriting anything
-        safetyBackupGateway.capturePhysicalSafetyBackup("pre_import")
-        exportBackupJson().getOrNull()?.let { currentBackup ->
-            safetyBackupGateway.saveInternalAutoBackupJson(currentBackup, "pre_import")
-        }
-
-        val payload = validated.envelope.payload
-        val nowMs = System.currentTimeMillis()
-        transactionRunner.runInTransaction {
-            databaseResetGateway.clearAllTables()
-
-            payload.userProfile?.let { userProfileDao.upsertProfile(it.toEntity()) }
-            payload.userParameters?.let { profileDetailsDao.upsertFitnessParameters(it.toEntity()) }
-
-            val mergedEquipment = ProfileEngine.mergeEquipmentWithDefaults(payload.equipmentList)
-            profileDetailsDao.upsertEquipment(mergedEquipment.map { it.toEntity() })
-
-            val scheduleToRestore = payload.weeklySchedule.ifEmpty { DEFAULT_WEEKLY_SCHEDULE }
-            weeklyScheduleDao.upsertSchedule(scheduleToRestore.map { it.toEntity() })
-
-            payload.workoutPrograms.forEachIndexed { idx, program ->
-                val (progEntity, dayEntities) = program.toEntity(sortOrder = idx)
-                workoutProgramDao.saveProgramWithDays(progEntity, dayEntities)
-            }
-
-            if (payload.workoutSessions.isNotEmpty()) {
-                val sessionEntities = payload.workoutSessions.map { session ->
-                    session.copy(
-                        occurredAtEpochMs = session.occurredAtEpochMs
-                            ?: DateUtils.resolveCanonicalEpochMs(session.date, session.completedAt ?: session.startTimestamp),
-                    ).toEntity()
-                }
-                workoutSessionDao.upsertSessions(sessionEntities)
-            }
-
-            payload.activeDraft?.let { draft ->
-                val encodedDraft = backupJson.encodeToString(draft)
-                if (activeWorkoutDraftDao != null) {
-                    activeWorkoutDraftDao.upsertActiveDraft(
-                        ActiveWorkoutDraftEntity(
-                            id = 0,
-                            sessionId = draft.id,
-                            sessionJson = encodedDraft,
-                            updatedAtMs = draft.startTimestamp ?: nowMs,
-                        ),
-                    )
-                }
-            }
-
-            if (payload.sportSessions.isNotEmpty()) {
-                val sportEntities = payload.sportSessions.map { sport ->
-                    sport.copy(
-                        occurredAtEpochMs = sport.occurredAtEpochMs
-                            ?: DateUtils.resolveCanonicalEpochMs(sport.date, sport.completedAt),
-                    ).toEntity()
-                }
-                sportSessionDao.upsertSportSessions(sportEntities)
-            }
-
-            if (payload.customActivityDays.isNotEmpty()) {
-                activityDayDao.upsertDays(
-                    payload.customActivityDays.map { (dateStr, status) ->
-                        CustomActivityDayEntity(dateStr = dateStr, status = status)
-                    },
-                )
-            }
-
-            if (payload.wellbeingCheckins.isNotEmpty()) {
-                profileDetailsDao.upsertWellbeingCheckins(payload.wellbeingCheckins.map { it.toEntity() })
-            }
-            if (payload.bodyMeasurements.isNotEmpty()) {
-                profileDetailsDao.upsertBodyMeasurements(payload.bodyMeasurements.map { it.toEntity() })
-            }
-            if (payload.adaptiveHistory.isNotEmpty()) {
-                profileDetailsDao.upsertAdaptiveHistoryList(payload.adaptiveHistory.map { it.toEntity() })
-            }
-            if (payload.customExercises.isNotEmpty()) {
-                exerciseCatalogDao.upsertCustomExercises(payload.customExercises.map { it.toCustomEntity() })
-            }
-            if (payload.favoriteExerciseIds.isNotEmpty()) {
-                exerciseCatalogDao.upsertFavorites(
-                    payload.favoriteExerciseIds.mapIndexed { idx, id ->
-                        FavoriteExerciseEntity(exerciseId = id, addedAt = nowMs - idx)
-                    },
-                )
-            }
-        }
-
-        val draftJsonStr = payload.activeDraft?.let { backupJson.encodeToString(it) }
-        val restTimerJsonStr = payload.activeRestTimer?.let { backupJson.encodeToString(it) }
-        preferencesGateway.restorePreferencesFromBackup(
-            BackupPreferencesSnapshot(
+            val payload = validated.envelope.payload
+            val draftJsonStr = payload.activeDraft?.let { backupJson.encodeToString(it) }
+            val restTimerJsonStr = payload.activeRestTimer?.let { backupJson.encodeToString(it) }
+            val targetPrefsSnapshot = BackupPreferencesSnapshot(
                 settings = payload.appSettings,
                 programPlans = payload.programPlans,
                 activeDirection = payload.activeDirection,
                 anatomyResetTimeMs = payload.anatomyResetTimeMs,
                 activeDraftJson = draftJsonStr,
                 activeRestTimerJson = restTimerJsonStr,
-            ),
-        )
-        reminderCoordinator.syncScheduledReminders()
-        validated.summary
+            )
+
+            // Capture physical + logical safety snapshot BEFORE touching Room or DataStore
+            val (preImportPayload, preImportPrefsSnapshot) = captureCurrentBackupState()
+            safetyBackupGateway.capturePhysicalSafetyBackup("pre_import")
+            runCatching {
+                FormBackupCodec.encode(
+                    payload = preImportPayload,
+                    dbSchemaVersion = FormDatabase.SCHEMA_VERSION,
+                )
+            }.getOrNull()?.let { preImportJson ->
+                safetyBackupGateway.saveInternalAutoBackupJson(preImportJson, "pre_import")
+            }
+
+            val nowMs = System.currentTimeMillis()
+            var roomCommitted = false
+            try {
+                transactionRunner.runInTransaction {
+                    replaceRoomFromPayload(payload, nowMs)
+                }
+                roomCommitted = true
+                preferencesGateway.restorePreferencesFromBackup(targetPrefsSnapshot)
+            } catch (ce: CancellationException) {
+                if (roomCommitted) {
+                    withContext(NonCancellable) {
+                        runCatching {
+                            transactionRunner.runInTransaction {
+                                replaceRoomFromPayload(preImportPayload, nowMs)
+                            }
+                        }
+                        runCatching {
+                            preferencesGateway.restorePreferencesFromBackup(preImportPrefsSnapshot)
+                        }
+                    }
+                }
+                throw ce
+            } catch (err: Throwable) {
+                if (roomCommitted) {
+                    withContext(NonCancellable) {
+                        runCatching {
+                            transactionRunner.runInTransaction {
+                                replaceRoomFromPayload(preImportPayload, nowMs)
+                            }
+                        }
+                        runCatching {
+                            preferencesGateway.restorePreferencesFromBackup(preImportPrefsSnapshot)
+                        }
+                    }
+                }
+                throw err
+            }
+
+            runCatching { reminderCoordinator.syncScheduledReminders() }
+            validated.summary
+        }
     }
 
-    override suspend fun resetAllData(): Result<Unit> = runCatching {
-        safetyBackupGateway.capturePhysicalSafetyBackup("pre_reset")
-        databaseResetGateway.clearAllTables()
-        preferencesGateway.resetAllPreferences()
-        reminderCoordinator.cancelAllReminders()
+    override suspend fun resetAllData(): Result<Unit> = backupMutex.withLock {
+        runCatching {
+            safetyBackupGateway.capturePhysicalSafetyBackup("pre_reset")
+            transactionRunner.runInTransaction {
+                databaseResetGateway.clearAllTables()
+            }
+            preferencesGateway.resetAllPreferences()
+            runCatching { reminderCoordinator.cancelAllReminders() }
+            Unit
+        }
     }
 }
 

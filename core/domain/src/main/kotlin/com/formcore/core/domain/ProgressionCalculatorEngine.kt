@@ -4,6 +4,8 @@ import com.formcore.core.model.EquipmentCategory
 import com.formcore.core.model.ExerciseLibraryItem
 import com.formcore.core.model.MuscleDefinitions
 import com.formcore.core.model.MuscleGroup
+import java.math.BigDecimal
+import java.math.RoundingMode
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -17,16 +19,79 @@ import kotlin.math.roundToInt
  */
 object ProgressionCalculatorEngine {
 
-    /** Округление веса до шага доступного оборудования. */
+    private val WEIGHT_STEP_GRID = BigDecimal.valueOf(ProgressionCalculatorConfig.Bounds.WEIGHT_STEP_GRANULARITY_KG)
+
+    /**
+     * Явная проверка и нормализация шага веса оборудования:
+     * - Отклоняет NaN, Infinity, <= 0, < MIN_WEIGHT_STEP_KG (0.25) и > MAX_WEIGHT_STEP_KG (20.0).
+     * - Шаги кратные 0.25 кг принимаются без изменений.
+     * - Промежуточные шаги (например, 0.3 или 1.7 кг) нормализуются к ближайшему шагу сетки 0.25 кг
+     *   с явным пояснением причины.
+     */
+    fun validateAndNormalizeWeightStep(stepKg: Double): WeightStepValidation {
+        if (!stepKg.isFinite()) {
+            return WeightStepValidation.Invalid("Шаг веса должен быть конечным числом.")
+        }
+        if (stepKg <= 0.0) {
+            return WeightStepValidation.Invalid(
+                "Шаг веса должен быть больше 0 кг (допустимо от ${formatKg(ProgressionCalculatorConfig.Bounds.MIN_WEIGHT_STEP_KG)} до ${formatKg(ProgressionCalculatorConfig.Bounds.MAX_WEIGHT_STEP_KG)} кг).",
+            )
+        }
+        if (stepKg < ProgressionCalculatorConfig.Bounds.MIN_WEIGHT_STEP_KG) {
+            return WeightStepValidation.Invalid(
+                "Минимальный допустимый шаг веса — ${formatKg(ProgressionCalculatorConfig.Bounds.MIN_WEIGHT_STEP_KG)} кг (указано ${formatKg(stepKg)} кг).",
+            )
+        }
+        if (stepKg > ProgressionCalculatorConfig.Bounds.MAX_WEIGHT_STEP_KG) {
+            return WeightStepValidation.Invalid(
+                "Максимальный допустимый шаг веса — ${formatKg(ProgressionCalculatorConfig.Bounds.MAX_WEIGHT_STEP_KG)} кг (указано ${formatKg(stepKg)} кг).",
+            )
+        }
+
+        val stepDec = BigDecimal.valueOf(stepKg)
+        val gridUnits = stepDec.divide(WEIGHT_STEP_GRID, 0, RoundingMode.HALF_UP)
+            .max(BigDecimal.ONE)
+        val snappedDec = gridUnits.multiply(WEIGHT_STEP_GRID)
+            .setScale(2, RoundingMode.HALF_UP)
+        val snapped = snappedDec.toDouble().coerceIn(
+            ProgressionCalculatorConfig.Bounds.MIN_WEIGHT_STEP_KG,
+            ProgressionCalculatorConfig.Bounds.MAX_WEIGHT_STEP_KG,
+        )
+        val diff = abs(stepDec.subtract(BigDecimal.valueOf(snapped)).toDouble())
+        return if (diff < 1e-6) {
+            WeightStepValidation.Valid(snapped)
+        } else {
+            WeightStepValidation.Normalized(
+                normalizedStepKg = snapped,
+                reason = "Нестандартный шаг веса (${formatKg(stepKg)} кг) нормализован до стандартного шага ${formatKg(snapped)} кг.",
+            )
+        }
+    }
+
+    /** Точное округление веса до шага доступного оборудования без накопления погрешности Double. */
     fun quantize(weightKg: Double, stepKg: Double): Double {
         if (!weightKg.isFinite() || weightKg <= 0.0) return 0.0
-        val effectiveStep = stepKg.takeIf {
-            it.isFinite() &&
-                it >= ProgressionCalculatorConfig.Bounds.MIN_WEIGHT_STEP_KG &&
-                it <= ProgressionCalculatorConfig.Bounds.MAX_WEIGHT_STEP_KG
-        } ?: ProgressionCalculatorConfig.Bounds.DEFAULT_WEIGHT_STEP_KG
-        val snapped = round(weightKg / effectiveStep) * effectiveStep
-        return (snapped * 100.0).roundToInt() / 100.0
+        val effectiveStep = when (val validation = validateAndNormalizeWeightStep(stepKg)) {
+            is WeightStepValidation.Valid -> validation.normalizedStepKg
+            is WeightStepValidation.Normalized -> validation.normalizedStepKg
+            is WeightStepValidation.Invalid -> throw IllegalArgumentException(validation.errorMessage)
+        }
+        val weightDec = BigDecimal.valueOf(weightKg)
+        val stepDec = BigDecimal.valueOf(effectiveStep)
+        val steps = weightDec.divide(stepDec, 0, RoundingMode.HALF_UP)
+        return steps.multiply(stepDec).setScale(2, RoundingMode.HALF_UP).toDouble()
+    }
+
+    /** Точное прибавление одного шага веса без дрейфа Double. */
+    fun addExactStep(weightKg: Double, stepKg: Double): Double {
+        if (!weightKg.isFinite() || weightKg < 0.0) return 0.0
+        val effectiveStep = when (val validation = validateAndNormalizeWeightStep(stepKg)) {
+            is WeightStepValidation.Valid -> validation.normalizedStepKg
+            is WeightStepValidation.Normalized -> validation.normalizedStepKg
+            is WeightStepValidation.Invalid -> throw IllegalArgumentException(validation.errorMessage)
+        }
+        val sum = BigDecimal.valueOf(weightKg).add(BigDecimal.valueOf(effectiveStep)).toDouble()
+        return quantize(sum, effectiveStep)
     }
 
     /**
@@ -141,15 +206,17 @@ object ProgressionCalculatorEngine {
         val warnings = mutableListOf<String>()
 
         if (input.durationWeeks !in ProgressionCalculatorConfig.Bounds.MIN_DURATION_WEEKS..ProgressionCalculatorConfig.Bounds.MAX_DURATION_WEEKS) {
-            warnings += "Срок цикла (${input.durationWeeks} нед.) скорректирован в допустимый диапазон " +
+            warnings += "Срок цикла должен быть в диапазоне " +
                 "${ProgressionCalculatorConfig.Bounds.MIN_DURATION_WEEKS}–${ProgressionCalculatorConfig.Bounds.MAX_DURATION_WEEKS} недель."
         }
         if (input.workoutsPerWeek !in ProgressionCalculatorConfig.Bounds.MIN_WORKOUTS_PER_WEEK..ProgressionCalculatorConfig.Bounds.MAX_WORKOUTS_PER_WEEK) {
-            warnings += "Частота (${input.workoutsPerWeek} трен./нед.) скорректирована в диапазон " +
-                "${ProgressionCalculatorConfig.Bounds.MIN_WORKOUTS_PER_WEEK}–${ProgressionCalculatorConfig.Bounds.MAX_WORKOUTS_PER_WEEK}."
+            warnings += "Частота тренировок должна быть в диапазоне " +
+                "${ProgressionCalculatorConfig.Bounds.MIN_WORKOUTS_PER_WEEK}–${ProgressionCalculatorConfig.Bounds.MAX_WORKOUTS_PER_WEEK} в неделю."
         }
-        if (!input.weightStepKg.isFinite() || input.weightStepKg < ProgressionCalculatorConfig.Bounds.MIN_WEIGHT_STEP_KG) {
-            warnings += "Некорректный шаг весов (${input.weightStepKg} кг): применён шаг ${ProgressionCalculatorConfig.Bounds.DEFAULT_WEIGHT_STEP_KG} кг."
+        when (val stepValidation = validateAndNormalizeWeightStep(input.weightStepKg)) {
+            is WeightStepValidation.Valid -> Unit
+            is WeightStepValidation.Normalized -> warnings += stepValidation.reason
+            is WeightStepValidation.Invalid -> warnings += stepValidation.errorMessage
         }
         if (input.workingWeightKg <= 0.0 || !input.workingWeightKg.isFinite()) {
             warnings += "Рабочий вес должен быть больше 0 кг."
@@ -247,13 +314,16 @@ object ProgressionCalculatorEngine {
             }.take(2)
         }.take(ProgressionCalculatorConfig.PowerliftingPeriodization.MAX_ACCESSORY_EXERCISES)
 
+        val resolvedStep = validateAndNormalizeWeightStep(stepKg).normalizedStepKg
+            ?: ProgressionCalculatorConfig.Bounds.DEFAULT_WEIGHT_STEP_KG
+
         return picked.map { entry ->
             val estWeight = if (entry.isBodyweight && entry.requiredEquipment == EquipmentCategory.BODYWEIGHT) {
                 0.0
             } else {
                 val ratio = if (entry.type.lowercase().contains("изол")) 0.25 else 0.45
-                val raw = if (workingWeightKg > 0.0) workingWeightKg * ratio else entry.defaultWeight
-                quantize(raw.coerceAtLeast(stepKg), stepKg)
+                val raw = if (workingWeightKg.isFinite() && workingWeightKg > 0.0) workingWeightKg * ratio else entry.defaultWeight
+                quantize(raw.coerceAtLeast(resolvedStep), resolvedStep)
             }
             CalculatorExerciseInput(
                 id = entry.id,
@@ -271,40 +341,79 @@ object ProgressionCalculatorEngine {
         }
     }
 
-    fun calculate(input: CalculatorInput): ProgressionCalculatorResult {
-        val safeWeeks = input.durationWeeks.coerceIn(
-            ProgressionCalculatorConfig.Bounds.MIN_DURATION_WEEKS,
-            ProgressionCalculatorConfig.Bounds.MAX_DURATION_WEEKS,
-        )
-        val safeWorkoutsPerWeek = input.workoutsPerWeek.coerceIn(
-            ProgressionCalculatorConfig.Bounds.MIN_WORKOUTS_PER_WEEK,
-            ProgressionCalculatorConfig.Bounds.MAX_WORKOUTS_PER_WEEK,
-        )
-        val safeStep = input.weightStepKg.takeIf {
-            it.isFinite() && it >= ProgressionCalculatorConfig.Bounds.MIN_WEIGHT_STEP_KG
-        } ?: ProgressionCalculatorConfig.Bounds.DEFAULT_WEIGHT_STEP_KG
-
-        val normalizedInput = input.copy(
-            durationWeeks = safeWeeks,
-            workoutsPerWeek = safeWorkoutsPerWeek,
-            weightStepKg = safeStep,
-            workingSets = input.workingSets.coerceIn(ProgressionCalculatorConfig.Bounds.MIN_SETS, ProgressionCalculatorConfig.Bounds.MAX_SETS),
-            workingReps = input.workingReps.coerceIn(ProgressionCalculatorConfig.Bounds.MIN_REPS, ProgressionCalculatorConfig.Bounds.MAX_REPS),
-        )
-
-        return when (normalizedInput.mode) {
-            CalculatorMode.POWERLIFTING -> calculatePowerlifting(normalizedInput)
-            CalculatorMode.BODYBUILDING -> calculateBodybuilding(normalizedInput)
+    /** Возвращает список критических ошибок входных данных, при наличии которых расчёт невозможен. */
+    fun validateErrors(input: CalculatorInput): List<String> = buildList {
+        if (input.exerciseName.isBlank()) {
+            add("Выберите основное упражнение.")
+        }
+        if (!input.workingWeightKg.isFinite() || input.workingWeightKg <= 0.0) {
+            add("Укажите рабочий вес больше 0 кг.")
+        }
+        if (input.workingSets !in ProgressionCalculatorConfig.Bounds.MIN_SETS..ProgressionCalculatorConfig.Bounds.MAX_SETS) {
+            add("Количество подходов должно быть от ${ProgressionCalculatorConfig.Bounds.MIN_SETS} до ${ProgressionCalculatorConfig.Bounds.MAX_SETS}.")
+        }
+        if (input.workingReps !in ProgressionCalculatorConfig.Bounds.MIN_REPS..ProgressionCalculatorConfig.Bounds.MAX_REPS) {
+            add("Количество повторений должно быть от ${ProgressionCalculatorConfig.Bounds.MIN_REPS} до ${ProgressionCalculatorConfig.Bounds.MAX_REPS}.")
+        }
+        input.current1RmKg?.let { oneRm ->
+            if (!oneRm.isFinite() || oneRm <= 0.0) {
+                add("Текущий 1ПМ должен быть положительным конечным числом.")
+            }
+        }
+        if (!input.targetGoalWeightKg.isFinite() || input.targetGoalWeightKg <= 0.0) {
+            add("Укажите целевой вес больше 0 кг.")
+        }
+        if (input.durationWeeks !in ProgressionCalculatorConfig.Bounds.MIN_DURATION_WEEKS..ProgressionCalculatorConfig.Bounds.MAX_DURATION_WEEKS) {
+            add("Срок цикла должен быть от ${ProgressionCalculatorConfig.Bounds.MIN_DURATION_WEEKS} до ${ProgressionCalculatorConfig.Bounds.MAX_DURATION_WEEKS} недель.")
+        }
+        if (input.workoutsPerWeek !in ProgressionCalculatorConfig.Bounds.MIN_WORKOUTS_PER_WEEK..ProgressionCalculatorConfig.Bounds.MAX_WORKOUTS_PER_WEEK) {
+            add("Частота тренировок должна быть от ${ProgressionCalculatorConfig.Bounds.MIN_WORKOUTS_PER_WEEK} до ${ProgressionCalculatorConfig.Bounds.MAX_WORKOUTS_PER_WEEK} в неделю.")
+        }
+        val stepValidation = validateAndNormalizeWeightStep(input.weightStepKg)
+        if (stepValidation is WeightStepValidation.Invalid) {
+            add(stepValidation.errorMessage)
+        }
+        input.extraExercises.forEach { ex ->
+            if (!ex.workingWeightKg.isFinite() || ex.workingWeightKg < 0.0) {
+                add("Вес упражнения «${ex.name}» должен быть неотрицательным конечным числом.")
+            }
         }
     }
 
-    private fun calculatePowerlifting(input: CalculatorInput): ProgressionCalculatorResult {
+    fun calculateResult(input: CalculatorInput): Result<ProgressionCalculatorResult> {
+        val errors = validateErrors(input)
+        if (errors.isNotEmpty()) {
+            return Result.failure(IllegalArgumentException(errors.first()))
+        }
+        val stepCheck = validateAndNormalizeWeightStep(input.weightStepKg)
+        val normalizedStep = stepCheck.normalizedStepKg
+            ?: return Result.failure(IllegalArgumentException("Некорректный шаг веса."))
+        val stepWarning = (stepCheck as? WeightStepValidation.Normalized)?.reason
+
+        val normalizedInput = input.copy(
+            weightStepKg = normalizedStep,
+        )
+
+        val result = when (normalizedInput.mode) {
+            CalculatorMode.POWERLIFTING -> calculatePowerlifting(normalizedInput, extraStepWarning = stepWarning)
+            CalculatorMode.BODYBUILDING -> calculateBodybuilding(normalizedInput, extraStepWarning = stepWarning)
+        }
+        return Result.success(result)
+    }
+
+    fun calculate(input: CalculatorInput): ProgressionCalculatorResult =
+        calculateResult(input).getOrThrow()
+
+    private fun calculatePowerlifting(
+        input: CalculatorInput,
+        extraStepWarning: String? = null,
+    ): ProgressionCalculatorResult {
         val oneRmEval = evaluate1RmDetails(
             workingWeightKg = input.workingWeightKg,
             workingReps = input.workingReps,
             explicit1RmKg = input.current1RmKg,
         )
-        val warnings = validateInputs(input, oneRmEval)
+        val warnings = (listOfNotNull(extraStepWarning) + validateInputs(input, oneRmEval)).distinct()
 
         val resolvedPeriodization = when (input.periodizationType) {
             PeriodizationType.LINEAR -> PeriodizationType.LINEAR
@@ -537,8 +646,11 @@ object ProgressionCalculatorEngine {
                     } else if (isDeload) {
                         quantize(acc.workingWeightKg * ProgressionCalculatorConfig.PowerliftingPeriodization.ACCESSORY_DELOAD_WEIGHT_FACTOR, input.weightStepKg)
                     } else {
-                        val stepGain = if (progressLinear >= 0.5 && acc.workingWeightKg > 0.0) input.weightStepKg else 0.0
-                        quantize(acc.workingWeightKg + stepGain, input.weightStepKg)
+                        if (progressLinear >= 0.5 && acc.workingWeightKg > 0.0) {
+                            addExactStep(acc.workingWeightKg, input.weightStepKg)
+                        } else {
+                            quantize(acc.workingWeightKg, input.weightStepKg)
+                        }
                     }
                     weekPrescriptions += WeeklyExercisePrescription(
                         exerciseName = acc.name,
@@ -664,8 +776,11 @@ object ProgressionCalculatorEngine {
         )
     }
 
-    private fun calculateBodybuilding(input: CalculatorInput): ProgressionCalculatorResult {
-        val warnings = validateInputs(input, oneRmEval = null)
+    private fun calculateBodybuilding(
+        input: CalculatorInput,
+        extraStepWarning: String? = null,
+    ): ProgressionCalculatorResult {
+        val warnings = (listOfNotNull(extraStepWarning) + validateInputs(input, oneRmEval = null)).distinct()
 
         val deloadEvery = when (input.experienceLevel) {
             ExperienceLevel.BEGINNER -> ProgressionCalculatorConfig.Bodybuilding.DELOAD_EVERY_BEGINNER
@@ -784,7 +899,7 @@ object ProgressionCalculatorEngine {
                         } else {
                             // Достигли верхней границы диапазона -> повышаем вес на шаг и возвращаем повторы к нижней границе!
                             if (st.weightKg > 0.0) {
-                                st.weightKg = quantize(st.weightKg + input.weightStepKg, input.weightStepKg)
+                                st.weightKg = addExactStep(st.weightKg, input.weightStepKg)
                             }
                             st.reps = st.repMin
                         }
@@ -1014,12 +1129,33 @@ object ProgressionCalculatorEngine {
         appendLine(feasibility.disclaimer)
     }
 
-    private fun round1(v: Double): Double = round(v * 10.0) / 10.0
-    private fun round2(v: Double): Double = round(v * 100.0) / 100.0
+    private fun round1(v: Double): Double {
+        if (!v.isFinite()) return 0.0
+        return BigDecimal.valueOf(v).setScale(1, RoundingMode.HALF_UP).toDouble()
+    }
 
-    fun formatKg(v: Double): String =
-        if (v % 1.0 == 0.0) v.roundToInt().toString() else round2(v).toString()
+    private fun round2(v: Double): Double {
+        if (!v.isFinite()) return 0.0
+        return BigDecimal.valueOf(v).setScale(2, RoundingMode.HALF_UP).toDouble()
+    }
 
-    fun formatRpe(v: Double): String =
-        if (v % 1.0 == 0.0) v.roundToInt().toString() else round1(v).toString()
+    fun formatKg(v: Double): String {
+        if (!v.isFinite()) return "0"
+        val dec = BigDecimal.valueOf(v).setScale(2, RoundingMode.HALF_UP)
+        return if (dec.compareTo(BigDecimal.ZERO) == 0) {
+            "0"
+        } else {
+            dec.stripTrailingZeros().toPlainString()
+        }
+    }
+
+    fun formatRpe(v: Double): String {
+        if (!v.isFinite()) return "0"
+        val dec = BigDecimal.valueOf(v).setScale(1, RoundingMode.HALF_UP)
+        return if (dec.compareTo(BigDecimal.ZERO) == 0) {
+            "0"
+        } else {
+            dec.stripTrailingZeros().toPlainString()
+        }
+    }
 }

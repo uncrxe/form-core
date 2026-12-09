@@ -206,5 +206,60 @@ class FormBackupCodecTest {
         )
         val schemaRejected = FormBackupCodec.decodeAndValidate(newerSchema, maxSupportedDbSchemaVersion = 4)
         assertTrue(schemaRejected.isFailure)
+
+        val zeroSchema = FormBackupCodec.encode(
+            payload = samplePayload(),
+            dbSchemaVersion = 0,
+            exportedAtMs = 1_700_000_500_000L,
+        )
+        assertTrue(FormBackupCodec.decodeAndValidate(zeroSchema, maxSupportedDbSchemaVersion = 4).isFailure)
+
+        val negativeTimestamp = FormBackupCodec.encode(
+            payload = samplePayload(),
+            dbSchemaVersion = 4,
+            exportedAtMs = -1L,
+        )
+        assertTrue(FormBackupCodec.decodeAndValidate(negativeTimestamp, maxSupportedDbSchemaVersion = 4).isFailure)
+    }
+
+    @Test
+    fun `structurally corrupted payload with valid checksum and oversized json are rejected`() {
+        val badProfileJson = FormBackupCodec.encode(
+            payload = samplePayload().copy(
+                userProfile = UserProfile(name = "Test", age = -5, heightCm = 180, weightKg = 80.0),
+            ),
+            dbSchemaVersion = 4,
+            exportedAtMs = 1_700_000_500_000L,
+        )
+        assertTrue(FormBackupCodec.decodeAndValidate(badProfileJson, maxSupportedDbSchemaVersion = 4).isFailure)
+
+        val badSessionJson = FormBackupCodec.encode(
+            payload = samplePayload().copy(
+                workoutSessions = listOf(
+                    WorkoutSession(
+                        id = "",
+                        name = "Broken",
+                        date = "2026-11-24",
+                        startTime = "18:00",
+                        durationMinutes = 30,
+                    ),
+                ),
+            ),
+            dbSchemaVersion = 4,
+            exportedAtMs = 1_700_000_500_000L,
+        )
+        assertTrue(FormBackupCodec.decodeAndValidate(badSessionJson, maxSupportedDbSchemaVersion = 4).isFailure)
+
+        val badSettingsJson = FormBackupCodec.encode(
+            payload = samplePayload().copy(
+                appSettings = AppSettings(compoundWeightStepKg = 0.0),
+            ),
+            dbSchemaVersion = 4,
+            exportedAtMs = 1_700_000_500_000L,
+        )
+        assertTrue(FormBackupCodec.decodeAndValidate(badSettingsJson, maxSupportedDbSchemaVersion = 4).isFailure)
+
+        val oversized = " ".repeat(FormBackupCodec.MAX_BACKUP_JSON_CHARS + 1)
+        assertTrue(FormBackupCodec.decodeAndValidate(oversized, maxSupportedDbSchemaVersion = 4).isFailure)
     }
 }

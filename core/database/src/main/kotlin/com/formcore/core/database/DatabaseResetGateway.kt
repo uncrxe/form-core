@@ -11,8 +11,12 @@ class RoomDatabaseResetGateway(
     private val database: FormDatabase,
 ) : DatabaseResetGateway {
     override suspend fun clearAllTables() {
-        withContext(Dispatchers.IO) {
+        if (database.inTransaction()) {
             database.clearAllTables()
+        } else {
+            withContext(Dispatchers.IO) {
+                database.clearAllTables()
+            }
         }
     }
 }

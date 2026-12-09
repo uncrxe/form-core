@@ -15,6 +15,7 @@ object ProgressionCalculatorConfig {
         const val MAX_WORKOUTS_PER_WEEK = 6
         const val MIN_WEIGHT_STEP_KG = 0.25
         const val MAX_WEIGHT_STEP_KG = 20.0
+        const val WEIGHT_STEP_GRANULARITY_KG = 0.25
         const val DEFAULT_WEIGHT_STEP_KG = 2.5
         const val MIN_SETS = 1
         const val MAX_SETS = 12

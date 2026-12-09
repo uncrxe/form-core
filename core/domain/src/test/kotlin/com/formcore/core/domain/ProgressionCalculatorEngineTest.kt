@@ -240,4 +240,164 @@ class ProgressionCalculatorEngineTest {
 
         assertEquals(res1, res2)
     }
+
+    @Test
+    fun `validateAndNormalizeWeightStep rejects invalid values and normalizes awkward in-range steps`() {
+        assertTrue(ProgressionCalculatorEngine.validateAndNormalizeWeightStep(0.0) is WeightStepValidation.Invalid)
+        assertTrue(ProgressionCalculatorEngine.validateAndNormalizeWeightStep(-2.5) is WeightStepValidation.Invalid)
+        assertTrue(ProgressionCalculatorEngine.validateAndNormalizeWeightStep(Double.NaN) is WeightStepValidation.Invalid)
+        assertTrue(ProgressionCalculatorEngine.validateAndNormalizeWeightStep(Double.POSITIVE_INFINITY) is WeightStepValidation.Invalid)
+        assertTrue(ProgressionCalculatorEngine.validateAndNormalizeWeightStep(Double.NEGATIVE_INFINITY) is WeightStepValidation.Invalid)
+        assertTrue(ProgressionCalculatorEngine.validateAndNormalizeWeightStep(0.05) is WeightStepValidation.Invalid)
+        assertTrue(ProgressionCalculatorEngine.validateAndNormalizeWeightStep(25.0) is WeightStepValidation.Invalid)
+
+        val valid = ProgressionCalculatorEngine.validateAndNormalizeWeightStep(1.25)
+        assertTrue(valid is WeightStepValidation.Valid)
+        assertEquals(1.25, valid.normalizedStepKg!!, 0.0001)
+
+        val normalized03 = ProgressionCalculatorEngine.validateAndNormalizeWeightStep(0.3)
+        assertTrue(normalized03 is WeightStepValidation.Normalized)
+        assertEquals(0.25, normalized03.normalizedStepKg!!, 0.0001)
+
+        val normalized17 = ProgressionCalculatorEngine.validateAndNormalizeWeightStep(1.7)
+        assertTrue(normalized17 is WeightStepValidation.Normalized)
+        assertEquals(1.75, normalized17.normalizedStepKg!!, 0.0001)
+    }
+
+    @Test
+    fun `calculateResult fails with clear error on invalid weightStepKg and never silently falls back`() {
+        val base = CalculatorInput(
+            mode = CalculatorMode.POWERLIFTING,
+            exerciseName = "Жим штанги лёжа",
+            workingWeightKg = 80.0,
+            workingSets = 4,
+            workingReps = 5,
+            targetGoalWeightKg = 95.0,
+            durationWeeks = 8,
+            experienceLevel = ExperienceLevel.INTERMEDIATE,
+            workoutsPerWeek = 3,
+            weightStepKg = 2.5,
+        )
+
+        listOf(0.0, -1.0, Double.NaN, Double.POSITIVE_INFINITY, 0.1, 50.0).forEach { badStep ->
+            val res = ProgressionCalculatorEngine.calculateResult(base.copy(weightStepKg = badStep))
+            assertTrue("Expected failure for weightStepKg=$badStep", res.isFailure)
+        }
+
+        val awkwardRes = ProgressionCalculatorEngine.calculateResult(base.copy(weightStepKg = 0.3))
+        assertTrue(awkwardRes.isSuccess)
+        val plan = awkwardRes.getOrThrow()
+        assertTrue(plan.warnings.any { it.contains("нормализован") && it.contains("0.25") })
+        assertTrue(plan.weeklyPlan.all { row -> row.targetWeightKg.isFinite() })
+    }
+
+    @Test
+    fun `multi-week bodybuilding accumulation with small fractional step avoids Double drift`() {
+        val input = CalculatorInput(
+            mode = CalculatorMode.BODYBUILDING,
+            exerciseName = "Сгибания с гантелями",
+            primaryMuscle = MuscleGroup.BICEPS,
+            workingWeightKg = 10.0,
+            workingSets = 3,
+            workingReps = 8,
+            repRangeMin = 8,
+            repRangeMax = 9,
+            targetGoalWeightKg = 14.0,
+            durationWeeks = 24,
+            experienceLevel = ExperienceLevel.INTERMEDIATE,
+            workoutsPerWeek = 4,
+            muscleGroupFrequencyPerWeek = 2,
+            weightStepKg = 0.25,
+            includeAutoAccessories = false,
+        )
+
+        val result = ProgressionCalculatorEngine.calculateResult(input).getOrThrow()
+        assertEquals(24, result.weeklyPlan.size)
+        result.weeklyPlan.forEach { row ->
+            assertTrue(row.targetWeightKg.isFinite())
+            val ticks = row.targetWeightKg / 0.25
+            assertEquals(ticks, kotlin.math.round(ticks), 1e-9)
+        }
+        assertEquals("0", ProgressionCalculatorEngine.formatKg(Double.NaN))
+        assertEquals("31.25", ProgressionCalculatorEngine.formatKg(31.25))
+        assertEquals("90", ProgressionCalculatorEngine.formatKg(90.0))
+    }
+
+    @Test
+    fun `buildSeedFromHistory returns empty exercise list when user has no completed weighted workouts`() {
+        val emptySeed = ProgressionCalculatorEngine.buildSeedFromHistory(
+            workoutSessions = emptyList(),
+            userProfile = com.formcore.core.model.UserProfile(experienceLevel = "Новичок"),
+            userParameters = com.formcore.core.model.UserFitnessParameters(daysPerWeek = 4),
+            settings = com.formcore.core.model.AppSettings(compoundWeightStepKg = 1.25),
+        )
+        assertFalse(emptySeed.hasWorkoutHistory)
+        assertTrue(emptySeed.exercises.isEmpty())
+        assertEquals(ExperienceLevel.BEGINNER, emptySeed.experienceLevel)
+        assertEquals(4, emptySeed.workoutsPerWeek)
+        assertEquals(1.25, emptySeed.weightStepKg, 0.001)
+    }
+
+    @Test
+    fun `buildSeedFromHistory seeds latest completed weighted exercise from user history`() {
+        val olderSession = com.formcore.core.model.WorkoutSession(
+            id = "old",
+            name = "Old",
+            date = "2026-10-01",
+            startTime = "18:00",
+            durationMinutes = 40,
+            status = com.formcore.core.model.WorkoutSessionStatus.COMPLETED,
+            occurredAtEpochMs = 1_000L,
+            exercises = listOf(
+                com.formcore.core.model.WorkoutExercise(
+                    id = "w1",
+                    exerciseId = "barbell_squat",
+                    name = "Приседания со штангой",
+                    targetMuscle = MuscleGroup.QUADS,
+                    sets = listOf(
+                        com.formcore.core.model.ExerciseSet(setNumber = 1, weightKg = 100.0, reps = 5, completed = true),
+                    ),
+                ),
+            ),
+        )
+        val newerSession = com.formcore.core.model.WorkoutSession(
+            id = "new",
+            name = "New",
+            date = "2026-11-10",
+            startTime = "18:00",
+            durationMinutes = 45,
+            status = com.formcore.core.model.WorkoutSessionStatus.COMPLETED,
+            occurredAtEpochMs = 2_000L,
+            exercises = listOf(
+                com.formcore.core.model.WorkoutExercise(
+                    id = "w2",
+                    exerciseId = "barbell_bench_press_flat",
+                    name = "Жим штанги лёжа",
+                    targetMuscle = MuscleGroup.CHEST,
+                    sets = listOf(
+                        com.formcore.core.model.ExerciseSet(setNumber = 1, weightKg = 40.0, reps = 8, completed = true, setType = com.formcore.core.model.SetType.WARMUP),
+                        com.formcore.core.model.ExerciseSet(setNumber = 2, weightKg = 72.5, reps = 6, completed = true, setType = com.formcore.core.model.SetType.WORKING),
+                        com.formcore.core.model.ExerciseSet(setNumber = 3, weightKg = 72.5, reps = 6, completed = true, setType = com.formcore.core.model.SetType.WORKING),
+                    ),
+                ),
+            ),
+        )
+
+        val seed = ProgressionCalculatorEngine.buildSeedFromHistory(
+            workoutSessions = listOf(olderSession, newerSession),
+            userProfile = com.formcore.core.model.UserProfile(experienceLevel = "Продвинутый"),
+            userParameters = com.formcore.core.model.UserFitnessParameters(daysPerWeek = 5),
+            settings = com.formcore.core.model.AppSettings(compoundWeightStepKg = 2.5),
+        )
+        assertTrue(seed.hasWorkoutHistory)
+        assertEquals(1, seed.exercises.size)
+        val seeded = seed.exercises.first()
+        assertEquals("Жим штанги лёжа", seeded.name)
+        assertEquals(72.5, seeded.workingWeightKg, 0.001)
+        assertEquals(2, seeded.sets)
+        assertEquals(6, seeded.reps)
+        assertEquals(ExperienceLevel.ADVANCED, seed.experienceLevel)
+        assertEquals(5, seed.workoutsPerWeek)
+        assertNotNull(seed.suggestedCurrent1RmKg)
+    }
 }

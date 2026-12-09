@@ -177,6 +177,7 @@ class DefaultProfileRepositoryTest {
         val settings = MutableStateFlow(AppSettings())
         var backupSnapshot = com.formcore.core.datastore.BackupPreferencesSnapshot()
         var resetCalls = 0
+        var failNextRestore = false
         override val settingsFlow: Flow<AppSettings> = settings
         override suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {
             settings.value = transform(settings.value)
@@ -189,6 +190,10 @@ class DefaultProfileRepositoryTest {
         override suspend fun exportPreferencesForBackup(): com.formcore.core.datastore.BackupPreferencesSnapshot =
             backupSnapshot.copy(settings = settings.value)
         override suspend fun restorePreferencesFromBackup(snapshot: com.formcore.core.datastore.BackupPreferencesSnapshot) {
+            if (failNextRestore) {
+                failNextRestore = false
+                throw java.io.IOException("Simulated disk full error")
+            }
             backupSnapshot = snapshot
             settings.value = snapshot.settings
         }
@@ -391,5 +396,124 @@ class DefaultProfileRepositoryTest {
         val tamperResult = repo.importBackupJson(tampered)
         assertTrue(tamperResult.isFailure)
         assertEquals("Олег", repo.observeProfileWorkspace().first().userProfile.name)
+    }
+
+    @Test
+    fun `importBackupJson rolls back both Room and DataStore when preferences restore fails`() = runTest {
+        val profileDao = FakeUserProfileDao()
+        val detailsDao = FakeProfileDetailsDao()
+        val prefs = FakeProfilePreferencesGateway()
+        val resetGateway = FakeDatabaseResetGateway {
+            profileDao.profile.value = null
+            detailsDao.equipment.value = emptyList()
+            detailsDao.params.value = null
+            detailsDao.checkins.value = emptyList()
+            detailsDao.measurements.value = emptyList()
+        }
+        val repo = DefaultProfileRepository(
+            userProfileDao = profileDao,
+            profileDetailsDao = detailsDao,
+            workoutSessionDao = FakeWorkoutSessionDao(),
+            sportSessionDao = FakeSportSessionDao(),
+            workoutProgramDao = FakeWorkoutProgramDao(),
+            weeklyScheduleDao = FakeWeeklyScheduleDao(),
+            activityDayDao = FakeActivityDayDao(),
+            exerciseCatalogDao = FakeExerciseCatalogDao(),
+            preferencesGateway = prefs,
+            databaseResetGateway = resetGateway,
+        )
+
+        // Prepare valid foreign backup to import
+        repo.updateProfile(
+            UserProfile(name = "НовыйАтлет", age = 22, heightCm = 175, weightKg = 70.0),
+        )
+        repo.updateSettings { it.copy(theme = ThemeMode.LIGHT, defaultRestSeconds = 120) }
+        val foreignBackupJson = repo.exportBackupJson().getOrThrow()
+
+        // Establish current existing user state
+        repo.updateProfile(
+            UserProfile(name = "ТекущийАтлет", age = 32, heightCm = 185, weightKg = 88.0),
+        )
+        repo.updateSettings { it.copy(theme = ThemeMode.DARK, defaultRestSeconds = 90) }
+        repo.saveBodyMeasurement(
+            BodyMeasurement(id = "bm_orig", date = "2026-11-20", weightKg = 88.0, createdAt = 50L),
+        )
+
+        // Simulate I/O failure inside DataStore after Room transaction commits
+        prefs.failNextRestore = true
+        val failedImport = repo.importBackupJson(foreignBackupJson)
+        assertTrue(failedImport.isFailure)
+
+        // Both Room AND DataStore must reflect original pre-import user state (no split-brain)
+        val afterRollback = repo.observeProfileWorkspace().first()
+        assertEquals("ТекущийАтлет", afterRollback.userProfile.name)
+        assertEquals(88.0, afterRollback.userProfile.weightKg, 0.01)
+        assertEquals(1, afterRollback.bodyMeasurements.size)
+        assertEquals("bm_orig", afterRollback.bodyMeasurements.first().id)
+        assertEquals(ThemeMode.DARK, afterRollback.settings.theme)
+        assertEquals(90, afterRollback.settings.defaultRestSeconds)
+    }
+
+    @Test
+    fun `importBackupJson rolls back cleanly when Room transaction aborts mid-import and supports idempotent repeat imports`() = runTest {
+        val profileDao = FakeUserProfileDao()
+        val detailsDao = FakeProfileDetailsDao()
+        val prefs = FakeProfilePreferencesGateway()
+        val resetGateway = FakeDatabaseResetGateway {
+            profileDao.profile.value = null
+            detailsDao.equipment.value = emptyList()
+            detailsDao.params.value = null
+            detailsDao.checkins.value = emptyList()
+            detailsDao.measurements.value = emptyList()
+        }
+        var failTransaction = false
+        val rollbackRunner = object : com.formcore.core.database.DatabaseTransactionRunner {
+            override suspend fun <R> runInTransaction(block: suspend () -> R): R {
+                val savedProfile = profileDao.profile.value
+                val savedMeasurements = detailsDao.measurements.value
+                val savedParams = detailsDao.params.value
+                return try {
+                    val out = block()
+                    if (failTransaction) throw IllegalStateException("Simulated SQLite write abort")
+                    out
+                } catch (t: Throwable) {
+                    profileDao.profile.value = savedProfile
+                    detailsDao.measurements.value = savedMeasurements
+                    detailsDao.params.value = savedParams
+                    throw t
+                }
+            }
+        }
+        val repo = DefaultProfileRepository(
+            userProfileDao = profileDao,
+            profileDetailsDao = detailsDao,
+            workoutSessionDao = FakeWorkoutSessionDao(),
+            sportSessionDao = FakeSportSessionDao(),
+            workoutProgramDao = FakeWorkoutProgramDao(),
+            weeklyScheduleDao = FakeWeeklyScheduleDao(),
+            activityDayDao = FakeActivityDayDao(),
+            exerciseCatalogDao = FakeExerciseCatalogDao(),
+            preferencesGateway = prefs,
+            databaseResetGateway = resetGateway,
+            transactionRunner = rollbackRunner,
+        )
+
+        repo.updateProfile(UserProfile(name = "Бэкап", age = 26, heightCm = 179, weightKg = 79.0))
+        repo.saveBodyMeasurement(BodyMeasurement(id = "bm_b", date = "2026-11-24", weightKg = 79.0, createdAt = 200L))
+        val backupJson = repo.exportBackupJson().getOrThrow()
+
+        repo.updateProfile(UserProfile(name = "Локальный", age = 29, heightCm = 181, weightKg = 84.0))
+        failTransaction = true
+        val aborted = repo.importBackupJson(backupJson)
+        assertTrue(aborted.isFailure)
+        assertEquals("Локальный", repo.observeProfileWorkspace().first().userProfile.name)
+
+        // Repeated idempotent imports must succeed without duplicating records
+        failTransaction = false
+        assertTrue(repo.importBackupJson(backupJson).isSuccess)
+        assertTrue(repo.importBackupJson(backupJson).isSuccess)
+        val finalState = repo.observeProfileWorkspace().first()
+        assertEquals("Бэкап", finalState.userProfile.name)
+        assertEquals(1, finalState.bodyMeasurements.size)
     }
 }

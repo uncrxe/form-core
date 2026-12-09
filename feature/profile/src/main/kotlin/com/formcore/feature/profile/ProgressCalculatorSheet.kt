@@ -68,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,44 +98,20 @@ import com.formcore.core.domain.PeriodizationType
 import com.formcore.core.domain.ProgressionCalculatorConfig
 import com.formcore.core.domain.ProgressionCalculatorEngine
 import com.formcore.core.domain.ProgressionCalculatorResult
+import com.formcore.core.domain.ProgressionCalculatorSeed
 import com.formcore.core.domain.UnifiedExerciseCatalog
 import com.formcore.core.domain.UnifiedExerciseEntry
+import com.formcore.core.domain.WeightStepValidation
 import com.formcore.core.domain.WeeklyPlanRow
 import com.formcore.core.model.EquipmentCategory
 import com.formcore.core.model.ExerciseCategoryKey
 import com.formcore.core.model.ExerciseLibraryItem
-import com.formcore.core.model.MuscleGroup
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlin.math.roundToInt
 
 private val CalcJson = Json { ignoreUnknownKeys = true }
-
-private fun defaultCalculatorExercises(): List<CalculatorExerciseInput> = listOf(
-    CalculatorExerciseInput(
-        id = "barbell_bench_press_flat",
-        name = "Жим штанги лёжа",
-        primaryMuscle = MuscleGroup.CHEST,
-        secondaryMuscles = listOf(MuscleGroup.TRICEPS, MuscleGroup.FRONT_DELTS),
-        role = CalculatorExerciseRole.PRIMARY,
-        workingWeightKg = 90.0,
-        sets = 5,
-        reps = 5,
-        repRangeMin = 6,
-        repRangeMax = 10,
-        isCompound = true,
-    ),
-)
-
-private fun resolveInitialExperience(raw: String): ExperienceLevel {
-    val norm = raw.trim().lowercase()
-    return when {
-        norm.contains("нов") || norm.contains("начин") -> ExperienceLevel.BEGINNER
-        norm.contains("прод") || norm.contains("проф") || norm.contains("эксп") -> ExperienceLevel.ADVANCED
-        else -> ExperienceLevel.INTERMEDIATE
-    }
-}
 
 private fun formatStepClean(value: Double): String =
     if (value % 1.0 == 0.0) value.roundToInt().toString() else value.toString()
@@ -143,35 +120,33 @@ private fun formatStepClean(value: Double): String =
 @Composable
 fun ProgressCalculatorDialog(
     onDismissRequest: () -> Unit,
+    seed: ProgressionCalculatorSeed = ProgressionCalculatorSeed(),
     customExercises: List<ExerciseLibraryItem> = emptyList(),
-    defaultWeightStepKg: Double = ProgressionCalculatorConfig.Bounds.DEFAULT_WEIGHT_STEP_KG,
-    userExperienceLevel: String = "",
 ) {
     val colors = FormTheme.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    val initialStepStr = remember(defaultWeightStepKg) {
+    val initialStepStr = remember(seed.weightStepKg) {
         formatStepClean(
-            defaultWeightStepKg.coerceIn(
+            seed.weightStepKg.coerceIn(
                 ProgressionCalculatorConfig.Bounds.MIN_WEIGHT_STEP_KG,
                 ProgressionCalculatorConfig.Bounds.MAX_WEIGHT_STEP_KG,
             ),
         )
     }
-    val initialExperience = remember(userExperienceLevel) { resolveInitialExperience(userExperienceLevel) }
 
     var modeRaw by rememberSaveable { mutableStateOf(CalculatorMode.POWERLIFTING.name) }
     var exercisesJson by rememberSaveable {
-        mutableStateOf(CalcJson.encodeToString(defaultCalculatorExercises()))
+        mutableStateOf(CalcJson.encodeToString(seed.exercises))
     }
     var goalExerciseIndex by rememberSaveable { mutableIntStateOf(0) }
     var current1RmStr by rememberSaveable { mutableStateOf("") }
-    var targetGoalStr by rememberSaveable { mutableStateOf("120") }
+    var targetGoalStr by rememberSaveable { mutableStateOf("") }
     var durationWeeksStr by rememberSaveable { mutableStateOf("12") }
-    var experienceRaw by rememberSaveable { mutableStateOf(initialExperience.name) }
-    var workoutsPerWeek by rememberSaveable { mutableIntStateOf(3) }
+    var experienceRaw by rememberSaveable { mutableStateOf(seed.experienceLevel.name) }
+    var workoutsPerWeek by rememberSaveable { mutableIntStateOf(seed.workoutsPerWeek) }
     var muscleGroupFrequency by rememberSaveable { mutableIntStateOf(2) }
     var weightStepStr by rememberSaveable { mutableStateOf(initialStepStr) }
     var periodizationRaw by rememberSaveable { mutableStateOf(PeriodizationType.AUTO.name) }
@@ -199,87 +174,156 @@ fun ProgressCalculatorDialog(
 
     val exercises = remember(exercisesJson) {
         runCatching { CalcJson.decodeFromString<List<CalculatorExerciseInput>>(exercisesJson) }
-            .getOrElse { defaultCalculatorExercises() }
-            .ifEmpty { defaultCalculatorExercises() }
+            .getOrElse { emptyList() }
     }
 
     fun updateExercises(updated: List<CalculatorExerciseInput>) {
-        val safeList = updated.ifEmpty { defaultCalculatorExercises() }
-        exercisesJson = CalcJson.encodeToString(safeList)
+        exercisesJson = CalcJson.encodeToString(updated)
         copyNotice = false
     }
 
     val primaryExercises = remember(exercises) {
-        exercises.filter { it.role == CalculatorExerciseRole.PRIMARY }.ifEmpty { listOf(exercises.first()) }
+        exercises.filter { it.role == CalculatorExerciseRole.PRIMARY }.ifEmpty { exercises.take(1) }
     }
     val safeGoalPrimary = remember(primaryExercises, goalExerciseIndex) {
-        primaryExercises.getOrElse(goalExerciseIndex.coerceIn(0, primaryExercises.lastIndex)) { primaryExercises.first() }
+        if (primaryExercises.isEmpty()) {
+            null
+        } else {
+            primaryExercises.getOrNull(goalExerciseIndex.coerceIn(0, primaryExercises.lastIndex))
+        }
+    }
+
+    val parsed1Rm = remember(current1RmStr) {
+        if (current1RmStr.isBlank()) null else current1RmStr.replace(',', '.').toDoubleOrNull()
+    }
+    val parsedGoal = remember(targetGoalStr) {
+        targetGoalStr.replace(',', '.').toDoubleOrNull()
+    }
+    val parsedWeeks = remember(durationWeeksStr) {
+        durationWeeksStr.toIntOrNull()
+    }
+    val parsedStep = remember(weightStepStr) {
+        weightStepStr.replace(',', '.').toDoubleOrNull()
+    }
+    val stepValidation = remember(parsedStep) {
+        parsedStep?.let { ProgressionCalculatorEngine.validateAndNormalizeWeightStep(it) }
     }
 
     val builtInput = remember(
         mode,
         exercises,
         safeGoalPrimary,
-        current1RmStr,
-        targetGoalStr,
-        durationWeeksStr,
+        parsed1Rm,
+        parsedGoal,
+        parsedWeeks,
         experienceLevel,
         workoutsPerWeek,
         muscleGroupFrequency,
-        weightStepStr,
+        parsedStep,
         periodizationType,
         includeAutoAccessories,
     ) {
-        val parsed1Rm = current1RmStr.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0.0 }
-        val parsedGoal = targetGoalStr.replace(',', '.').toDoubleOrNull()
-            ?: (safeGoalPrimary.workingWeightKg + 15.0)
-        val parsedWeeks = durationWeeksStr.toIntOrNull() ?: 12
-        val parsedStep = weightStepStr.replace(',', '.').toDoubleOrNull()
-            ?: ProgressionCalculatorConfig.Bounds.DEFAULT_WEIGHT_STEP_KG
+        val goalPrimary = safeGoalPrimary ?: return@remember null
+        val goalKg = parsedGoal ?: return@remember null
+        val weeks = parsedWeeks ?: return@remember null
+        val stepKg = parsedStep ?: return@remember null
 
-        val extras = exercises.filter { ex ->
-            ex !== safeGoalPrimary &&
-                !(ex.id == safeGoalPrimary.id && ex.name == safeGoalPrimary.name && ex.role == safeGoalPrimary.role && ex.workingWeightKg == safeGoalPrimary.workingWeightKg)
-        }.let { list ->
-            // На случай полного совпадения полей у двух разных записей удаляем только 1 экземпляр цели
-            val idxOfGoal = exercises.indexOf(safeGoalPrimary)
-            if (idxOfGoal >= 0) exercises.filterIndexed { i, _ -> i != idxOfGoal } else list
-        }
+        val idxOfGoal = exercises.indexOfFirst { it === goalPrimary }
+            .takeIf { it >= 0 }
+            ?: exercises.indexOf(goalPrimary)
+        val extras = if (idxOfGoal >= 0) exercises.filterIndexed { i, _ -> i != idxOfGoal } else emptyList()
 
         CalculatorInput(
             mode = mode,
-            exerciseName = safeGoalPrimary.name,
-            workingWeightKg = safeGoalPrimary.workingWeightKg,
-            workingSets = safeGoalPrimary.sets,
-            workingReps = safeGoalPrimary.reps,
-            current1RmKg = parsed1Rm ?: safeGoalPrimary.explicit1RmKg,
-            targetGoalWeightKg = parsedGoal,
-            durationWeeks = parsedWeeks,
+            exerciseName = goalPrimary.name,
+            workingWeightKg = goalPrimary.workingWeightKg,
+            workingSets = goalPrimary.sets,
+            workingReps = goalPrimary.reps,
+            current1RmKg = parsed1Rm ?: goalPrimary.explicit1RmKg,
+            targetGoalWeightKg = goalKg,
+            durationWeeks = weeks,
             experienceLevel = experienceLevel,
             workoutsPerWeek = workoutsPerWeek,
-            weightStepKg = parsedStep,
+            weightStepKg = stepKg,
             periodizationType = periodizationType,
-            primaryExerciseId = safeGoalPrimary.id,
-            primaryMuscle = safeGoalPrimary.primaryMuscle,
-            secondaryMuscles = safeGoalPrimary.secondaryMuscles,
-            repRangeMin = safeGoalPrimary.repRangeMin,
-            repRangeMax = safeGoalPrimary.repRangeMax,
+            primaryExerciseId = goalPrimary.id,
+            primaryMuscle = goalPrimary.primaryMuscle,
+            secondaryMuscles = goalPrimary.secondaryMuscles,
+            repRangeMin = goalPrimary.repRangeMin,
+            repRangeMax = goalPrimary.repRangeMax,
             muscleGroupFrequencyPerWeek = muscleGroupFrequency,
             includeAutoAccessories = includeAutoAccessories,
             extraExercises = extras,
         )
     }
 
-    val calculationResult: ProgressionCalculatorResult? = remember(showResultView, builtInput) {
-        if (showResultView) ProgressionCalculatorEngine.calculate(builtInput) else null
+    val validationErrors = remember(
+        exercises,
+        safeGoalPrimary,
+        current1RmStr,
+        parsed1Rm,
+        targetGoalStr,
+        parsedGoal,
+        durationWeeksStr,
+        parsedWeeks,
+        weightStepStr,
+        parsedStep,
+        stepValidation,
+        builtInput,
+    ) {
+        buildList {
+            if (exercises.isEmpty() || safeGoalPrimary == null) {
+                add("Добавьте хотя бы одно упражнение из каталога.")
+            } else {
+                if (!safeGoalPrimary.workingWeightKg.isFinite() || safeGoalPrimary.workingWeightKg <= 0.0) {
+                    add("Укажите рабочий вес больше 0 кг для «${safeGoalPrimary.name}».")
+                }
+                if (safeGoalPrimary.sets !in ProgressionCalculatorConfig.Bounds.MIN_SETS..ProgressionCalculatorConfig.Bounds.MAX_SETS) {
+                    add("Укажите число подходов от ${ProgressionCalculatorConfig.Bounds.MIN_SETS} до ${ProgressionCalculatorConfig.Bounds.MAX_SETS}.")
+                }
+                if (safeGoalPrimary.reps !in ProgressionCalculatorConfig.Bounds.MIN_REPS..ProgressionCalculatorConfig.Bounds.MAX_REPS) {
+                    add("Укажите число повторений от ${ProgressionCalculatorConfig.Bounds.MIN_REPS} до ${ProgressionCalculatorConfig.Bounds.MAX_REPS}.")
+                }
+            }
+            if (current1RmStr.isNotBlank() && (parsed1Rm == null || !parsed1Rm.isFinite() || parsed1Rm <= 0.0)) {
+                add("Текущий 1ПМ должен быть числом больше 0 кг.")
+            }
+            if (parsedGoal == null || !parsedGoal.isFinite() || parsedGoal <= 0.0) {
+                add("Укажите целевой вес больше 0 кг.")
+            }
+            if (parsedWeeks == null || parsedWeeks !in ProgressionCalculatorConfig.Bounds.MIN_DURATION_WEEKS..ProgressionCalculatorConfig.Bounds.MAX_DURATION_WEEKS) {
+                add("Укажите срок цикла от ${ProgressionCalculatorConfig.Bounds.MIN_DURATION_WEEKS} до ${ProgressionCalculatorConfig.Bounds.MAX_DURATION_WEEKS} недель.")
+            }
+            if (parsedStep == null) {
+                add("Укажите шаг веса оборудования (от 0.25 до 20 кг).")
+            } else if (stepValidation is WeightStepValidation.Invalid) {
+                add(stepValidation.errorMessage)
+            }
+            builtInput?.let { input ->
+                ProgressionCalculatorEngine.validateErrors(input).forEach { err ->
+                    if (err !in this) add(err)
+                }
+            }
+        }
     }
 
-    val live1RmPreview = remember(mode, safeGoalPrimary, current1RmStr) {
-        if (mode != CalculatorMode.POWERLIFTING) return@remember null
-        val explicit = current1RmStr.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0.0 }
+    val calculationResult: ProgressionCalculatorResult? = remember(showResultView, builtInput, validationErrors) {
+        if (showResultView && validationErrors.isEmpty() && builtInput != null) {
+            ProgressionCalculatorEngine.calculateResult(builtInput).getOrNull()
+        } else {
+            null
+        }
+    }
+
+    val live1RmPreview = remember(mode, safeGoalPrimary, parsed1Rm) {
+        val primary = safeGoalPrimary ?: return@remember null
+        if (mode != CalculatorMode.POWERLIFTING || primary.workingWeightKg <= 0.0 || primary.reps < 1) {
+            return@remember null
+        }
+        val explicit = parsed1Rm?.takeIf { it.isFinite() && it > 0.0 }
         ProgressionCalculatorEngine.evaluate1RmDetails(
-            workingWeightKg = safeGoalPrimary.workingWeightKg,
-            workingReps = safeGoalPrimary.reps,
+            workingWeightKg = primary.workingWeightKg,
+            workingReps = primary.reps,
             explicit1RmKg = explicit,
         )
     }
@@ -378,8 +422,7 @@ fun ProgressCalculatorDialog(
                             val seedWeight = when {
                                 entry.isBodyweight && entry.requiredEquipment == EquipmentCategory.BODYWEIGHT -> 0.0
                                 entry.defaultWeight > 0.0 -> entry.defaultWeight
-                                targetRole == CalculatorExerciseRole.PRIMARY -> 60.0
-                                else -> 25.0
+                                else -> 0.0
                             }
                             val newItem = CalculatorExerciseInput(
                                 id = entry.id,
@@ -456,10 +499,13 @@ fun ProgressCalculatorDialog(
                                 title = "Упражнения программы (${exercises.size})",
                                 trailing = {
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        if (exercises.none { it.role == CalculatorExerciseRole.ACCESSORY }) {
+                                        if (safeGoalPrimary != null &&
+                                            safeGoalPrimary.workingWeightKg > 0.0 &&
+                                            exercises.none { it.role == CalculatorExerciseRole.ACCESSORY }
+                                        ) {
                                             Surface(
                                                 onClick = {
-                                                    val stepVal = weightStepStr.replace(',', '.').toDoubleOrNull()
+                                                    val stepVal = (stepValidation?.normalizedStepKg)
                                                         ?: ProgressionCalculatorConfig.Bounds.DEFAULT_WEIGHT_STEP_KG
                                                     val suggested = ProgressionCalculatorEngine.suggestAccessoryExercises(
                                                         primaryName = safeGoalPrimary.name,
@@ -508,6 +554,7 @@ fun ProgressCalculatorDialog(
                                                 pickerCategoryRaw = "ALL"
                                                 isPickerOpen = true
                                             },
+                                            modifier = Modifier.testTag("calc_add_exercise_btn"),
                                             shape = RoundedCornerShape(FormTokens.chipCornerRadius),
                                             color = colors.inspectorCompletedBg,
                                             border = BorderStroke(1.dp, colors.inspectorCompletedBorder),
@@ -536,45 +583,67 @@ fun ProgressCalculatorDialog(
                             ) {}
                         }
 
-                        // 3. Individual Exercises Cards
-                        itemsIndexed(
-                            items = exercises,
-                            key = { idx, ex -> "${idx}_${ex.id}_${ex.role.name}" },
-                            contentType = { _, _ -> "exercise_card" },
-                        ) { index, ex ->
-                            ExerciseInputCard(
-                                index = index,
-                                exercise = ex,
-                                mode = mode,
-                                canRemove = exercises.size > 1,
-                                onPickFromCatalog = {
-                                    pickerEditIndex = index
-                                    pickerTargetRoleRaw = ex.role.name
-                                    pickerSearchQuery = ""
-                                    pickerCategoryRaw = "ALL"
-                                    isPickerOpen = true
-                                },
-                                onToggleRole = { newRole ->
-                                    updateExercises(
-                                        exercises.toMutableList().also { list ->
-                                            list[index] = ex.copy(role = newRole)
-                                        },
-                                    )
-                                },
-                                onUpdate = { updatedEx ->
-                                    updateExercises(
-                                        exercises.toMutableList().also { list ->
-                                            list[index] = updatedEx
-                                        },
-                                    )
-                                },
-                                onRemove = {
-                                    updateExercises(exercises.filterIndexed { i, _ -> i != index })
-                                    if (goalExerciseIndex >= exercises.size - 1) {
-                                        goalExerciseIndex = 0
-                                    }
-                                },
-                            )
+                        // 3. Individual Exercises Cards or Empty State
+                        if (exercises.isEmpty()) {
+                            item(key = "exercises_empty", contentType = "exercise_empty") {
+                                FormInlineEmptyState(
+                                    title = "Упражнения не выбраны",
+                                    subtitle = if (seed.hasWorkoutHistory) {
+                                        "Выберите упражнение из каталога и укажите рабочий вес."
+                                    } else {
+                                        "В истории пока нет завершённых силовых тренировок с весом. Выберите упражнение из каталога и заполните рабочий вес и цель."
+                                    },
+                                    actionLabel = "Выбрать из каталога",
+                                    onAction = {
+                                        pickerEditIndex = -1
+                                        pickerTargetRoleRaw = CalculatorExerciseRole.PRIMARY.name
+                                        pickerSearchQuery = ""
+                                        pickerCategoryRaw = "ALL"
+                                        isPickerOpen = true
+                                    },
+                                    modifier = Modifier.testTag("calc_exercises_empty_state"),
+                                )
+                            }
+                        } else {
+                            itemsIndexed(
+                                items = exercises,
+                                key = { idx, ex -> "${idx}_${ex.id}_${ex.role.name}" },
+                                contentType = { _, _ -> "exercise_card" },
+                            ) { index, ex ->
+                                ExerciseInputCard(
+                                    index = index,
+                                    exercise = ex,
+                                    mode = mode,
+                                    canRemove = exercises.isNotEmpty(),
+                                    onPickFromCatalog = {
+                                        pickerEditIndex = index
+                                        pickerTargetRoleRaw = ex.role.name
+                                        pickerSearchQuery = ""
+                                        pickerCategoryRaw = "ALL"
+                                        isPickerOpen = true
+                                    },
+                                    onToggleRole = { newRole ->
+                                        updateExercises(
+                                            exercises.toMutableList().also { list ->
+                                                list[index] = ex.copy(role = newRole)
+                                            },
+                                        )
+                                    },
+                                    onUpdate = { updatedEx ->
+                                        updateExercises(
+                                            exercises.toMutableList().also { list ->
+                                                list[index] = updatedEx
+                                            },
+                                        )
+                                    },
+                                    onRemove = {
+                                        updateExercises(exercises.filterIndexed { i, _ -> i != index })
+                                        if (goalExerciseIndex >= exercises.size - 1) {
+                                            goalExerciseIndex = 0
+                                        }
+                                    },
+                                )
+                            }
                         }
 
                         // 4. Target Exercise & Goal
@@ -628,9 +697,11 @@ fun ProgressCalculatorDialog(
                                                 copyNotice = false
                                             },
                                             label = if (mode == CalculatorMode.POWERLIFTING) "Целевой 1ПМ (кг)" else "Целевой рабочий вес (кг)",
-                                            placeholder = "120",
+                                            placeholder = "Укажите цель",
                                             keyboardType = KeyboardType.Decimal,
-                                            modifier = Modifier.weight(1f),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("calc_target_goal_input"),
                                         )
                                     }
 
@@ -644,6 +715,14 @@ fun ProgressCalculatorDialog(
                                                 "Указанный 1ПМ: ${ProgressionCalculatorEngine.formatKg(live1RmPreview.effective1RmKg)} кг$impliedStr"
                                             },
                                             color = if (live1RmPreview.isEstimated) colors.mintPrimary else colors.textSecondary,
+                                            fontSize = 11.sp,
+                                            lineHeight = 15.sp,
+                                        )
+                                    } else if (mode == CalculatorMode.POWERLIFTING) {
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Text(
+                                            text = "Укажите упражнение и рабочий вес > 0 кг для оценки текущего 1ПМ.",
+                                            color = colors.textMuted,
                                             fontSize = 11.sp,
                                             lineHeight = 15.sp,
                                         )
@@ -807,10 +886,34 @@ fun ProgressCalculatorDialog(
                                                 weightStepStr = raw.replace(',', '.').filter { it.isDigit() || it == '.' }
                                                 copyNotice = false
                                             },
-                                            placeholder = "2.5",
+                                            placeholder = "Шаг",
                                             keyboardType = KeyboardType.Decimal,
-                                            modifier = Modifier.weight(0.85f),
+                                            modifier = Modifier
+                                                .weight(0.85f)
+                                                .testTag("calc_weight_step_input"),
                                         )
+                                    }
+
+                                    when (val sv = stepValidation) {
+                                        is WeightStepValidation.Normalized -> {
+                                            Spacer(modifier = Modifier.height(6.dp))
+                                            Text(
+                                                text = sv.reason,
+                                                color = colors.warning,
+                                                fontSize = 11.sp,
+                                                lineHeight = 15.sp,
+                                            )
+                                        }
+                                        is WeightStepValidation.Invalid -> {
+                                            Spacer(modifier = Modifier.height(6.dp))
+                                            Text(
+                                                text = sv.errorMessage,
+                                                color = colors.danger,
+                                                fontSize = 11.sp,
+                                                lineHeight = 15.sp,
+                                            )
+                                        }
+                                        else -> Unit
                                     }
 
                                     if (mode == CalculatorMode.POWERLIFTING) {
@@ -863,20 +966,57 @@ fun ProgressCalculatorDialog(
 
                     HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
 
-                    Box(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(
                                 horizontal = FormTokens.sheetContentPaddingHorizontal,
                                 vertical = FormTokens.sheetFooterPaddingVertical,
                             ),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        if (validationErrors.isNotEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(FormTokens.controlCornerRadius),
+                                color = colors.inspectorSkippedBg,
+                                border = BorderStroke(1.dp, colors.inspectorSkippedBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("calc_validation_hint"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.WarningAmber,
+                                        contentDescription = null,
+                                        tint = colors.inspectorSkippedText,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = validationErrors.first(),
+                                        color = colors.textPrimary,
+                                        fontSize = 11.sp,
+                                        lineHeight = 15.sp,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                        }
+
                         FormPrimaryMintButton(
                             onClick = {
-                                showResultView = true
-                                scope.launch { resultListState.scrollToItem(0) }
+                                if (validationErrors.isEmpty() && builtInput != null) {
+                                    showResultView = true
+                                    scope.launch { resultListState.scrollToItem(0) }
+                                }
                             },
-                            modifier = Modifier.fillMaxWidth(),
+                            enabled = validationErrors.isEmpty() && builtInput != null,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("calc_calculate_btn"),
                         ) {
                             Text(
                                 text = "Рассчитать план",
@@ -1164,11 +1304,15 @@ private fun ExerciseInputCard(
     val colors = FormTheme.colors
     var weightText by remember(index, exercise.id) {
         mutableStateOf(
-            if (exercise.workingWeightKg > 0.0) formatStepClean(exercise.workingWeightKg) else "0",
+            if (exercise.workingWeightKg > 0.0) formatStepClean(exercise.workingWeightKg) else "",
         )
     }
-    var setsText by remember(index, exercise.id) { mutableStateOf(exercise.sets.toString()) }
-    var repsText by remember(index, exercise.id) { mutableStateOf(exercise.reps.toString()) }
+    var setsText by remember(index, exercise.id) {
+        mutableStateOf(if (exercise.sets > 0) exercise.sets.toString() else "")
+    }
+    var repsText by remember(index, exercise.id) {
+        mutableStateOf(if (exercise.reps > 0) exercise.reps.toString() else "")
+    }
     var repMinText by remember(index, exercise.id) { mutableStateOf(exercise.repRangeMin.toString()) }
     var repMaxText by remember(index, exercise.id) { mutableStateOf(exercise.repRangeMax.toString()) }
 
@@ -1264,42 +1408,42 @@ private fun ExerciseInputCard(
                     onValueChange = { raw ->
                         val cleaned = raw.replace(',', '.').filter { it.isDigit() || it == '.' }
                         weightText = cleaned
-                        cleaned.toDoubleOrNull()?.let { w ->
-                            onUpdate(exercise.copy(workingWeightKg = w))
-                        }
+                        onUpdate(exercise.copy(workingWeightKg = cleaned.toDoubleOrNull() ?: 0.0))
                     },
                     label = "Вес (кг)",
-                    placeholder = "0",
+                    placeholder = "Укажите вес",
                     keyboardType = KeyboardType.Decimal,
-                    modifier = Modifier.weight(1.1f),
+                    modifier = Modifier
+                        .weight(1.1f)
+                        .testTag("calc_exercise_weight_input_$index"),
                 )
                 FormSheetTextField(
                     value = setsText,
                     onValueChange = { raw ->
                         val cleaned = raw.filter { it.isDigit() }.take(2)
                         setsText = cleaned
-                        cleaned.toIntOrNull()?.let { s ->
-                            onUpdate(exercise.copy(sets = s.coerceIn(1, 12)))
-                        }
+                        onUpdate(exercise.copy(sets = cleaned.toIntOrNull() ?: 0))
                     },
                     label = "Подходы",
-                    placeholder = "3",
+                    placeholder = "Подх.",
                     keyboardType = KeyboardType.Number,
-                    modifier = Modifier.weight(0.85f),
+                    modifier = Modifier
+                        .weight(0.85f)
+                        .testTag("calc_exercise_sets_input_$index"),
                 )
                 FormSheetTextField(
                     value = repsText,
                     onValueChange = { raw ->
                         val cleaned = raw.filter { it.isDigit() }.take(2)
                         repsText = cleaned
-                        cleaned.toIntOrNull()?.let { r ->
-                            onUpdate(exercise.copy(reps = r.coerceIn(1, 30)))
-                        }
+                        onUpdate(exercise.copy(reps = cleaned.toIntOrNull() ?: 0))
                     },
                     label = "Повторы",
-                    placeholder = "8",
+                    placeholder = "Повт.",
                     keyboardType = KeyboardType.Number,
-                    modifier = Modifier.weight(0.85f),
+                    modifier = Modifier
+                        .weight(0.85f)
+                        .testTag("calc_exercise_reps_input_$index"),
                 )
             }
 

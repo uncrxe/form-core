@@ -1,0 +1,39 @@
+# Gradle & Android build caches / outputs
+.gradle/
+**/.gradle/
+.kotlin/
+**/.kotlin/
+build/
+**/build/
+.build-outputs/
+local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Signing secrets (never commit keystores or encoded keys)
+*.jks
+*.keystore
+*.keystore.base64
+debug.keystore*
+
+# IDE & OS metadata
+.idea/
+*.iml
+*.hprof
+.cxx/
+captures/
+.DS_Store
+*.log
+
+# Temporary Web / Node tooling
+node_modules/
+dist/
+coverage/
+
+# Environment / local state
+.env*
+!.env.example
+.aistudio/
+workspace/

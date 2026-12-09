@@ -380,4 +380,37 @@ class ProfileViewModelTest {
 
         job.cancel()
     }
+
+    @Test
+    fun `progressionCalculatorSeed exposes empty exercises without history and seeds real lift with history`() = runTest {
+        val emptyVm = ProfileViewModel(
+            ProfileUseCases(FakeProfileRepository(ProfileWorkspaceSnapshot())),
+            mainDispatcherRule.testDispatcher,
+        ).apply {
+            nowProvider = { LocalDate.of(2026, 11, 25) }
+        }
+        val job1 = backgroundScope.launch { emptyVm.uiState.collect {} }
+        runCurrent()
+
+        assertFalse(emptyVm.uiState.value.progressionCalculatorSeed.hasWorkoutHistory)
+        assertTrue(emptyVm.uiState.value.progressionCalculatorSeed.exercises.isEmpty())
+        job1.cancel()
+
+        val populatedVm = ProfileViewModel(
+            ProfileUseCases(FakeProfileRepository(sampleSnapshot())),
+            mainDispatcherRule.testDispatcher,
+        ).apply {
+            nowProvider = { LocalDate.of(2026, 11, 25) }
+        }
+        val job2 = backgroundScope.launch { populatedVm.uiState.collect {} }
+        runCurrent()
+
+        val seed = populatedVm.uiState.value.progressionCalculatorSeed
+        assertTrue(seed.hasWorkoutHistory)
+        assertEquals(1, seed.exercises.size)
+        assertEquals("Жим штанги лежа", seed.exercises.first().name)
+        assertEquals(90.0, seed.exercises.first().workingWeightKg, 0.01)
+        assertEquals(8, seed.exercises.first().reps)
+        job2.cancel()
+    }
 }
