@@ -275,7 +275,8 @@ fun AnatomyMapCanvas(
                     targetState = viewMode,
                     transitionSpec = { FormMotion.fadeThroughContentTransform(animationMode) },
                     label = "anatomyViewMode",
-                ) { _ ->
+                ) { currentMode ->
+                    val _mode = currentMode
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()

@@ -54,6 +54,13 @@ data class FormColorPalette(
     val emeraldTextSecondary: Color = Color(0xFF94A39D),
     val emeraldSubCaption: Color = Color(0xFF6B7E77),
 
+    // Active Workout Player Surfaces & Controls
+    val activeInsetBg: Color = Color(0xFF0A1012),
+    val activeInsetBorder: Color = Color(0xFF1B272B),
+    val activeControlBg: Color = Color(0xFF1B2528),
+    val activeMintPillBg: Color = Color(0x2410B981),
+    val activeRingTrack: Color = Color(0xFF243236),
+
     // Alerts
     val danger: Color = Color(0xFFEF4444),
     val warning: Color = Color(0xFFF59E0B),
@@ -118,6 +125,11 @@ fun formColorPalette(
             emeraldTextPrimary = Color(0xFF0F172A),
             emeraldTextSecondary = Color(0xFF475569),
             emeraldSubCaption = Color(0xFF64748B),
+            activeInsetBg = Color(0xFFF0F5F3),
+            activeInsetBorder = Color(0xFFD0DED9),
+            activeControlBg = Color(0xFFE0EAE6),
+            activeMintPillBg = primary.copy(alpha = 0.14f),
+            activeRingTrack = Color(0xFFC8D7D2),
             danger = Color(0xFFDC2626),
             warning = Color(0xFFD97706),
         )
@@ -151,6 +163,7 @@ fun formColorPalette(
         sportActionBg = actionBg,
         sportActionBorder = actionBorder,
         emeraldAccent = primary,
+        activeMintPillBg = primary.copy(alpha = 0.14f),
     )
 }
 

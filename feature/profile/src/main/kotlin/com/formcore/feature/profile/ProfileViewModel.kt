@@ -190,6 +190,7 @@ class ProfileViewModel internal constructor(
             detailedProgressKpi = domain.kpi,
             bodyMeasurements = snapshot.bodyMeasurements,
             wellbeingCheckins = snapshot.wellbeingCheckins,
+            customExercises = snapshot.customExercises,
             storageHealth = snapshot.storageHealth,
             settingsSearchQuery = ctrl.settingsSearchQuery,
             isEditProfileSheetOpen = ctrl.isEditProfileSheetOpen,

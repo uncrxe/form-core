@@ -58,7 +58,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -111,6 +114,7 @@ fun ProfileScreen(
     val colors = FormTheme.colors
     val animationMode = LocalAnimationMode.current
     val context = LocalContext.current
+    var isProgressCalculatorOpen by rememberSaveable { mutableStateOf(false) }
     val ioScope = rememberCoroutineScope()
     val unit = state.settings.weightUnit
     val unitLabel = ProfileEngine.weightUnitLabelRu(unit)
@@ -621,10 +625,86 @@ fun ProfileScreen(
                     }
                 }
             }
+
+            // Progress Calculator Entrance
+            item(key = "progress_calculator_entrance", contentType = "profile_calc_link") {
+                FormSurfaceCard(
+                    modifier = Modifier
+                        .animateItem()
+                        .staggeredAppear(7, key = "profile_calc"),
+                    contentPadding = 12.dp,
+                ) {
+                    Surface(
+                        onClick = { isProgressCalculatorOpen = true },
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.surfaceElevated,
+                        border = BorderStroke(1.dp, colors.borderElevated),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .pressScale(targetScale = 0.985f),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(colors.surfaceCard)
+                                    .border(1.dp, colors.borderSubtle, RoundedCornerShape(12.dp)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ShowChart,
+                                    contentDescription = null,
+                                    tint = colors.mintPrimary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Калькулятор прогресса",
+                                    color = colors.textPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = "Периодизированный расчётный план под цели",
+                                    color = colors.textSecondary,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 
     // Sheets & Dialogs
+    if (isProgressCalculatorOpen) {
+        ProgressCalculatorDialog(
+            customExercises = state.customExercises,
+            defaultWeightStepKg = state.settings.compoundWeightStepKg,
+            userExperienceLevel = state.userProfile.experienceLevel,
+            onDismissRequest = { isProgressCalculatorOpen = false },
+        )
+    }
+
     if (state.isEditProfileSheetOpen) {
         EditProfileSheet(
             profile = state.userProfile,

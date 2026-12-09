@@ -13,6 +13,7 @@ import com.formcore.core.model.AppSettings
 import com.formcore.core.model.BodyMeasurement
 import com.formcore.core.model.EMPTY_USER_FITNESS_PARAMETERS
 import com.formcore.core.model.EquipmentItem
+import com.formcore.core.model.ExerciseLibraryItem
 import com.formcore.core.model.UserFitnessParameters
 import com.formcore.core.model.UserProfile
 import com.formcore.core.model.WellbeingCheckin
@@ -68,6 +69,7 @@ data class ProfileUiState(
     val detailedProgressKpi: ExerciseProgressKpiStats? = null,
     val bodyMeasurements: List<BodyMeasurement> = emptyList(),
     val wellbeingCheckins: List<WellbeingCheckin> = emptyList(),
+    val customExercises: List<ExerciseLibraryItem> = emptyList(),
     val storageHealth: StorageHealthSummary = StorageHealthSummary(),
     val settingsSearchQuery: String = "",
     val isEditProfileSheetOpen: Boolean = false,

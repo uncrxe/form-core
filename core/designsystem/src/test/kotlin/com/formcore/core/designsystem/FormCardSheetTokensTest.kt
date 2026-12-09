@@ -43,4 +43,29 @@ class FormCardSheetTokensTest {
         assertEquals(16f, FormTokens.bottomNavHorizontalMargin.value, 0.01f)
         assertEquals(12f, FormTokens.bottomNavBottomMargin.value, 0.01f)
     }
+
+    @Test
+    fun `active workout player tokens match design spec`() {
+        assertEquals(16f, ActivePlayerTokens.screenHorizontalPadding.value, 0.01f)
+        assertEquals(16f, ActivePlayerTokens.cardSpacing.value, 0.01f)
+        assertEquals(28f, ActivePlayerTokens.cardCornerRadius.value, 0.01f)
+        assertEquals(110f, ActivePlayerTokens.weightTileSize.value, 0.01f)
+        assertEquals(78f, ActivePlayerTokens.weightRingDiameter.value, 0.01f)
+        assertEquals(6f, ActivePlayerTokens.weightRingStrokeWidth.value, 0.01f)
+        assertEquals(36f, ActivePlayerTokens.setCircleSize.value, 0.01f)
+        assertEquals(40f, ActivePlayerTokens.restBarHeight.value, 0.01f)
+        assertEquals(44f, ActivePlayerTokens.addExerciseButtonHeight.value, 0.01f)
+    }
+
+    @Test
+    fun `active workout player palette tokens differ cleanly across themes and accents`() {
+        val darkEmerald = formColorPalette(darkTheme = true, accent = FormThemeAccent.EMERALD)
+        val lightEmerald = formColorPalette(darkTheme = false, accent = FormThemeAccent.EMERALD)
+        val darkAmber = formColorPalette(darkTheme = true, accent = FormThemeAccent.AMBER)
+
+        assertTrue(darkEmerald.activeInsetBg != darkEmerald.surfaceCard)
+        assertTrue(darkEmerald.activeInsetBg != lightEmerald.activeInsetBg)
+        assertTrue(darkEmerald.activeMintPillBg != darkAmber.activeMintPillBg)
+        assertTrue(darkEmerald.activeRingTrack != darkEmerald.mintPrimary)
+    }
 }
