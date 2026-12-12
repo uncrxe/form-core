@@ -2,17 +2,10 @@ package com.formcore.feature.profile
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.formcore.core.data.ProfileWorkspaceSnapshot
 import com.formcore.core.domain.DateUtils
 import com.formcore.core.domain.EquipmentPreset
-import com.formcore.core.domain.ExerciseProgressKpiStats
 import com.formcore.core.domain.ExerciseProgressMetric
-import com.formcore.core.domain.ProfileEngine
-import com.formcore.core.domain.ProfileLifetimeStats
 import com.formcore.core.domain.ProfileLiftKey
-import com.formcore.core.domain.ProfileLiftProgressionSummary
-import com.formcore.core.domain.ProgressionCalculatorEngine
-import com.formcore.core.domain.ProgressionCalculatorSeed
 import com.formcore.core.model.AppSettings
 import com.formcore.core.model.BodyMeasurement
 import com.formcore.core.model.EquipmentItem
@@ -37,39 +30,6 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.util.Collections
 import javax.inject.Inject
-
-private data class ProfileChartSelection(
-    val selectedLift: ProfileLiftKey = ProfileLiftKey.BENCH,
-    val detailedProgressMetric: ExerciseProgressMetric? = null,
-    val detailedSelectedPointIndex: Int? = null,
-)
-
-private data class ProfileOverlayControls(
-    val settingsSearchQuery: String = "",
-    val isEditProfileSheetOpen: Boolean = false,
-    val isEquipmentSheetOpen: Boolean = false,
-    val isSettingsSheetOpen: Boolean = false,
-    val isDetailedProgressOpen: Boolean = false,
-    val isMeasurementsSheetOpen: Boolean = false,
-    val isWellbeingSheetOpen: Boolean = false,
-    val isResetConfirmOpen: Boolean = false,
-    val isBackupBusy: Boolean = false,
-    val pendingBackupImport: PendingBackupImport? = null,
-    val statusNotice: ProfileNotice? = null,
-)
-
-private data class ProfileDomainComputed(
-    val snapshot: ProfileWorkspaceSnapshot,
-    val selectedLift: ProfileLiftKey,
-    val lifetimeStats: ProfileLifetimeStats,
-    val liftProgression: ProfileLiftProgressionSummary,
-    val resolvedMetric: ExerciseProgressMetric,
-    val resolvedPointIndex: Int?,
-    val kpi: ExerciseProgressKpiStats?,
-    val activeEquipCount: Int,
-    val activePreset: EquipmentPreset,
-    val calculatorSeed: ProgressionCalculatorSeed,
-)
 
 @HiltViewModel
 class ProfileViewModel internal constructor(
@@ -113,68 +73,31 @@ class ProfileViewModel internal constructor(
         }
     }
 
+    private fun notifySuccess(message: String, close: ProfileOverlayControls.() -> ProfileOverlayControls = { this }) {
+        controls.update {
+            it.close().copy(
+                statusNotice = ProfileNotice(type = ProfileNoticeType.SUCCESS, message = message),
+            )
+        }
+    }
+
+    private fun notifyError(message: String, update: ProfileOverlayControls.() -> ProfileOverlayControls = { this }) {
+        controls.update {
+            it.update().copy(
+                statusNotice = ProfileNotice(type = ProfileNoticeType.ERROR, message = message),
+            )
+        }
+    }
+
     private val domainComputedFlow: Flow<ProfileDomainComputed> = combine(
         useCases.observeWorkspace(),
         chartSelection,
         localDateFlow,
     ) { snapshot, chart, today ->
-        val lifetimeStats = ProfileEngine.computeLifetimeStats(
-            workoutSessions = snapshot.workoutSessions,
-            sportSessions = snapshot.sportSessions,
-            weeklySchedule = snapshot.weeklySchedule,
-            rawActivityMap = snapshot.rawActivityMap,
-            userProfile = snapshot.userProfile,
-            customExercises = snapshot.customExercises,
-            today = today,
-        )
-
-        val liftProgression = ProfileEngine.computeLiftProgression(
-            lift = chart.selectedLift,
-            workoutSessions = snapshot.workoutSessions,
-            userProfile = snapshot.userProfile,
-            customExercises = snapshot.customExercises,
-        )
-
-        val resolvedMetric = when (val requested = chart.detailedProgressMetric) {
-            null -> if (liftProgression.useRepsChart) ExerciseProgressMetric.REPS else ExerciseProgressMetric.WEIGHT
-            ExerciseProgressMetric.WEIGHT, ExerciseProgressMetric.ESTIMATED_1RM ->
-                if (liftProgression.useRepsChart) ExerciseProgressMetric.REPS else requested
-            else -> requested
-        }
-
-        val resolvedPointIndex = when {
-            liftProgression.points.isEmpty() -> null
-            chart.detailedSelectedPointIndex != null && chart.detailedSelectedPointIndex in liftProgression.points.indices ->
-                chart.detailedSelectedPointIndex
-            else -> liftProgression.points.lastIndex
-        }
-
-        val kpi = ProfileEngine.computeExerciseProgressKpi(
-            points = liftProgression.points,
-            metric = resolvedMetric,
-        )
-
-        val activeEquipCount = snapshot.equipmentList.count { it.selected || it.owned == true }
-        val activePreset = ProfileEngine.inferEquipmentPreset(snapshot.equipmentList)
-        val calculatorSeed = ProgressionCalculatorEngine.buildSeedFromHistory(
-            workoutSessions = snapshot.workoutSessions,
-            userProfile = snapshot.userProfile,
-            userParameters = snapshot.userParameters,
-            settings = snapshot.settings,
-            customExercises = snapshot.customExercises,
-        )
-
-        ProfileDomainComputed(
+        useCases.computeDomainState(
             snapshot = snapshot,
-            selectedLift = chart.selectedLift,
-            lifetimeStats = lifetimeStats,
-            liftProgression = liftProgression,
-            resolvedMetric = resolvedMetric,
-            resolvedPointIndex = resolvedPointIndex,
-            kpi = kpi,
-            activeEquipCount = activeEquipCount,
-            activePreset = activePreset,
-            calculatorSeed = calculatorSeed,
+            chart = chart,
+            today = today,
         )
     }
         .flowOn(computeDispatcher)
@@ -184,38 +107,7 @@ class ProfileViewModel internal constructor(
         domainComputedFlow,
         controls,
     ) { domain, ctrl ->
-        val snapshot = domain.snapshot
-        ProfileUiState(
-            isLoading = false,
-            userProfile = snapshot.userProfile,
-            userParameters = snapshot.userParameters,
-            equipmentList = snapshot.equipmentList,
-            activeEquipmentCount = domain.activeEquipCount,
-            activeEquipmentPreset = domain.activePreset,
-            settings = snapshot.settings,
-            lifetimeStats = domain.lifetimeStats,
-            selectedLift = domain.selectedLift,
-            liftProgression = domain.liftProgression,
-            detailedProgressMetric = domain.resolvedMetric,
-            detailedSelectedPointIndex = domain.resolvedPointIndex,
-            detailedProgressKpi = domain.kpi,
-            bodyMeasurements = snapshot.bodyMeasurements,
-            wellbeingCheckins = snapshot.wellbeingCheckins,
-            customExercises = snapshot.customExercises,
-            storageHealth = snapshot.storageHealth,
-            settingsSearchQuery = ctrl.settingsSearchQuery,
-            isEditProfileSheetOpen = ctrl.isEditProfileSheetOpen,
-            isEquipmentSheetOpen = ctrl.isEquipmentSheetOpen,
-            isSettingsSheetOpen = ctrl.isSettingsSheetOpen,
-            isDetailedProgressOpen = ctrl.isDetailedProgressOpen,
-            isMeasurementsSheetOpen = ctrl.isMeasurementsSheetOpen,
-            isWellbeingSheetOpen = ctrl.isWellbeingSheetOpen,
-            isResetConfirmOpen = ctrl.isResetConfirmOpen,
-            isBackupBusy = ctrl.isBackupBusy,
-            pendingBackupImport = ctrl.pendingBackupImport,
-            statusNotice = ctrl.statusNotice,
-            progressionCalculatorSeed = domain.calculatorSeed,
-        )
+        useCases.assembleUiState(domain, ctrl)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
@@ -266,25 +158,12 @@ class ProfileViewModel internal constructor(
         launchGuarded("save_profile") {
             useCases.updateProfile(profile)
                 .onSuccess {
-                    controls.update {
-                        it.copy(
-                            isEditProfileSheetOpen = false,
-                            statusNotice = ProfileNotice(
-                                type = ProfileNoticeType.SUCCESS,
-                                message = "Профиль обновлён и синхронизирован с параметрами.",
-                            ),
-                        )
+                    notifySuccess("Профиль обновлён и синхронизирован с параметрами.") {
+                        copy(isEditProfileSheetOpen = false)
                     }
                 }
                 .onFailure { err ->
-                    controls.update {
-                        it.copy(
-                            statusNotice = ProfileNotice(
-                                type = ProfileNoticeType.ERROR,
-                                message = err.message ?: "Не удалось сохранить профиль.",
-                            ),
-                        )
-                    }
+                    notifyError(err.message ?: "Не удалось сохранить профиль.")
                 }
         }
     }
@@ -301,25 +180,10 @@ class ProfileViewModel internal constructor(
         launchGuarded("save_equipment") {
             useCases.saveEquipment(items)
                 .onSuccess {
-                    controls.update {
-                        it.copy(
-                            isEquipmentSheetOpen = false,
-                            statusNotice = ProfileNotice(
-                                type = ProfileNoticeType.SUCCESS,
-                                message = "Инвентарь сохранён.",
-                            ),
-                        )
-                    }
+                    notifySuccess("Инвентарь сохранён.") { copy(isEquipmentSheetOpen = false) }
                 }
                 .onFailure { err ->
-                    controls.update {
-                        it.copy(
-                            statusNotice = ProfileNotice(
-                                type = ProfileNoticeType.ERROR,
-                                message = err.message ?: "Не удалось сохранить инвентарь.",
-                            ),
-                        )
-                    }
+                    notifyError(err.message ?: "Не удалось сохранить инвентарь.")
                 }
         }
     }
@@ -328,14 +192,7 @@ class ProfileViewModel internal constructor(
         launchGuarded("apply_preset") {
             useCases.applyEquipmentPreset(preset)
                 .onFailure { err ->
-                    controls.update {
-                        it.copy(
-                            statusNotice = ProfileNotice(
-                                type = ProfileNoticeType.ERROR,
-                                message = err.message ?: "Не удалось применить пресет.",
-                            ),
-                        )
-                    }
+                    notifyError(err.message ?: "Не удалось применить пресет.")
                 }
         }
     }
@@ -356,14 +213,7 @@ class ProfileViewModel internal constructor(
         viewModelScope.launch {
             useCases.updateSettings(transform)
                 .onFailure { err ->
-                    controls.update {
-                        it.copy(
-                            statusNotice = ProfileNotice(
-                                type = ProfileNoticeType.ERROR,
-                                message = err.message ?: "Не удалось сохранить настройку.",
-                            ),
-                        )
-                    }
+                    notifyError(err.message ?: "Не удалось сохранить настройку.")
                 }
         }
     }
@@ -378,31 +228,12 @@ class ProfileViewModel internal constructor(
 
     fun onSaveBodyMeasurement(measurement: BodyMeasurement) {
         launchGuarded("save_measurement") {
-            useCases.saveBodyMeasurement(measurement)
-                .onSuccess { saved ->
-                    val currentProfile = uiState.value.userProfile
-                    if (saved.weightKg != null && saved.weightKg!! > 0.0) {
-                        useCases.updateProfile(currentProfile.copy(weightKg = saved.weightKg!!))
-                    }
-                    controls.update {
-                        it.copy(
-                            isMeasurementsSheetOpen = false,
-                            statusNotice = ProfileNotice(
-                                type = ProfileNoticeType.SUCCESS,
-                                message = "Замер тела сохранён.",
-                            ),
-                        )
-                    }
+            useCases.saveBodyMeasurementAndSyncProfile(measurement, uiState.value.userProfile)
+                .onSuccess {
+                    notifySuccess("Замер тела сохранён.") { copy(isMeasurementsSheetOpen = false) }
                 }
                 .onFailure { err ->
-                    controls.update {
-                        it.copy(
-                            statusNotice = ProfileNotice(
-                                type = ProfileNoticeType.ERROR,
-                                message = err.message ?: "Проверьте корректность замера.",
-                            ),
-                        )
-                    }
+                    notifyError(err.message ?: "Проверьте корректность замера.")
                 }
         }
     }
@@ -419,25 +250,10 @@ class ProfileViewModel internal constructor(
         launchGuarded("save_wellbeing") {
             useCases.saveWellbeingCheckin(checkin)
                 .onSuccess {
-                    controls.update {
-                        it.copy(
-                            isWellbeingSheetOpen = false,
-                            statusNotice = ProfileNotice(
-                                type = ProfileNoticeType.SUCCESS,
-                                message = "Чек-ин самочувствия сохранён.",
-                            ),
-                        )
-                    }
+                    notifySuccess("Чек-ин самочувствия сохранён.") { copy(isWellbeingSheetOpen = false) }
                 }
                 .onFailure { err ->
-                    controls.update {
-                        it.copy(
-                            statusNotice = ProfileNotice(
-                                type = ProfileNoticeType.ERROR,
-                                message = err.message ?: "Не удалось сохранить чек-ин.",
-                            ),
-                        )
-                    }
+                    notifyError(err.message ?: "Не удалось сохранить чек-ин.")
                 }
         }
     }
@@ -449,29 +265,14 @@ class ProfileViewModel internal constructor(
             controls.update { it.copy(isBackupBusy = true) }
             try {
                 useCases.exportBackupJson()
-                    .mapCatching { rawJson ->
-                        writeJson(rawJson).getOrThrow()
-                    }
+                    .mapCatching { rawJson -> writeJson(rawJson).getOrThrow() }
                     .onSuccess {
-                        controls.update {
-                            it.copy(
-                                isSettingsSheetOpen = false,
-                                statusNotice = ProfileNotice(
-                                    type = ProfileNoticeType.SUCCESS,
-                                    message = "Резервная копия JSON (SHA-256) успешно сохранена.",
-                                ),
-                            )
+                        notifySuccess("Резервная копия JSON (SHA-256) успешно сохранена.") {
+                            copy(isSettingsSheetOpen = false)
                         }
                     }
                     .onFailure { err ->
-                        controls.update {
-                            it.copy(
-                                statusNotice = ProfileNotice(
-                                    type = ProfileNoticeType.ERROR,
-                                    message = err.message ?: "Не удалось сохранить резервную копию.",
-                                ),
-                            )
-                        }
+                        notifyError(err.message ?: "Не удалось сохранить резервную копию.")
                     }
             } finally {
                 controls.update { it.copy(isBackupBusy = false) }
@@ -495,15 +296,8 @@ class ProfileViewModel internal constructor(
                         }
                     }
                     .onFailure { err ->
-                        controls.update {
-                            it.copy(
-                                pendingBackupImport = null,
-                                isSettingsSheetOpen = false,
-                                statusNotice = ProfileNotice(
-                                    type = ProfileNoticeType.ERROR,
-                                    message = err.message ?: "Файл резервной копии не прошёл проверку.",
-                                ),
-                            )
+                        notifyError(err.message ?: "Файл резервной копии не прошёл проверку.") {
+                            copy(pendingBackupImport = null, isSettingsSheetOpen = false)
                         }
                     }
             } finally {
@@ -513,16 +307,7 @@ class ProfileViewModel internal constructor(
     }
 
     fun onBackupIoError(message: String) {
-        controls.update {
-            it.copy(
-                isBackupBusy = false,
-                isSettingsSheetOpen = false,
-                statusNotice = ProfileNotice(
-                    type = ProfileNoticeType.ERROR,
-                    message = message,
-                ),
-            )
-        }
+        notifyError(message) { copy(isBackupBusy = false, isSettingsSheetOpen = false) }
     }
 
     fun onDismissPendingBackupImport() {
@@ -536,27 +321,15 @@ class ProfileViewModel internal constructor(
             try {
                 useCases.importBackupJson(pending.rawJson)
                     .onSuccess { summary ->
-                        controls.update {
-                            it.copy(
-                                pendingBackupImport = null,
-                                isSettingsSheetOpen = false,
-                                statusNotice = ProfileNotice(
-                                    type = ProfileNoticeType.SUCCESS,
-                                    message = "Восстановлено: ${summary.workoutSessionsCount} трен., ${summary.programsCount} прогр., ${summary.sportSessionsCount} спорт.",
-                                ),
-                            )
+                        notifySuccess(
+                            "Восстановлено: ${summary.workoutSessionsCount} трен., ${summary.programsCount} прогр., ${summary.sportSessionsCount} спорт.",
+                        ) {
+                            copy(pendingBackupImport = null, isSettingsSheetOpen = false)
                         }
                     }
                     .onFailure { err ->
-                        controls.update {
-                            it.copy(
-                                pendingBackupImport = null,
-                                isSettingsSheetOpen = false,
-                                statusNotice = ProfileNotice(
-                                    type = ProfileNoticeType.ERROR,
-                                    message = err.message ?: "Не удалось восстановить резервную копию.",
-                                ),
-                            )
+                        notifyError(err.message ?: "Не удалось восстановить резервную копию.") {
+                            copy(pendingBackupImport = null, isSettingsSheetOpen = false)
                         }
                     }
             } finally {
@@ -577,26 +350,13 @@ class ProfileViewModel internal constructor(
         launchGuarded("reset_all") {
             useCases.resetAllData()
                 .onSuccess {
-                    controls.update {
-                        it.copy(
-                            isResetConfirmOpen = false,
-                            isSettingsSheetOpen = false,
-                            statusNotice = ProfileNotice(
-                                type = ProfileNoticeType.SUCCESS,
-                                message = "Все локальные данные успешно очищены.",
-                            ),
-                        )
+                    notifySuccess("Все локальные данные успешно очищены.") {
+                        copy(isResetConfirmOpen = false, isSettingsSheetOpen = false)
                     }
                 }
                 .onFailure { err ->
-                    controls.update {
-                        it.copy(
-                            isResetConfirmOpen = false,
-                            statusNotice = ProfileNotice(
-                                type = ProfileNoticeType.ERROR,
-                                message = err.message ?: "Не удалось выполнить сброс данных.",
-                            ),
-                        )
+                    notifyError(err.message ?: "Не удалось выполнить сброс данных.") {
+                        copy(isResetConfirmOpen = false)
                     }
                 }
         }

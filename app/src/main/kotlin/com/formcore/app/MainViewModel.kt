@@ -2,7 +2,7 @@ package com.formcore.app
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.formcore.core.data.SettingsRepository
+import com.formcore.core.domain.SettingsRepository
 import com.formcore.core.model.AnimationMode
 import com.formcore.core.model.AppSettings
 import dagger.hilt.android.lifecycle.HiltViewModel

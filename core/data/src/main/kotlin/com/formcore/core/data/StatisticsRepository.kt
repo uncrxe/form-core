@@ -16,6 +16,8 @@ import com.formcore.core.domain.DateUtils
 import com.formcore.core.domain.EditWorkoutSessionDraft
 import com.formcore.core.domain.EditWorkoutSessionEngine
 import com.formcore.core.domain.MuscleLoadEngine
+import com.formcore.core.domain.StatisticsRepository
+import com.formcore.core.domain.StatisticsSnapshot
 import com.formcore.core.model.AdaptiveRecommendation
 import com.formcore.core.model.AdaptiveRecommendationDecisionStatus
 import com.formcore.core.model.AdaptiveRecommendationHistoryEntry
@@ -34,34 +36,6 @@ import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
-
-data class StatisticsSnapshot(
-    val workoutSessions: List<WorkoutSession> = emptyList(),
-    val sportSessions: List<SportSession> = emptyList(),
-    val userProfile: UserProfile? = null,
-    val customExercises: List<ExerciseLibraryItem> = emptyList(),
-    val programs: List<WorkoutProgram> = emptyList(),
-    val wellbeingCheckins: List<WellbeingCheckin> = emptyList(),
-    val adaptiveHistory: List<AdaptiveRecommendationHistoryEntry> = emptyList(),
-)
-
-interface StatisticsRepository {
-    fun observeStatisticsData(): Flow<StatisticsSnapshot>
-    suspend fun updateCompletedStrengthSession(session: WorkoutSession): Result<WorkoutSession>
-    suspend fun saveSportSession(session: SportSession): Result<SportSession>
-    suspend fun deleteStrengthSession(sessionId: String)
-    suspend fun deleteSportSession(sessionId: String)
-    suspend fun acceptAdaptiveRecommendation(
-        recommendation: AdaptiveRecommendation,
-        now: LocalDate = LocalDate.now(),
-        nowMs: Long = System.currentTimeMillis(),
-    ): Result<List<String>>
-    suspend fun dismissAdaptiveRecommendation(
-        recommendation: AdaptiveRecommendation,
-        now: LocalDate = LocalDate.now(),
-        nowMs: Long = System.currentTimeMillis(),
-    ): Result<Unit>
-}
 
 private data class StatisticsSessionsBundle(
     val workoutSessions: List<WorkoutSession>,

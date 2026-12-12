@@ -1,11 +1,11 @@
 package com.formcore.feature.overview
 
-import com.formcore.core.data.OverviewRepository
-import com.formcore.core.data.OverviewSnapshot
-import com.formcore.core.data.SettingsRepository
 import com.formcore.core.domain.AdaptiveLoadEngine
 import com.formcore.core.domain.CalendarCalculator
 import com.formcore.core.domain.DateUtils
+import com.formcore.core.domain.OverviewRepository
+import com.formcore.core.domain.OverviewSnapshot
+import com.formcore.core.domain.SettingsRepository
 import com.formcore.core.model.ActivityIntensity
 import com.formcore.core.model.AdaptiveRecommendation
 import com.formcore.core.model.AdaptiveRecommendationCategory

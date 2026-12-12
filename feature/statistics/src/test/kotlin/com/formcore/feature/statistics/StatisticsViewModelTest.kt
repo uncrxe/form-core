@@ -1,12 +1,12 @@
 package com.formcore.feature.statistics
 
-import com.formcore.core.data.SettingsRepository
-import com.formcore.core.data.StatisticsRepository
-import com.formcore.core.data.StatisticsSnapshot
 import com.formcore.core.domain.ExerciseProgressMetric
 import com.formcore.core.domain.HistoryActivityFilter
 import com.formcore.core.domain.HistoryEntryItem
+import com.formcore.core.domain.SettingsRepository
 import com.formcore.core.domain.StatisticsPeriod
+import com.formcore.core.domain.StatisticsRepository
+import com.formcore.core.domain.StatisticsSnapshot
 import com.formcore.core.model.ActivityIntensity
 import com.formcore.core.model.AdaptiveProposedActionKind
 import com.formcore.core.model.AdaptiveRecommendation

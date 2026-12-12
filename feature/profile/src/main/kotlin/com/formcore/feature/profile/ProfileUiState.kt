@@ -1,7 +1,6 @@
 package com.formcore.feature.profile
 
 import androidx.compose.runtime.Immutable
-import com.formcore.core.data.StorageHealthSummary
 import com.formcore.core.domain.BackupInspectionSummary
 import com.formcore.core.domain.EquipmentPreset
 import com.formcore.core.domain.ExerciseProgressKpiStats
@@ -10,6 +9,7 @@ import com.formcore.core.domain.ProfileLifetimeStats
 import com.formcore.core.domain.ProfileLiftKey
 import com.formcore.core.domain.ProfileLiftProgressionSummary
 import com.formcore.core.domain.ProgressionCalculatorSeed
+import com.formcore.core.domain.StorageHealthSummary
 import com.formcore.core.model.AppSettings
 import com.formcore.core.model.BodyMeasurement
 import com.formcore.core.model.EMPTY_USER_FITNESS_PARAMETERS

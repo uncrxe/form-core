@@ -1,8 +1,8 @@
 package com.formcore.feature.anatomy
 
-import com.formcore.core.data.AnatomyRepository
-import com.formcore.core.data.AnatomySnapshot
-import com.formcore.core.data.SettingsRepository
+import com.formcore.core.domain.AnatomyRepository
+import com.formcore.core.domain.AnatomySnapshot
+import com.formcore.core.domain.SettingsRepository
 import com.formcore.core.model.ActivityIntensity
 import com.formcore.core.model.AppSettings
 import com.formcore.core.model.ExerciseSet

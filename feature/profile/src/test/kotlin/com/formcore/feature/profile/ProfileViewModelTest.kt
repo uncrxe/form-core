@@ -1,8 +1,5 @@
 package com.formcore.feature.profile
 
-import com.formcore.core.data.ProfileRepository
-import com.formcore.core.data.ProfileWorkspaceSnapshot
-import com.formcore.core.data.StorageHealthSummary
 import com.formcore.core.domain.BackupInspectionSummary
 import com.formcore.core.domain.EquipmentPreset
 import com.formcore.core.domain.ExerciseProgressMetric
@@ -10,6 +7,9 @@ import com.formcore.core.domain.FormBackupCodec
 import com.formcore.core.domain.FormBackupPayload
 import com.formcore.core.domain.ProfileEngine
 import com.formcore.core.domain.ProfileLiftKey
+import com.formcore.core.domain.ProfileRepository
+import com.formcore.core.domain.ProfileWorkspaceSnapshot
+import com.formcore.core.domain.StorageHealthSummary
 import com.formcore.core.model.AccentColorMode
 import com.formcore.core.model.AppSettings
 import com.formcore.core.model.BodyMeasurement

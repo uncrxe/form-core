@@ -38,7 +38,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -523,19 +522,13 @@ fun AnatomyMapCanvas(
                     .clip(RoundedCornerShape(999.dp))
                     .background(
                         brush = Brush.horizontalGradient(
-                            colors = listOf(
-                                Color(0xFF1A2528),
-                                Color(0xFF4B7862),
-                                Color(0xFF58C995),
-                                Color(0xFF2CE89B),
-                                Color(0xFF00FFA3),
-                            ),
+                            colors = colors.anatomy.legendGradientColors,
                         ),
                     ),
             )
             Text(
                 text = "100%+",
-                color = Color(0xFF00FFA3),
+                color = colors.anatomy.legendMaxLabelColor,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
             )

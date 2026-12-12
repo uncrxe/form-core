@@ -2,29 +2,17 @@ package com.formcore.feature.statistics
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.formcore.core.data.SettingsRepository
-import com.formcore.core.data.StatisticsRepository
-import com.formcore.core.domain.AdaptiveLoadAnalysis
-import com.formcore.core.domain.AdaptiveLoadAnalysisInput
-import com.formcore.core.domain.AdaptiveLoadEngine
 import com.formcore.core.domain.DateUtils
 import com.formcore.core.domain.ExerciseProgressMetric
-import com.formcore.core.domain.ExerciseProgressPoint
 import com.formcore.core.domain.HistoryActivityFilter
 import com.formcore.core.domain.HistoryEntryItem
 import com.formcore.core.domain.HistorySortOrder
-import com.formcore.core.domain.StatisticsEngine
+import com.formcore.core.domain.SettingsRepository
 import com.formcore.core.domain.StatisticsPeriod
-import com.formcore.core.domain.UnifiedExerciseCatalog
-import com.formcore.core.domain.WorkoutStatisticsSnapshot
+import com.formcore.core.domain.StatisticsRepository
 import com.formcore.core.model.AdaptiveRecommendation
-import com.formcore.core.model.AdaptiveRecommendationHistoryEntry
-import com.formcore.core.model.AnimationMode
-import com.formcore.core.model.ExerciseLibraryItem
 import com.formcore.core.model.SportSession
-import com.formcore.core.model.SportSessionStatus
 import com.formcore.core.model.SportType
-import com.formcore.core.model.UserProfile
 import com.formcore.core.model.WorkoutSession
 import com.formcore.core.model.WorkoutSessionStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -47,72 +35,27 @@ import java.time.LocalDate
 import java.util.Collections
 import javax.inject.Inject
 
-private data class HistoryFilterControls(
-    val historyPeriod: StatisticsPeriod = StatisticsPeriod.ALL,
-    val historyActivityFilter: HistoryActivityFilter = HistoryActivityFilter.ALL,
-    val historySportTypeFilter: SportType? = null,
-    val historySortOrder: HistorySortOrder = HistorySortOrder.DATE_DESC,
-    val historySearchQuery: String = "",
-)
-
-private data class StatisticsControls(
-    val activeSubTab: StatisticsSubTab = StatisticsSubTab.ANALYTICS,
-    val showDetailedMuscles: Boolean = false,
-    val showAllPersonalRecords: Boolean = false,
-    val selectedWeeklyBarIndex: Int? = null,
-    val selectedMonthlyBarIndex: Int? = null,
-    val selectedProgressMetric: ExerciseProgressMetric? = null,
-    val selectedChartPointIndex: Int? = null,
-    val isExerciseSelectorSheetOpen: Boolean = false,
-    val inspectingStrengthId: String? = null,
-    val inspectingSportId: String? = null,
-    val pendingDeleteEntry: HistoryEntryItem? = null,
-    val editingStrengthSession: WorkoutSession? = null,
-    val editingSportSession: SportSession? = null,
-    val sessionEditError: String? = null,
-    val statusMessage: String? = null,
-)
-
-private data class StatisticsAnalyticsComputed(
-    val selectedPeriod: StatisticsPeriod,
-    val statsSnapshot: WorkoutStatisticsSnapshot,
-    val adaptiveAnalysis: AdaptiveLoadAnalysis,
-    val adaptiveHistory: List<AdaptiveRecommendationHistoryEntry>,
-    val strengthById: Map<String, HistoryEntryItem.Strength>,
-    val sportById: Map<String, HistoryEntryItem.Sport>,
-    val availableSportTypes: List<SportType>,
-    val customExercises: List<ExerciseLibraryItem>,
-    val userProfile: UserProfile?,
-    val allWorkoutSessions: List<WorkoutSession>,
-    val isMotionReduced: Boolean,
-)
-
-private data class StatisticsProgressionComputed(
-    val resolvedExerciseName: String?,
-    val progression: List<ExerciseProgressPoint>,
-    val isBodyweightOnly: Boolean,
-)
-
-private data class StatisticsHistoryComputed(
-    val filter: HistoryFilterControls,
-    val entries: List<HistoryEntryItem>,
-)
-
 @HiltViewModel
-class StatisticsViewModel internal constructor(
-    private val statisticsRepository: StatisticsRepository,
-    settingsRepository: SettingsRepository,
+class StatisticsViewModel private constructor(
+    private val useCases: StatisticsUseCases,
     private val computeDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
     @Inject
     constructor(
+        useCases: StatisticsUseCases,
+    ) : this(
+        useCases = useCases,
+        computeDispatcher = Dispatchers.Default,
+    )
+
+    internal constructor(
         statisticsRepository: StatisticsRepository,
         settingsRepository: SettingsRepository,
+        computeDispatcher: CoroutineDispatcher,
     ) : this(
-        statisticsRepository = statisticsRepository,
-        settingsRepository = settingsRepository,
-        computeDispatcher = Dispatchers.Default,
+        useCases = StatisticsUseCases(statisticsRepository, settingsRepository),
+        computeDispatcher = computeDispatcher,
     )
 
     internal var nowProvider: () -> LocalDate = { LocalDate.now() }
@@ -146,142 +89,45 @@ class StatisticsViewModel internal constructor(
     }
 
     private val analyticsComputedFlow: Flow<StatisticsAnalyticsComputed> = combine(
-        statisticsRepository.observeStatisticsData(),
-        settingsRepository.observeSettings(),
+        useCases.observeStatisticsData(),
+        useCases.observeSettings(),
         selectedPeriod,
         localDateFlow,
     ) { repoSnapshot, settings, period, today ->
-        val nowMs = nowMsProvider()
-
-        val statsSnapshot = StatisticsEngine.computeStatistics(
-            workoutSessions = repoSnapshot.workoutSessions,
-            sportSessions = repoSnapshot.sportSessions,
-            userProfile = repoSnapshot.userProfile,
-            customExercises = repoSnapshot.customExercises,
+        useCases.computeAnalytics(
+            repoSnapshot = repoSnapshot,
+            settings = settings,
             period = period,
             today = today,
-            nowMs = nowMs,
-        )
-
-        val adaptiveAnalysis = AdaptiveLoadEngine.analyzeAdaptiveLoad(
-            AdaptiveLoadAnalysisInput(
-                workouts = repoSnapshot.workoutSessions,
-                sports = repoSnapshot.sportSessions,
-                checkins = repoSnapshot.wellbeingCheckins,
-                programs = repoSnapshot.programs,
-                recommendationHistory = repoSnapshot.adaptiveHistory,
-                now = today,
-                nowMs = nowMs,
-            ),
-        )
-
-        val allCompletedHistory = StatisticsEngine.buildHistoryFeed(
-            workoutSessions = repoSnapshot.workoutSessions,
-            sportSessions = repoSnapshot.sportSessions,
-            userProfile = repoSnapshot.userProfile,
-            customExercises = repoSnapshot.customExercises,
-            period = StatisticsPeriod.ALL,
-            activityFilter = HistoryActivityFilter.ALL,
-            selectedSportType = null,
-            sortOrder = HistorySortOrder.DATE_DESC,
-            searchQuery = "",
-            today = today,
-        )
-
-        val strengthById = HashMap<String, HistoryEntryItem.Strength>()
-        val sportById = HashMap<String, HistoryEntryItem.Sport>()
-        allCompletedHistory.forEach { item ->
-            when (item) {
-                is HistoryEntryItem.Strength -> strengthById[item.session.id] = item
-                is HistoryEntryItem.Sport -> sportById[item.session.id] = item
-            }
-        }
-
-        val availableSportTypes = repoSnapshot.sportSessions
-            .asSequence()
-            .filter { it.status == SportSessionStatus.COMPLETED && it.sportType != SportType.REST }
-            .map { it.sportType }
-            .distinct()
-            .toList()
-
-        val isMotionReduced = settings.reducedMotion || settings.animationMode == AnimationMode.OFF
-
-        StatisticsAnalyticsComputed(
-            selectedPeriod = period,
-            statsSnapshot = statsSnapshot,
-            adaptiveAnalysis = adaptiveAnalysis,
-            adaptiveHistory = repoSnapshot.adaptiveHistory,
-            strengthById = strengthById,
-            sportById = sportById,
-            availableSportTypes = availableSportTypes,
-            customExercises = repoSnapshot.customExercises,
-            userProfile = repoSnapshot.userProfile,
-            allWorkoutSessions = repoSnapshot.workoutSessions,
-            isMotionReduced = isMotionReduced,
+            nowMs = nowMsProvider(),
         )
     }
         .flowOn(computeDispatcher)
         .distinctUntilChanged()
 
     private val progressionComputedFlow: Flow<StatisticsProgressionComputed> = combine(
-        statisticsRepository.observeStatisticsData(),
+        useCases.observeStatisticsData(),
         selectedExerciseName,
         analyticsComputedFlow,
     ) { repoSnapshot, requestedName, analytics ->
-        val available = analytics.statsSnapshot.availableExercises
-        val resolvedExerciseName = requestedName
-            ?.takeIf { candidate -> available.any { it.equals(candidate, ignoreCase = true) } }
-            ?: available.firstOrNull()
-
-        val progression = if (resolvedExerciseName != null) {
-            StatisticsEngine.getExerciseProgression(
-                exerciseName = resolvedExerciseName,
-                workoutSessions = repoSnapshot.workoutSessions,
-                userProfile = repoSnapshot.userProfile,
-                customExercises = repoSnapshot.customExercises,
-            )
-        } else {
-            emptyList()
-        }
-
-        val isBwOnly = if (resolvedExerciseName != null) {
-            UnifiedExerciseCatalog.isBodyweightOnlyExercise(
-                name = resolvedExerciseName,
-                customExercises = repoSnapshot.customExercises,
-            ) || (progression.isNotEmpty() && progression.all { it.maxWeightKg <= 0.0 })
-        } else {
-            false
-        }
-
-        StatisticsProgressionComputed(
-            resolvedExerciseName = resolvedExerciseName,
-            progression = progression,
-            isBodyweightOnly = isBwOnly,
+        useCases.computeProgression(
+            repoSnapshot = repoSnapshot,
+            requestedName = requestedName,
+            analytics = analytics,
         )
     }
         .flowOn(computeDispatcher)
         .distinctUntilChanged()
 
     private val historyComputedFlow: Flow<StatisticsHistoryComputed> = combine(
-        statisticsRepository.observeStatisticsData(),
+        useCases.observeStatisticsData(),
         historyFilterControls,
         localDateFlow,
     ) { repoSnapshot, filter, today ->
-        val historyEntries = StatisticsEngine.buildHistoryFeed(
-            workoutSessions = repoSnapshot.workoutSessions,
-            sportSessions = repoSnapshot.sportSessions,
-            userProfile = repoSnapshot.userProfile,
-            customExercises = repoSnapshot.customExercises,
-            period = filter.historyPeriod,
-            activityFilter = filter.historyActivityFilter,
-            selectedSportType = filter.historySportTypeFilter,
-            sortOrder = filter.historySortOrder,
-            searchQuery = filter.historySearchQuery,
-            today = today,
-        )
-        StatisticsHistoryComputed(
+        useCases.computeHistory(
+            repoSnapshot = repoSnapshot,
             filter = filter,
-            entries = historyEntries,
+            today = today,
         )
     }
         .flowOn(computeDispatcher)
@@ -293,59 +139,7 @@ class StatisticsViewModel internal constructor(
         historyComputedFlow,
         controls,
     ) { analytics, prog, hist, ctrl ->
-        val resolvedMetric = when (val requested = ctrl.selectedProgressMetric) {
-            null -> if (prog.isBodyweightOnly) ExerciseProgressMetric.REPS else ExerciseProgressMetric.WEIGHT
-            ExerciseProgressMetric.WEIGHT, ExerciseProgressMetric.ESTIMATED_1RM ->
-                if (prog.isBodyweightOnly) ExerciseProgressMetric.REPS else requested
-            else -> requested
-        }
-
-        val resolvedChartIndex = when {
-            prog.progression.isEmpty() -> null
-            ctrl.selectedChartPointIndex != null && ctrl.selectedChartPointIndex in prog.progression.indices ->
-                ctrl.selectedChartPointIndex
-            else -> prog.progression.lastIndex
-        }
-
-        val inspectingStrength = ctrl.inspectingStrengthId?.let { analytics.strengthById[it] }
-        val inspectingSport = ctrl.inspectingSportId?.let { analytics.sportById[it] }
-
-        StatisticsUiState(
-            isLoading = false,
-            activeSubTab = ctrl.activeSubTab,
-            selectedPeriod = analytics.selectedPeriod,
-            snapshot = analytics.statsSnapshot,
-            adaptiveAnalysis = analytics.adaptiveAnalysis,
-            adaptiveHistory = analytics.adaptiveHistory,
-            showDetailedMuscles = ctrl.showDetailedMuscles,
-            showAllPersonalRecords = ctrl.showAllPersonalRecords,
-            selectedWeeklyBarIndex = ctrl.selectedWeeklyBarIndex,
-            selectedMonthlyBarIndex = ctrl.selectedMonthlyBarIndex,
-            selectedExerciseName = prog.resolvedExerciseName,
-            selectedExerciseBodyweightOnly = prog.isBodyweightOnly,
-            selectedProgressMetric = resolvedMetric,
-            exerciseProgression = prog.progression,
-            selectedChartPointIndex = resolvedChartIndex,
-            isExerciseSelectorSheetOpen = ctrl.isExerciseSelectorSheetOpen,
-            historyPeriod = hist.filter.historyPeriod,
-            historyActivityFilter = hist.filter.historyActivityFilter,
-            historySportTypeFilter = hist.filter.historySportTypeFilter,
-            historySortOrder = hist.filter.historySortOrder,
-            historySearchQuery = hist.filter.historySearchQuery,
-            historyEntries = hist.entries,
-            availableSportTypesInHistory = analytics.availableSportTypes,
-            inspectingStrengthEntry = inspectingStrength,
-            inspectingSportEntry = inspectingSport,
-            pendingDeleteEntry = ctrl.pendingDeleteEntry,
-            customExercises = analytics.customExercises,
-            userProfile = analytics.userProfile,
-            allWorkoutSessions = analytics.allWorkoutSessions,
-            editingStrengthSession = ctrl.editingStrengthSession,
-            editingSportSession = ctrl.editingSportSession,
-            sessionEditError = ctrl.sessionEditError,
-            statusMessage = ctrl.statusMessage,
-            isMotionReduced = analytics.isMotionReduced,
-        )
+        useCases.assembleUiState(analytics, prog, hist, ctrl)
     }
         .flowOn(computeDispatcher)
         .distinctUntilChanged()
@@ -504,7 +298,7 @@ class StatisticsViewModel internal constructor(
 
     fun onSaveEditedStrengthSession(session: WorkoutSession) {
         launchGuarded("save_strength_${session.id}") {
-            statisticsRepository.updateCompletedStrengthSession(session)
+            useCases.updateCompletedStrengthSession(session)
                 .onSuccess { updated ->
                     controls.update {
                         it.copy(
@@ -542,7 +336,7 @@ class StatisticsViewModel internal constructor(
 
     fun onSaveEditedSportSession(session: SportSession) {
         launchGuarded("save_sport_${session.id}") {
-            statisticsRepository.saveSportSession(session)
+            useCases.saveSportSession(session)
                 .onSuccess { updated ->
                     controls.update {
                         it.copy(
@@ -573,14 +367,7 @@ class StatisticsViewModel internal constructor(
     fun onConfirmDeleteEntry() {
         val target = controls.value.pendingDeleteEntry ?: return
         launchGuarded("confirm_delete_${target.id}") {
-            when (target) {
-                is HistoryEntryItem.Strength -> {
-                    statisticsRepository.deleteStrengthSession(target.session.id)
-                }
-                is HistoryEntryItem.Sport -> {
-                    statisticsRepository.deleteSportSession(target.session.id)
-                }
-            }
+            useCases.deleteHistoryEntry(target)
             controls.update { cur ->
                 cur.copy(
                     pendingDeleteEntry = null,
@@ -608,9 +395,9 @@ class StatisticsViewModel internal constructor(
         val today = nowProvider()
         val nowMs = nowMsProvider()
         launchGuarded("accept_rec_${recommendation.signature}") {
-            statisticsRepository.acceptAdaptiveRecommendation(
+            useCases.acceptAdaptiveRecommendation(
                 recommendation = recommendation,
-                now = today,
+                today = today,
                 nowMs = nowMs,
             ).onSuccess { changes ->
                 val summary = if (changes.isNotEmpty()) {
@@ -631,9 +418,9 @@ class StatisticsViewModel internal constructor(
         val today = nowProvider()
         val nowMs = nowMsProvider()
         launchGuarded("dismiss_rec_${recommendation.signature}") {
-            statisticsRepository.dismissAdaptiveRecommendation(
+            useCases.dismissAdaptiveRecommendation(
                 recommendation = recommendation,
-                now = today,
+                today = today,
                 nowMs = nowMs,
             ).onSuccess {
                 controls.update { it.copy(statusMessage = "Рекомендация отклонена.") }

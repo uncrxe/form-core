@@ -5,11 +5,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -23,9 +20,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -35,24 +30,15 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.FitnessCenter
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -66,18 +52,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.formcore.core.designsystem.FormChoiceChip
 import com.formcore.core.designsystem.FormInlineEmptyState
 import com.formcore.core.designsystem.FormPrimaryMintButton
-import com.formcore.core.designsystem.FormSecondaryButton
 import com.formcore.core.designsystem.FormSection
 import com.formcore.core.designsystem.FormSheetHeader
 import com.formcore.core.designsystem.FormSheetTextField
@@ -86,25 +69,20 @@ import com.formcore.core.designsystem.FormSwitchRow
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.FormTile
 import com.formcore.core.designsystem.FormTokens
-import com.formcore.core.designsystem.TabularMetricStyle
 import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.CalculatorExerciseInput
 import com.formcore.core.domain.CalculatorExerciseRole
 import com.formcore.core.domain.CalculatorInput
 import com.formcore.core.domain.CalculatorMode
 import com.formcore.core.domain.ExperienceLevel
-import com.formcore.core.domain.FeasibilityStatus
 import com.formcore.core.domain.PeriodizationType
 import com.formcore.core.domain.ProgressionCalculatorConfig
 import com.formcore.core.domain.ProgressionCalculatorEngine
 import com.formcore.core.domain.ProgressionCalculatorResult
 import com.formcore.core.domain.ProgressionCalculatorSeed
 import com.formcore.core.domain.UnifiedExerciseCatalog
-import com.formcore.core.domain.UnifiedExerciseEntry
 import com.formcore.core.domain.WeightStepValidation
-import com.formcore.core.domain.WeeklyPlanRow
 import com.formcore.core.model.EquipmentCategory
-import com.formcore.core.model.ExerciseCategoryKey
 import com.formcore.core.model.ExerciseLibraryItem
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
@@ -113,7 +91,7 @@ import kotlin.math.roundToInt
 
 private val CalcJson = Json { ignoreUnknownKeys = true }
 
-private fun formatStepClean(value: Double): String =
+internal fun formatStepClean(value: Double): String =
     if (value % 1.0 == 0.0) value.roundToInt().toString() else value.toString()
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -1033,765 +1011,22 @@ fun ProgressCalculatorDialog(
                 else -> {
                     val result = calculationResult
                     if (result != null) {
-                        LazyColumn(
-                            state = resultListState,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .testTag("calc_result_list")
-                                .miuixOverscroll(),
-                            contentPadding = PaddingValues(
-                                horizontal = FormTokens.sheetContentPaddingHorizontal,
-                                vertical = FormTokens.sheetBodyPaddingVertical,
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            // 1. Baseline & 1RM Summary
-                            item(key = "res_baseline", contentType = "res_card") {
-                                FormSurfaceCard(contentPadding = 12.dp) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = result.goalExerciseName,
-                                                color = colors.textPrimary,
-                                                fontSize = 15.sp,
-                                                fontWeight = FontWeight.Bold,
-                                            )
-                                            Spacer(modifier = Modifier.height(2.dp))
-                                            val oneRm = result.oneRmEvaluation
-                                            if (oneRm != null) {
-                                                Text(
-                                                    text = oneRm.note,
-                                                    color = colors.textSecondary,
-                                                    fontSize = 11.sp,
-                                                    lineHeight = 15.sp,
-                                                )
-                                            } else {
-                                                Text(
-                                                    text = "Базовый рабочий вес: ${ProgressionCalculatorEngine.formatKg(result.feasibility.currentBaselineKg)} кг → Цель: ${ProgressionCalculatorEngine.formatKg(result.feasibility.requestedGoalKg)} кг",
-                                                    color = colors.textSecondary,
-                                                    fontSize = 11.sp,
-                                                )
-                                            }
-                                        }
-                                        if (result.oneRmEvaluation?.isEstimated == true) {
-                                            Surface(
-                                                shape = RoundedCornerShape(8.dp),
-                                                color = colors.inspectorCompletedBg,
-                                                border = BorderStroke(1.dp, colors.inspectorCompletedBorder),
-                                            ) {
-                                                Text(
-                                                    text = "оценка",
-                                                    color = colors.mintPrimary,
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // 2. Goal Feasibility Card
-                            item(key = "res_feasibility", contentType = "res_card") {
-                                val fStatus = result.feasibility.status
-                                val badgeColor = when (fStatus) {
-                                    FeasibilityStatus.REALISTIC -> colors.mintPrimary
-                                    FeasibilityStatus.AMBITIOUS -> colors.warning
-                                    FeasibilityStatus.UNLIKELY -> colors.danger
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(FormTokens.cardCornerRadius),
-                                    color = badgeColor.copy(alpha = 0.12f),
-                                    border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.7f)),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = when (fStatus) {
-                                                    FeasibilityStatus.REALISTIC -> Icons.Rounded.CheckCircle
-                                                    FeasibilityStatus.AMBITIOUS -> Icons.Rounded.Info
-                                                    FeasibilityStatus.UNLIKELY -> Icons.Rounded.WarningAmber
-                                                },
-                                                contentDescription = null,
-                                                tint = badgeColor,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                            Text(
-                                                text = "Оценка цели: ${fStatus.labelRu}",
-                                                color = badgeColor,
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.Bold,
-                                            )
-                                        }
-                                        Text(
-                                            text = result.feasibility.reasoning,
-                                            color = colors.textPrimary,
-                                            fontSize = 12.sp,
-                                            lineHeight = 17.sp,
-                                        )
-                                        if (fStatus != FeasibilityStatus.REALISTIC) {
-                                            Text(
-                                                text = "Достижимый расчётный ориентир: ~${ProgressionCalculatorEngine.formatKg(result.feasibility.achievableEstimateKg)} кг",
-                                                color = badgeColor,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                            )
-                                        }
-                                        Text(
-                                            text = result.feasibility.disclaimer,
-                                            color = colors.textMuted,
-                                            fontSize = 10.sp,
-                                            lineHeight = 14.sp,
-                                        )
-                                    }
-                                }
-                            }
-
-                            // 3. Validation Warnings
-                            if (result.warnings.isNotEmpty()) {
-                                item(key = "res_warnings", contentType = "res_card") {
-                                    Surface(
-                                        shape = RoundedCornerShape(FormTokens.cardCornerRadius),
-                                        color = colors.inspectorSkippedBg,
-                                        border = BorderStroke(1.dp, colors.inspectorSkippedBorder),
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.padding(12.dp),
-                                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                                        ) {
-                                            Text(
-                                                text = "Проверка данных и ограничения",
-                                                color = colors.inspectorSkippedText,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                            )
-                                            result.warnings.forEach { warn ->
-                                                Text(
-                                                    text = "• $warn",
-                                                    color = colors.textPrimary,
-                                                    fontSize = 11.sp,
-                                                    lineHeight = 16.sp,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // 4. Key Decisions
-                            if (result.keyDecisions.isNotEmpty()) {
-                                item(key = "res_decisions", contentType = "res_card") {
-                                    FormSurfaceCard(contentPadding = 12.dp) {
-                                        Text(
-                                            text = "Ключевые решения плана",
-                                            color = colors.textSecondary,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                        )
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            result.keyDecisions.forEach { dec ->
-                                                Text(
-                                                    text = "• $dec",
-                                                    color = colors.textPrimary,
-                                                    fontSize = 11.sp,
-                                                    lineHeight = 16.sp,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // 5. Weekly Plan Header
-                            item(key = "res_weeks_hdr", contentType = "res_hdr") {
-                                Text(
-                                    text = "Недельный план (${result.weeklyPlan.size} нед.)",
-                                    color = colors.textSecondary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(top = 2.dp),
-                                )
-                            }
-
-                            // 6. Weekly Rows
-                            items(
-                                items = result.weeklyPlan,
-                                key = { it.weekNumber },
-                                contentType = { "week_row" },
-                            ) { row ->
-                                WeeklyPlanRowCard(row = row)
-                            }
-                        }
-
-                        HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(
-                                    horizontal = FormTokens.sheetContentPaddingHorizontal,
-                                    vertical = FormTokens.sheetFooterPaddingVertical,
-                                ),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            FormSecondaryButton(
-                                onClick = { showResultView = false },
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text(
-                                    text = "Изменить",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-
-                            FormPrimaryMintButton(
-                                onClick = {
-                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                    val clip = ClipData.newPlainText("FORM Core Plan", result.summaryPlainText)
-                                    clipboard?.setPrimaryClip(clip)
-                                    copyNotice = true
-                                },
-                                isSuccess = copyNotice,
-                                modifier = Modifier.weight(1.25f),
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = if (copyNotice) Icons.Rounded.CheckCircle else Icons.Rounded.ContentCopy,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Text(
-                                        text = if (copyNotice) "Скопировано!" else "Копировать план",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ExerciseInputCard(
-    index: Int,
-    exercise: CalculatorExerciseInput,
-    mode: CalculatorMode,
-    canRemove: Boolean,
-    onPickFromCatalog: () -> Unit,
-    onToggleRole: (CalculatorExerciseRole) -> Unit,
-    onUpdate: (CalculatorExerciseInput) -> Unit,
-    onRemove: () -> Unit,
-) {
-    val colors = FormTheme.colors
-    var weightText by remember(index, exercise.id) {
-        mutableStateOf(
-            if (exercise.workingWeightKg > 0.0) formatStepClean(exercise.workingWeightKg) else "",
-        )
-    }
-    var setsText by remember(index, exercise.id) {
-        mutableStateOf(if (exercise.sets > 0) exercise.sets.toString() else "")
-    }
-    var repsText by remember(index, exercise.id) {
-        mutableStateOf(if (exercise.reps > 0) exercise.reps.toString() else "")
-    }
-    var repMinText by remember(index, exercise.id) { mutableStateOf(exercise.repRangeMin.toString()) }
-    var repMaxText by remember(index, exercise.id) { mutableStateOf(exercise.repRangeMax.toString()) }
-
-    Surface(
-        shape = RoundedCornerShape(FormTokens.cardCornerRadius),
-        color = colors.surfaceElevated,
-        border = BorderStroke(
-            1.dp,
-            if (exercise.role == CalculatorExerciseRole.PRIMARY) colors.borderElevated else colors.borderSubtle,
-        ),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Surface(
-                    onClick = onPickFromCatalog,
-                    shape = RoundedCornerShape(FormTokens.controlCornerRadius),
-                    color = colors.surfaceCard,
-                    border = BorderStroke(1.dp, colors.borderSubtle),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.FitnessCenter,
-                            contentDescription = null,
-                            tint = colors.mintPrimary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = exercise.name,
-                            color = colors.textPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        ProgressCalculatorResultContent(
+                            result = result,
+                            resultListState = resultListState,
+                            copyNotice = copyNotice,
+                            onEditParams = { showResultView = false },
+                            onCopyPlan = {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                val clip = ClipData.newPlainText("FORM Core Plan", result.summaryPlainText)
+                                clipboard?.setPrimaryClip(clip)
+                                copyNotice = true
+                            },
                             modifier = Modifier.weight(1f),
                         )
-                        Icon(
-                            imageVector = Icons.Rounded.SwapHoriz,
-                            contentDescription = "Выбрать из каталога",
-                            tint = colors.textSecondary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-
-                if (canRemove) {
-                    IconButton(
-                        onClick = onRemove,
-                        modifier = Modifier.size(32.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = "Удалить упражнение",
-                            tint = colors.textSecondary,
-                            modifier = Modifier.size(18.dp),
-                        )
                     }
                 }
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                CalculatorExerciseRole.entries.forEach { roleOpt ->
-                    FormChoiceChip(
-                        label = roleOpt.labelRu,
-                        selected = exercise.role == roleOpt,
-                        onClick = { onToggleRole(roleOpt) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FormSheetTextField(
-                    value = weightText,
-                    onValueChange = { raw ->
-                        val cleaned = raw.replace(',', '.').filter { it.isDigit() || it == '.' }
-                        weightText = cleaned
-                        onUpdate(exercise.copy(workingWeightKg = cleaned.toDoubleOrNull() ?: 0.0))
-                    },
-                    label = "Вес (кг)",
-                    placeholder = "Укажите вес",
-                    keyboardType = KeyboardType.Decimal,
-                    modifier = Modifier
-                        .weight(1.1f)
-                        .testTag("calc_exercise_weight_input_$index"),
-                )
-                FormSheetTextField(
-                    value = setsText,
-                    onValueChange = { raw ->
-                        val cleaned = raw.filter { it.isDigit() }.take(2)
-                        setsText = cleaned
-                        onUpdate(exercise.copy(sets = cleaned.toIntOrNull() ?: 0))
-                    },
-                    label = "Подходы",
-                    placeholder = "Подх.",
-                    keyboardType = KeyboardType.Number,
-                    modifier = Modifier
-                        .weight(0.85f)
-                        .testTag("calc_exercise_sets_input_$index"),
-                )
-                FormSheetTextField(
-                    value = repsText,
-                    onValueChange = { raw ->
-                        val cleaned = raw.filter { it.isDigit() }.take(2)
-                        repsText = cleaned
-                        onUpdate(exercise.copy(reps = cleaned.toIntOrNull() ?: 0))
-                    },
-                    label = "Повторы",
-                    placeholder = "Повт.",
-                    keyboardType = KeyboardType.Number,
-                    modifier = Modifier
-                        .weight(0.85f)
-                        .testTag("calc_exercise_reps_input_$index"),
-                )
-            }
-
-            if (mode == CalculatorMode.BODYBUILDING) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    FormSheetTextField(
-                        value = repMinText,
-                        onValueChange = { raw ->
-                            val cleaned = raw.filter { it.isDigit() }.take(2)
-                            repMinText = cleaned
-                            cleaned.toIntOrNull()?.let { rMin ->
-                                val safeMin = rMin.coerceIn(4, 20)
-                                onUpdate(
-                                    exercise.copy(
-                                        repRangeMin = safeMin,
-                                        repRangeMax = exercise.repRangeMax.coerceAtLeast(safeMin + 2),
-                                    ),
-                                )
-                            }
-                        },
-                        label = "Диапазон от",
-                        placeholder = "8",
-                        keyboardType = KeyboardType.Number,
-                        modifier = Modifier.weight(1f),
-                    )
-                    FormSheetTextField(
-                        value = repMaxText,
-                        onValueChange = { raw ->
-                            val cleaned = raw.filter { it.isDigit() }.take(2)
-                            repMaxText = cleaned
-                            cleaned.toIntOrNull()?.let { rMax ->
-                                val safeMax = rMax.coerceIn(exercise.repRangeMin + 1, 30)
-                                onUpdate(exercise.copy(repRangeMax = safeMax))
-                            }
-                        },
-                        label = "Диапазон до",
-                        placeholder = "12",
-                        keyboardType = KeyboardType.Number,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CatalogPickerBody(
-    catalog: List<UnifiedExerciseEntry>,
-    searchQuery: String,
-    categoryRaw: String,
-    targetRole: CalculatorExerciseRole,
-    onSearchChange: (String) -> Unit,
-    onCategoryChange: (String) -> Unit,
-    onSelectEntry: (UnifiedExerciseEntry) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = FormTheme.colors
-    val selectedCategory = remember(categoryRaw) {
-        if (categoryRaw == "ALL") null else ExerciseCategoryKey.entries.firstOrNull { it.name == categoryRaw }
-    }
-    val filtered = remember(catalog, searchQuery, selectedCategory) {
-        val q = searchQuery.trim().lowercase().replace('ё', 'е')
-        catalog.filter { entry ->
-            val matchesCat = selectedCategory == null || entry.categoryKey == selectedCategory
-            val matchesQuery = q.isEmpty() ||
-                entry.name.lowercase().replace('ё', 'е').contains(q) ||
-                entry.nameEn.lowercase().contains(q) ||
-                entry.categoryNameRu.lowercase().contains(q)
-            matchesCat && matchesQuery
-        }
-    }
-
-    Column(modifier = modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = FormTokens.sheetContentPaddingHorizontal, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            FormSheetTextField(
-                value = searchQuery,
-                onValueChange = onSearchChange,
-                placeholder = "Поиск упражнения (${targetRole.labelRu.lowercase()})...",
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = null,
-                        tint = colors.textSecondary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
-            )
-
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                item(key = "cat_all") {
-                    FormChoiceChip(
-                        label = "Все",
-                        selected = selectedCategory == null,
-                        onClick = { onCategoryChange("ALL") },
-                    )
-                }
-                items(
-                    items = ExerciseCategoryKey.entries,
-                    key = { it.name },
-                ) { cat ->
-                    FormChoiceChip(
-                        label = cat.nameRu,
-                        selected = selectedCategory == cat,
-                        onClick = { onCategoryChange(cat.name) },
-                    )
-                }
-            }
-        }
-
-        HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
-
-        if (filtered.isEmpty()) {
-            Box(modifier = Modifier.padding(16.dp)) {
-                FormInlineEmptyState(
-                    title = "Ничего не найдено",
-                    subtitle = "Попробуйте другой запрос или выберите категорию «Все».",
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .testTag("calc_picker_list")
-                    .miuixOverscroll(),
-                contentPadding = PaddingValues(
-                    horizontal = FormTokens.sheetContentPaddingHorizontal,
-                    vertical = 10.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(
-                    items = filtered,
-                    key = { it.id },
-                    contentType = { "catalog_entry" },
-                ) { entry ->
-                    Surface(
-                        onClick = { onSelectEntry(entry) },
-                        shape = RoundedCornerShape(FormTokens.controlCornerRadius),
-                        color = colors.surfaceElevated,
-                        border = BorderStroke(1.dp, colors.borderSubtle),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = entry.name,
-                                    color = colors.textPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = "${entry.categoryNameRu.ifBlank { "База" }} · ${entry.equipmentNameRu.ifBlank { "Зал" }} · ${entry.type}",
-                                    color = colors.textSecondary,
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Text(
-                                text = "${entry.defaultSets}×${entry.defaultReps}",
-                                style = TabularMetricStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
-                                color = colors.mintPrimary,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun WeeklyPlanRowCard(row: WeeklyPlanRow) {
-    val colors = FormTheme.colors
-    val cardColor = if (row.isDeload) colors.surfaceElevated.copy(alpha = 0.65f) else colors.surfaceElevated
-    val borderColor = when {
-        row.isCheckpoint -> colors.mintPrimary
-        row.isDeload -> colors.borderSubtle
-        else -> colors.borderElevated
-    }
-
-    Surface(
-        shape = RoundedCornerShape(FormTokens.cardCornerRadius),
-        color = cardColor,
-        border = BorderStroke(1.dp, borderColor),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = row.phaseTitle,
-                    color = when {
-                        row.isCheckpoint -> colors.mintPrimary
-                        row.isDeload -> colors.textSecondary
-                        else -> colors.mintPrimary
-                    },
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
-                )
-
-                if (row.isDeload || row.isCheckpoint) {
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (row.isCheckpoint) colors.inspectorCompletedBg else colors.surfaceCard,
-                        border = BorderStroke(
-                            1.dp,
-                            if (row.isCheckpoint) colors.inspectorCompletedBorder else colors.borderSubtle,
-                        ),
-                    ) {
-                        Text(
-                            text = if (row.isDeload) "Разгрузка" else "Контроль",
-                            color = if (row.isCheckpoint) colors.mintPrimary else colors.textSecondary,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                        )
-                    }
-                }
-            }
-
-            if (row.exercisePrescriptions.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    row.exercisePrescriptions.forEach { ex ->
-                        val weightStr = if (ex.targetWeightKg > 0.0) {
-                            "${ProgressionCalculatorEngine.formatKg(ex.targetWeightKg)} кг"
-                        } else {
-                            "Свой вес"
-                        }
-                        val metricParts = buildList {
-                            ex.intensityPercentOf1Rm?.let { add("${it.roundToInt()}% 1ПМ") }
-                            ex.targetRpe?.let { add("RPE ${ProgressionCalculatorEngine.formatRpe(it)}") }
-                            ex.targetRir?.let { add("RIR $it") }
-                        }.joinToString(" · ")
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(colors.surfaceCard)
-                                .padding(horizontal = 10.dp, vertical = 7.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = 8.dp),
-                            ) {
-                                Text(
-                                    text = ex.exerciseName,
-                                    color = if (ex.role == CalculatorExerciseRole.PRIMARY) colors.textPrimary else colors.textSecondary,
-                                    fontSize = 12.sp,
-                                    fontWeight = if (ex.role == CalculatorExerciseRole.PRIMARY) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                val noteLine = listOfNotNull(
-                                    metricParts.takeIf { it.isNotBlank() },
-                                    ex.volumeNote,
-                                ).joinToString(" · ")
-                                if (noteLine.isNotBlank()) {
-                                    Text(
-                                        text = noteLine,
-                                        color = colors.textMuted,
-                                        fontSize = 10.sp,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                            Text(
-                                text = "$weightStr · ${ex.sets}×${ex.reps}",
-                                color = colors.textPrimary,
-                                style = TabularMetricStyle.copy(
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (row.muscleGroupVolumes.isNotEmpty()) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    row.muscleGroupVolumes.forEach { mv ->
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = colors.surfaceCard,
-                            border = BorderStroke(1.dp, colors.borderSubtle),
-                        ) {
-                            Text(
-                                text = "${mv.muscleNameRu}: ${mv.weeklySets} подх. (${mv.guidelineRangeLabel})",
-                                color = colors.textSecondary,
-                                fontSize = 10.sp,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
-                            )
-                        }
-                    }
-                }
-            }
-
-            Text(
-                text = row.rationale,
-                color = colors.textSecondary,
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
-            )
         }
     }
 }

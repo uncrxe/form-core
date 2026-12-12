@@ -1,26 +1,24 @@
 package com.formcore.core.data.di
 
-import com.formcore.core.data.AnatomyRepository
 import com.formcore.core.data.DefaultAnatomyRepository
 import com.formcore.core.data.DefaultOverviewRepository
 import com.formcore.core.data.DefaultProfileRepository
-import com.formcore.core.data.DefaultProgramsRepository
 import com.formcore.core.data.DefaultReminderScheduleInputProvider
 import com.formcore.core.data.DefaultSettingsRepository
 import com.formcore.core.data.DefaultStatisticsRepository
 import com.formcore.core.data.DefaultWorkoutsRepository
-import com.formcore.core.data.OverviewRepository
-import com.formcore.core.data.ProfileRepository
-import com.formcore.core.data.ProgramsRepository
 import com.formcore.core.data.ReminderScheduleInputProvider
-import com.formcore.core.data.SettingsRepository
-import com.formcore.core.data.StatisticsRepository
-import com.formcore.core.data.WorkoutsRepository
 import com.formcore.core.datastore.AnatomyPreferencesGateway
 import com.formcore.core.datastore.FormPreferencesDataStore
 import com.formcore.core.datastore.ProfilePreferencesGateway
 import com.formcore.core.datastore.ProgramPlansPreferencesGateway
 import com.formcore.core.datastore.WorkoutsPreferencesGateway
+import com.formcore.core.domain.AnatomyRepository
+import com.formcore.core.domain.OverviewRepository
+import com.formcore.core.domain.ProfileRepository
+import com.formcore.core.domain.SettingsRepository
+import com.formcore.core.domain.StatisticsRepository
+import com.formcore.core.domain.WorkoutsRepository
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -44,9 +42,6 @@ abstract class DataModule {
 
     @Binds
     abstract fun bindStatisticsRepository(impl: DefaultStatisticsRepository): StatisticsRepository
-
-    @Binds
-    abstract fun bindProgramsRepository(impl: DefaultProgramsRepository): ProgramsRepository
 
     @Binds
     abstract fun bindProfileRepository(impl: DefaultProfileRepository): ProfileRepository

@@ -26,7 +26,7 @@ android {
 
 dependencies {
     api(project(":core:model"))
-    implementation(project(":core:domain"))
+    api(project(":core:domain"))
     implementation(project(":core:database"))
     implementation(project(":core:datastore"))
 

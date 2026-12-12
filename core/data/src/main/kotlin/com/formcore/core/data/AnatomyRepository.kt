@@ -6,28 +6,12 @@ import com.formcore.core.database.dao.UserProfileDao
 import com.formcore.core.database.dao.WorkoutSessionDao
 import com.formcore.core.database.mapper.toDomain
 import com.formcore.core.datastore.AnatomyPreferencesGateway
-import com.formcore.core.model.ExerciseLibraryItem
-import com.formcore.core.model.SportSession
-import com.formcore.core.model.UserProfile
-import com.formcore.core.model.WorkoutSession
+import com.formcore.core.domain.AnatomyRepository
+import com.formcore.core.domain.AnatomySnapshot
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import javax.inject.Inject
 import javax.inject.Singleton
-
-data class AnatomySnapshot(
-    val workoutSessions: List<WorkoutSession> = emptyList(),
-    val sportSessions: List<SportSession> = emptyList(),
-    val userProfile: UserProfile? = null,
-    val customExercises: List<ExerciseLibraryItem> = emptyList(),
-    val anatomyResetTimeMs: Long? = null,
-)
-
-interface AnatomyRepository {
-    fun observeAnatomyData(): Flow<AnatomySnapshot>
-    suspend fun resetMuscleStats(nowMs: Long = System.currentTimeMillis())
-    suspend fun clearAnatomyReset()
-}
 
 @Singleton
 class DefaultAnatomyRepository @Inject constructor(

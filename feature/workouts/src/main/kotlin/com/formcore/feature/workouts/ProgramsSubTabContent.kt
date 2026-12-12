@@ -1,0 +1,585 @@
+package com.formcore.feature.workouts
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.formcore.core.designsystem.FormCompactDialog
+import com.formcore.core.designsystem.FormPrimaryMintButton
+import com.formcore.core.designsystem.FormSurfaceCard
+import com.formcore.core.designsystem.FormTheme
+import com.formcore.core.designsystem.ShimmerBox
+import com.formcore.core.designsystem.TabularMetricStyle
+import com.formcore.core.designsystem.formBottomNavContentPadding
+import com.formcore.core.designsystem.pressScale
+import com.formcore.core.designsystem.preventParentHorizontalSwipe
+import com.formcore.core.designsystem.staggeredAppear
+import com.formcore.core.domain.WorkoutDurationCalculator
+import com.formcore.core.model.ProgramCompletionStats
+import com.formcore.core.model.ProgramWorkoutDay
+import com.formcore.core.model.WorkoutProgram
+import kotlinx.coroutines.flow.StateFlow
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+
+@Composable
+internal fun ProgramsSubTabContent(
+    state: WorkoutsUiState,
+    timersState: StateFlow<WorkoutTimersUiState>,
+    computeLiveStats: (WorkoutProgram) -> ProgramCompletionStats,
+    onOpenDirections: () -> Unit,
+    onOpenGenerator: () -> Unit,
+    onOpenCreateProgram: () -> Unit,
+    onSelectFilter: (ProgramFilterStatus) -> Unit,
+    onSelectProgram: (String) -> Unit,
+    onEditProgram: (WorkoutProgram) -> Unit,
+    onManageProgram: (String) -> Unit,
+    onOpenWorkoutPreview: (WorkoutProgram, ProgramWorkoutDay) -> Unit,
+    onResumeActiveDraft: () -> Unit,
+    onDiscardActiveDraft: () -> Unit,
+) {
+    val colors = FormTheme.colors
+    var expandedDayId by rememberSaveable(state.selectedProgram?.id) {
+        mutableStateOf(state.selectedProgram?.workouts?.firstOrNull()?.id)
+    }
+    var showDiscardDraftDialog by remember { mutableStateOf(false) }
+
+    if (showDiscardDraftDialog && state.activeDraft != null) {
+        FormCompactDialog(
+            onDismissRequest = { showDiscardDraftDialog = false },
+            title = "Удалить незавершённую тренировку?",
+            icon = Icons.Rounded.Delete,
+            iconTint = colors.danger,
+            buttons = {
+                TextButton(
+                    onClick = { showDiscardDraftDialog = false },
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.textSecondary),
+                ) {
+                    Text("Оставить")
+                }
+                TextButton(
+                    onClick = {
+                        showDiscardDraftDialog = false
+                        onDiscardActiveDraft()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.danger),
+                ) {
+                    Text("Удалить", fontWeight = FontWeight.Bold)
+                }
+            },
+        ) {
+            Text(
+                text = "Черновик «${state.activeDraft.name}» будет удалён без сохранения в историю.",
+                color = colors.textSecondary,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+            )
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = formBottomNavContentPadding()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // Quick creation tools bar
+        item(key = "program_tools_bar", contentType = "tools_bar") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateItem()
+                    .staggeredAppear(index = 0, key = "workouts_tools"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                QuickCreationToolCard(
+                    title = "Направления",
+                    subtitle = "15 готовых",
+                    icon = Icons.Rounded.Explore,
+                    accent = colors.mintPrimary,
+                    onClick = onOpenDirections,
+                    modifier = Modifier.weight(1f),
+                )
+                QuickCreationToolCard(
+                    title = "Генератор",
+                    subtitle = "Авто-сплит",
+                    icon = Icons.Rounded.Bolt,
+                    accent = colors.mintSoft,
+                    onClick = onOpenGenerator,
+                    modifier = Modifier.weight(1f),
+                )
+                QuickCreationToolCard(
+                    title = "Создать",
+                    subtitle = "Вручную",
+                    icon = Icons.Rounded.Add,
+                    accent = colors.mintSoft,
+                    onClick = onOpenCreateProgram,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        if (state.isLoading && state.programs.isEmpty()) {
+            items(3, key = { "prog_skeleton_$it" }, contentType = { "skeleton" }) { idx ->
+                ShimmerBox(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (idx == 0) 130.dp else 96.dp)
+                        .animateItem(),
+                    shape = RoundedCornerShape(20.dp),
+                )
+            }
+            return@LazyColumn
+        }
+
+        // Active Draft banner with direct resume into Active Workout Player
+        state.activeDraft?.let { draft ->
+            item(key = "active_draft", contentType = "active_draft") {
+                val totalSets = draft.exercises.filter { it.skipped != true }.sumOf { it.sets.size }
+                val doneSets = draft.exercises.filter { it.skipped != true }.sumOf { ex -> ex.sets.count { it.completed } }
+                FormSurfaceCard(
+                    contentPadding = 14.dp,
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .animateItem()
+                        .staggeredAppear(index = 1, key = "workouts_draft")
+                        .pressScale(targetScale = 0.985f)
+                        .clickable(onClick = onResumeActiveDraft),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = "АКТИВНАЯ ТРЕНИРОВКА",
+                                    color = colors.mintPrimary,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp,
+                                )
+                                ActiveDraftTimerBadge(timersState = timersState)
+                            }
+                            Text(
+                                text = draft.name,
+                                color = colors.textPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = "Выполнено подходов: $doneSets из $totalSets · Упражнений: ${draft.exercises.size}",
+                                color = colors.textSecondary,
+                                fontSize = 11.sp,
+                            )
+                        }
+                        IconButton(
+                            onClick = { showDiscardDraftDialog = true },
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Delete,
+                                contentDescription = "Отменить черновик",
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    FormPrimaryMintButton(onClick = onResumeActiveDraft) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            tint = colors.canvasBg,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Продолжить тренировку",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Today's Plan Hero Card
+        state.todayPlan?.let { today ->
+            if (today.programId != null && today.matchingWorkoutDay != null) {
+                val activeProg = state.programs.firstOrNull { it.id == today.programId }
+                if (activeProg != null) {
+                    item(key = "today_plan_hero", contentType = "today_plan") {
+                        TodayProgramLaunchCard(
+                            todayPlan = today,
+                            program = activeProg,
+                            onStartPreview = {
+                                onOpenWorkoutPreview(activeProg, today.matchingWorkoutDay)
+                            },
+                            modifier = Modifier
+                                .animateItem()
+                                .staggeredAppear(index = 2, key = "workouts_today"),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Status filter pills
+        item(key = "program_status_filters", contentType = "status_filters") {
+            LazyRow(
+                modifier = Modifier
+                    .animateItem()
+                    .staggeredAppear(index = 3, key = "workouts_filters")
+                    .preventParentHorizontalSwipe(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(ProgramFilterStatus.entries, key = { it.name }) { filterStatus ->
+                    val count = state.statusCounts[filterStatus] ?: 0
+                    EmeraldSelectChip(
+                        label = "${filterStatus.labelRu} ($count)",
+                        selected = state.programFilter == filterStatus,
+                        onClick = { onSelectFilter(filterStatus) },
+                        accentColor = colors.mintPrimary,
+                        inModalSheet = false,
+                    )
+                }
+            }
+        }
+
+        if (state.filteredPrograms.isEmpty()) {
+            item(key = "programs_empty", contentType = "programs_empty") {
+                FormSurfaceCard(
+                    contentPadding = 20.dp,
+                    modifier = Modifier
+                        .animateItem()
+                        .staggeredAppear(index = 4, key = "workouts_empty"),
+                ) {
+                    Text(
+                        text = if (state.programs.isEmpty()) "Программ пока нет" else "Нет программ в этом статусе",
+                        color = colors.textPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Выберите готовое направление, запустите алгоритмический генератор под ваш инвентарь или соберите программу вручную.",
+                        color = colors.textSecondary,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    FormPrimaryMintButton(onClick = onOpenDirections) {
+                        Text(
+                            text = "Выбрать направление",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                }
+            }
+        } else {
+            // Horizontal selector if multiple programs
+            item(key = "program_selector_carousel", contentType = "program_carousel") {
+                LazyRow(
+                    modifier = Modifier
+                        .animateItem()
+                        .staggeredAppear(index = 4, key = "workouts_carousel")
+                        .preventParentHorizontalSwipe(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(state.filteredPrograms, key = { it.id }) { prog ->
+                        val isSelected = prog.id == state.selectedProgram?.id
+                        val statusAccent = programStatusColor(prog.status)
+                        Surface(
+                            modifier = Modifier
+                                .width(220.dp)
+                                .animateItem()
+                                .pressScale(targetScale = 0.97f)
+                                .clip(RoundedCornerShape(18.dp))
+                                .clickable { onSelectProgram(prog.id) },
+                            shape = RoundedCornerShape(18.dp),
+                            color = if (isSelected) colors.surfaceElevated else colors.surfaceCard,
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = if (isSelected) colors.mintPrimary else colors.borderSubtle,
+                            ),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    StatusBadgePill(
+                                        label = programStatusLabelRu(prog.status),
+                                        accentColor = statusAccent,
+                                    )
+                                    Text(
+                                        text = "${prog.workouts.size} дн",
+                                        color = colors.textSecondary,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                                Text(
+                                    text = prog.name,
+                                    color = colors.textPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = prog.goal,
+                                    color = colors.textSecondary,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            state.selectedProgram?.let { selectedProg ->
+                item(key = "selected_program_header_${selectedProg.id}", contentType = "program_header") {
+                    val liveStats = remember(selectedProg, state.completedSessions) {
+                        computeLiveStats(selectedProg)
+                    }
+                    SelectedProgramDetailCard(
+                        program = selectedProg,
+                        stats = liveStats,
+                        onEdit = { onEditProgram(selectedProg) },
+                        onManage = { onManageProgram(selectedProg.id) },
+                        modifier = Modifier
+                            .animateItem()
+                            .staggeredAppear(index = 5, key = "workouts_prog_${selectedProg.id}"),
+                    )
+                }
+
+                itemsIndexed(
+                    items = selectedProg.workouts,
+                    key = { _, it -> "${selectedProg.id}_${it.id}" },
+                    contentType = { _, _ -> "program_day" },
+                ) { idx, day ->
+                    val expanded = expandedDayId == day.id
+                    ProgramDayCard(
+                        day = day,
+                        expanded = expanded,
+                        onToggleExpand = {
+                            expandedDayId = if (expanded) null else day.id
+                        },
+                        onStartPreview = { onOpenWorkoutPreview(selectedProg, day) },
+                        modifier = Modifier
+                            .animateItem()
+                            .staggeredAppear(index = 6 + idx, key = "workouts_day_${selectedProg.id}_${day.id}"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActiveDraftTimerBadge(
+    timersState: StateFlow<WorkoutTimersUiState>,
+) {
+    val colors = FormTheme.colors
+    val timers by timersState.collectAsStateWithLifecycle()
+    Text(
+        text = WorkoutDurationCalculator.formatStopwatch(timers.activeDraftElapsedSeconds),
+        color = colors.mintSoft,
+        style = TabularMetricStyle.copy(
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+        ),
+    )
+    if (timers.restRemainingSeconds > 0) {
+        Text(
+            text = "· Отдых ${WorkoutDurationCalculator.formatStopwatch(timers.restRemainingSeconds)}",
+            color = colors.warning,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+@Composable
+private fun QuickCreationToolCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = FormTheme.colors
+    Surface(
+        modifier = modifier
+            .pressScale(targetScale = 0.95f)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        color = colors.surfaceCard,
+        border = BorderStroke(1.dp, colors.borderSubtle),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(colors.surfaceElevated),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            Text(
+                text = title,
+                color = colors.textPrimary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                color = colors.textSecondary,
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TodayProgramLaunchCard(
+    todayPlan: TodayPlanResolved,
+    program: WorkoutProgram,
+    onStartPreview: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = FormTheme.colors
+    FormSurfaceCard(
+        contentPadding = 16.dp,
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = "ПО ПЛАНУ СЕГОДНЯ",
+                    color = colors.mintPrimary,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp,
+                )
+                Text(
+                    text = todayPlan.dayName,
+                    color = colors.textPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = program.name,
+                    color = colors.textSecondary,
+                    fontSize = 12.sp,
+                )
+            }
+            if (todayPlan.hasCompletedToday) {
+                StatusBadgePill(label = "Выполнено", accentColor = colors.mintPrimary)
+            } else if (todayPlan.isRestDay) {
+                StatusBadgePill(label = "День отдыха", accentColor = colors.textSecondary)
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        FormPrimaryMintButton(onClick = onStartPreview) {
+            Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = null,
+                tint = colors.canvasBg,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = if (todayPlan.hasCompletedToday) "Повторить тренировку" else "Подготовить и начать",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
+        }
+    }
+}
+
