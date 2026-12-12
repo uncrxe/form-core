@@ -92,6 +92,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -1363,7 +1364,9 @@ fun SettingsSheet(
                                     shape = RoundedCornerShape(FormTokens.controlCornerRadius),
                                     color = colors.surfaceCard,
                                     border = BorderStroke(1.dp, colors.borderElevated),
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("settings_export_backup_btn"),
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -1396,7 +1399,9 @@ fun SettingsSheet(
                                     shape = RoundedCornerShape(FormTokens.controlCornerRadius),
                                     color = colors.surfaceCard,
                                     border = BorderStroke(1.dp, colors.borderElevated),
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("settings_import_backup_btn"),
                                 ) {
                                     Row(
                                         modifier = Modifier

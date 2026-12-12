@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -819,6 +820,7 @@ fun <T> FormBottomNavigationBar(
                             .weight(1f)
                             .fillMaxHeight()
                             .defaultMinSize(minHeight = 48.dp)
+                            .testTag("nav_tab_${tab.label}")
                             .clip(CircleShape)
                             .pressScale(targetScale = 0.94f)
                             .clickable(

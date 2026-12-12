@@ -11,6 +11,8 @@ import com.formcore.core.domain.ProfileEngine
 import com.formcore.core.domain.ProfileLifetimeStats
 import com.formcore.core.domain.ProfileLiftKey
 import com.formcore.core.domain.ProfileLiftProgressionSummary
+import com.formcore.core.domain.ProgressionCalculatorEngine
+import com.formcore.core.domain.ProgressionCalculatorSeed
 import com.formcore.core.model.AppSettings
 import com.formcore.core.model.BodyMeasurement
 import com.formcore.core.model.EquipmentItem
@@ -66,6 +68,7 @@ private data class ProfileDomainComputed(
     val kpi: ExerciseProgressKpiStats?,
     val activeEquipCount: Int,
     val activePreset: EquipmentPreset,
+    val calculatorSeed: ProgressionCalculatorSeed,
 )
 
 @HiltViewModel
@@ -153,6 +156,13 @@ class ProfileViewModel internal constructor(
 
         val activeEquipCount = snapshot.equipmentList.count { it.selected || it.owned == true }
         val activePreset = ProfileEngine.inferEquipmentPreset(snapshot.equipmentList)
+        val calculatorSeed = ProgressionCalculatorEngine.buildSeedFromHistory(
+            workoutSessions = snapshot.workoutSessions,
+            userProfile = snapshot.userProfile,
+            userParameters = snapshot.userParameters,
+            settings = snapshot.settings,
+            customExercises = snapshot.customExercises,
+        )
 
         ProfileDomainComputed(
             snapshot = snapshot,
@@ -164,6 +174,7 @@ class ProfileViewModel internal constructor(
             kpi = kpi,
             activeEquipCount = activeEquipCount,
             activePreset = activePreset,
+            calculatorSeed = calculatorSeed,
         )
     }
         .flowOn(computeDispatcher)
@@ -203,6 +214,7 @@ class ProfileViewModel internal constructor(
             isBackupBusy = ctrl.isBackupBusy,
             pendingBackupImport = ctrl.pendingBackupImport,
             statusNotice = ctrl.statusNotice,
+            progressionCalculatorSeed = domain.calculatorSeed,
         )
     }.stateIn(
         scope = viewModelScope,

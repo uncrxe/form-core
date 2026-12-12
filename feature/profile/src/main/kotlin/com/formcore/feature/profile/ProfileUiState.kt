@@ -9,6 +9,7 @@ import com.formcore.core.domain.ExerciseProgressMetric
 import com.formcore.core.domain.ProfileLifetimeStats
 import com.formcore.core.domain.ProfileLiftKey
 import com.formcore.core.domain.ProfileLiftProgressionSummary
+import com.formcore.core.domain.ProgressionCalculatorSeed
 import com.formcore.core.model.AppSettings
 import com.formcore.core.model.BodyMeasurement
 import com.formcore.core.model.EMPTY_USER_FITNESS_PARAMETERS
@@ -82,4 +83,5 @@ data class ProfileUiState(
     val isBackupBusy: Boolean = false,
     val pendingBackupImport: PendingBackupImport? = null,
     val statusNotice: ProfileNotice? = null,
+    val progressionCalculatorSeed: ProgressionCalculatorSeed = ProgressionCalculatorSeed(),
 )

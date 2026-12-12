@@ -70,6 +70,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -249,7 +250,9 @@ fun ProfileScreen(
                                 1.dp,
                                 if (isError) colors.inspectorSkippedBorder else colors.inspectorCompletedBorder,
                             ),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("profile_notice_banner"),
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -574,7 +577,8 @@ fun ProfileScreen(
                         border = BorderStroke(1.dp, colors.borderElevated),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .pressScale(targetScale = 0.985f),
+                            .pressScale(targetScale = 0.985f)
+                            .testTag("profile_settings_btn"),
                     ) {
                         Row(
                             modifier = Modifier
@@ -641,7 +645,8 @@ fun ProfileScreen(
                         border = BorderStroke(1.dp, colors.borderElevated),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .pressScale(targetScale = 0.985f),
+                            .pressScale(targetScale = 0.985f)
+                            .testTag("profile_progress_calculator_btn"),
                     ) {
                         Row(
                             modifier = Modifier
@@ -698,9 +703,8 @@ fun ProfileScreen(
     // Sheets & Dialogs
     if (isProgressCalculatorOpen) {
         ProgressCalculatorDialog(
+            seed = state.progressionCalculatorSeed,
             customExercises = state.customExercises,
-            defaultWeightStepKg = state.settings.compoundWeightStepKg,
-            userExperienceLevel = state.userProfile.experienceLevel,
             onDismissRequest = { isProgressCalculatorOpen = false },
         )
     }
@@ -794,6 +798,7 @@ fun ProfileScreen(
                     onClick = viewModel::onConfirmBackupImport,
                     enabled = !state.isBackupBusy,
                     colors = ButtonDefaults.textButtonColors(contentColor = colors.mintPrimary),
+                    modifier = Modifier.testTag("backup_confirm_import_btn"),
                 ) {
                     Text(text = "Восстановить", fontWeight = FontWeight.Bold)
                 }

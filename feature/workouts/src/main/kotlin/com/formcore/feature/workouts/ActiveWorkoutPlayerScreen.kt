@@ -97,6 +97,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -1390,6 +1391,7 @@ private fun ActiveWorkoutExerciseCard(
                                 invalid = isInvalid,
                                 setNumber = setIdx + 1,
                                 onClick = { onToggleSetComplete(setIdx) },
+                                modifier = Modifier.testTag("workout_ex_${exerciseIndex}_set_${setIdx}_toggle"),
                             )
                         }
                     }
@@ -1424,6 +1426,9 @@ private fun ActiveWorkoutExerciseCard(
                                 onOpenNumericEdit(activeSetIdx, NumericEditField.WEIGHT, isTimed)
                             }
                         },
+                        decrementTag = "workout_ex_${exerciseIndex}_weight_minus",
+                        incrementTag = "workout_ex_${exerciseIndex}_weight_plus",
+                        valueTag = "workout_ex_${exerciseIndex}_weight_value",
                         modifier = Modifier.weight(1f),
                     )
 
@@ -1442,6 +1447,9 @@ private fun ActiveWorkoutExerciseCard(
                                 onOpenNumericEdit(activeSetIdx, NumericEditField.REPS, isTimed)
                             }
                         },
+                        decrementTag = "workout_ex_${exerciseIndex}_reps_minus",
+                        incrementTag = "workout_ex_${exerciseIndex}_reps_plus",
+                        valueTag = "workout_ex_${exerciseIndex}_reps_value",
                         modifier = Modifier.weight(1f),
                     )
 
@@ -1679,6 +1687,7 @@ private fun SetStatusCircle(
     invalid: Boolean,
     setNumber: Int,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = FormTheme.colors
     val animationMode = LocalAnimationMode.current
@@ -1701,7 +1710,7 @@ private fun SetStatusCircle(
     )
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(ActivePlayerTokens.setCircleSize)
             .pressScale(targetScale = 0.90f)
             .clip(CircleShape)
@@ -1746,6 +1755,9 @@ private fun CompactStepperGroup(
     onIncrement: () -> Unit,
     onValueClick: () -> Unit,
     modifier: Modifier = Modifier,
+    decrementTag: String = "",
+    incrementTag: String = "",
+    valueTag: String = "",
 ) {
     val colors = FormTheme.colors
     val containerShape = RoundedCornerShape(ActivePlayerTokens.stepperGroupCornerRadius)
@@ -1776,6 +1788,7 @@ private fun CompactStepperGroup(
             Box(
                 modifier = Modifier
                     .size(ActivePlayerTokens.stepperButtonSize)
+                    .then(if (decrementTag.isNotEmpty()) Modifier.testTag(decrementTag) else Modifier)
                     .graphicsLayer { alpha = if (controlsEnabled) 1f else 0.4f }
                     .pressScale(enabled = controlsEnabled, targetScale = 0.90f)
                     .clip(buttonShape)
@@ -1794,6 +1807,7 @@ private fun CompactStepperGroup(
             Box(
                 modifier = Modifier
                     .weight(1f)
+                    .then(if (valueTag.isNotEmpty()) Modifier.testTag(valueTag) else Modifier)
                     .clip(RoundedCornerShape(6.dp))
                     .clickable(enabled = controlsEnabled, onClick = onValueClick),
                 contentAlignment = Alignment.Center,
@@ -1815,6 +1829,7 @@ private fun CompactStepperGroup(
             Box(
                 modifier = Modifier
                     .size(ActivePlayerTokens.stepperButtonSize)
+                    .then(if (incrementTag.isNotEmpty()) Modifier.testTag(incrementTag) else Modifier)
                     .graphicsLayer { alpha = if (controlsEnabled) 1f else 0.4f }
                     .pressScale(enabled = controlsEnabled, targetScale = 0.90f)
                     .clip(buttonShape)
@@ -2041,6 +2056,7 @@ private fun ActiveRestTimerCard(
         label = "restProgress",
     )
     Surface(
+        modifier = Modifier.testTag("active_rest_timer_card"),
         shape = RoundedCornerShape(FormTokens.cardCornerRadius),
         color = colors.surfaceElevated,
         border = BorderStroke(ActivePlayerTokens.borderThickness, colors.mintGlowBorder),
@@ -2173,7 +2189,9 @@ private fun ActiveRestTimerCard(
                     label = "Скип",
                     accent = colors.warning,
                     onClick = onSkipRestTimer,
-                    modifier = Modifier.weight(0.75f),
+                    modifier = Modifier
+                        .weight(0.75f)
+                        .testTag("active_rest_timer_skip"),
                 )
             }
         }

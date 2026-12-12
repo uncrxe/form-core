@@ -463,6 +463,7 @@ fun ProgressCalculatorDialog(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
+                            .testTag("calc_input_list")
                             .miuixOverscroll(),
                         contentPadding = PaddingValues(
                             horizontal = FormTokens.sheetContentPaddingHorizontal,
@@ -749,7 +750,9 @@ fun ProgressCalculatorDialog(
                                             label = "Срок (4–24 нед.)",
                                             placeholder = "12",
                                             keyboardType = KeyboardType.Number,
-                                            modifier = Modifier.weight(1f),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("calc_duration_weeks_input"),
                                         )
                                         Row(
                                             modifier = Modifier.weight(1.3f),
@@ -1035,6 +1038,7 @@ fun ProgressCalculatorDialog(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
+                                .testTag("calc_result_list")
                                 .miuixOverscroll(),
                             contentPadding = PaddingValues(
                                 horizontal = FormTokens.sheetContentPaddingHorizontal,
@@ -1578,6 +1582,7 @@ private fun CatalogPickerBody(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .testTag("calc_picker_list")
                     .miuixOverscroll(),
                 contentPadding = PaddingValues(
                     horizontal = FormTokens.sheetContentPaddingHorizontal,

@@ -1,9 +1,15 @@
 package com.formcore.core.domain
 
+import com.formcore.core.model.AppSettings
 import com.formcore.core.model.EquipmentCategory
 import com.formcore.core.model.ExerciseLibraryItem
 import com.formcore.core.model.MuscleDefinitions
 import com.formcore.core.model.MuscleGroup
+import com.formcore.core.model.SetType
+import com.formcore.core.model.UserFitnessParameters
+import com.formcore.core.model.UserProfile
+import com.formcore.core.model.WorkoutSession
+import com.formcore.core.model.WorkoutSessionStatus
 import java.math.BigDecimal
 import java.math.RoundingMode
 import kotlin.math.abs
@@ -20,6 +26,96 @@ import kotlin.math.roundToInt
 object ProgressionCalculatorEngine {
 
     private val WEIGHT_STEP_GRID = BigDecimal.valueOf(ProgressionCalculatorConfig.Bounds.WEIGHT_STEP_GRANULARITY_KG)
+
+    fun resolveExperienceLevel(raw: String?): ExperienceLevel {
+        val normalized = raw.orEmpty().trim().lowercase().replace('ё', 'е')
+        return when {
+            normalized.contains("нов") || normalized.contains("нач") || normalized.contains("begin") ->
+                ExperienceLevel.BEGINNER
+            normalized.contains("прод") || normalized.contains("adv") || normalized.contains("эксп") ->
+                ExperienceLevel.ADVANCED
+            else -> ExperienceLevel.INTERMEDIATE
+        }
+    }
+
+    fun buildSeedFromHistory(
+        workoutSessions: List<WorkoutSession>,
+        userProfile: UserProfile,
+        userParameters: UserFitnessParameters,
+        settings: AppSettings,
+        customExercises: List<ExerciseLibraryItem> = emptyList(),
+    ): ProgressionCalculatorSeed {
+        val completedOrdered = workoutSessions
+            .asSequence()
+            .filter { it.status == WorkoutSessionStatus.COMPLETED }
+            .sortedWith(
+                compareByDescending<WorkoutSession> { it.occurredAtEpochMs ?: it.completedAt ?: 0L }
+                    .thenByDescending { it.date },
+            )
+            .toList()
+
+        var seededExercise: CalculatorExerciseInput? = null
+        for (session in completedOrdered) {
+            for (ex in session.exercises) {
+                if (ex.skipped == true) continue
+                val completedWeighted = ex.sets.filter {
+                    it.completed && (it.weightKg ?: 0.0) > 0.0 && it.reps > 0
+                }
+                val workingSets = completedWeighted
+                    .filter { it.setType != SetType.WARMUP }
+                    .ifEmpty { completedWeighted }
+                val bestSet = workingSets.maxByOrNull { it.weightKg ?: 0.0 } ?: continue
+                val weightKg = bestSet.weightKg ?: continue
+                val catalogMatch = UnifiedExerciseCatalog.resolveExerciseInUnifiedCatalog(
+                    exerciseId = ex.exerciseId,
+                    exerciseName = ex.name,
+                    customExercises = customExercises,
+                    preferredPrimaryMuscle = ex.targetMuscle.rawKey,
+                ).entry
+                val isCompound = catalogMatch?.let {
+                    it.type.lowercase().contains("баз") ||
+                        it.requiredEquipment == EquipmentCategory.BARBELL
+                } ?: (ex.requiredEquipment == EquipmentCategory.BARBELL)
+
+                seededExercise = CalculatorExerciseInput(
+                    id = catalogMatch?.id ?: ex.exerciseId.ifBlank { ex.id },
+                    name = ex.name.ifBlank { catalogMatch?.name.orEmpty() },
+                    primaryMuscle = catalogMatch?.primaryMuscle ?: ex.targetMuscle,
+                    secondaryMuscles = catalogMatch?.secondaryMuscles
+                        ?: ex.secondaryMuscles.mapNotNull(MuscleNormalizer::normalizeMuscleKeyPure),
+                    role = CalculatorExerciseRole.PRIMARY,
+                    workingWeightKg = weightKg,
+                    sets = workingSets.size.coerceIn(1, ProgressionCalculatorConfig.Bounds.MAX_SETS),
+                    reps = bestSet.reps.coerceIn(1, ProgressionCalculatorConfig.Bounds.MAX_REPS),
+                    isCompound = isCompound,
+                )
+                break
+            }
+            if (seededExercise != null) break
+        }
+
+        val safeStep = when (val validation = validateAndNormalizeWeightStep(settings.compoundWeightStepKg)) {
+            is WeightStepValidation.Valid -> validation.normalizedStepKg
+            is WeightStepValidation.Normalized -> validation.normalizedStepKg
+            is WeightStepValidation.Invalid -> ProgressionCalculatorConfig.Bounds.DEFAULT_WEIGHT_STEP_KG
+        }
+        val freq = userParameters.daysPerWeek.coerceIn(
+            ProgressionCalculatorConfig.Bounds.MIN_WORKOUTS_PER_WEEK,
+            ProgressionCalculatorConfig.Bounds.MAX_WORKOUTS_PER_WEEK,
+        )
+        val suggested1Rm = seededExercise?.let { ex ->
+            estimate1Rm(ex.workingWeightKg, ex.reps).takeIf { it > 0.0 }
+        }
+
+        return ProgressionCalculatorSeed(
+            exercises = listOfNotNull(seededExercise),
+            suggestedCurrent1RmKg = suggested1Rm,
+            experienceLevel = resolveExperienceLevel(userProfile.experienceLevel),
+            workoutsPerWeek = freq,
+            weightStepKg = safeStep,
+            hasWorkoutHistory = seededExercise != null,
+        )
+    }
 
     /**
      * Явная проверка и нормализация шага веса оборудования:
