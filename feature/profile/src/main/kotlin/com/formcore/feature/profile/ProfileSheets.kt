@@ -90,7 +90,7 @@ fun EditProfileSheet(
     FormCardSheet(
         onDismissRequest = onDismiss,
         title = "Редактирование профиля",
-        subtitle = "Атлет FORM Core",
+        subtitle = "Атлет form core",
         leadingIcon = Icons.Rounded.Person,
         size = FormCardSheetSize.MEDIUM,
         footer = {

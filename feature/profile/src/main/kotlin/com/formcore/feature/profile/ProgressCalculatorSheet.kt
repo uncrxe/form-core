@@ -349,7 +349,7 @@ fun ProgressCalculatorDialog(
                     else -> "Калькулятор прогресса"
                 },
                 subtitle = when {
-                    isPickerOpen -> "Каталог FORM Core (${catalogEntries.size})"
+                    isPickerOpen -> "Каталог form core (${catalogEntries.size})"
                     showResultView -> "${mode.labelRu} · ${calculationResult?.resolvedPeriodization?.labelRu ?: ""}"
                     else -> "Расчёт периодизации без влияния на историю"
                 },

@@ -2,4 +2,5 @@
 <resources>
     <color name="form_canvas_bg">#080D0E</color>
     <color name="form_mint_primary">#58C995</color>
+    <color name="ic_launcher_background">#051A13</color>
 </resources>

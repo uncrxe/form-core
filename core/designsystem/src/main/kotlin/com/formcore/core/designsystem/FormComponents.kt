@@ -1,6 +1,7 @@
 package com.formcore.core.designsystem
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +37,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -497,4 +500,24 @@ fun FormSwitchRow(
             )
         }
     }
+}
+
+@Composable
+fun FormBrandLogo(
+    modifier: Modifier = Modifier,
+    size: Dp = 32.dp,
+    cornerRadius: Dp = 10.dp,
+    contentDescription: String? = "form core",
+) {
+    val colors = FormTheme.colors
+    val shape = RoundedCornerShape(cornerRadius)
+    Image(
+        painter = painterResource(id = R.drawable.form_core_logo),
+        contentDescription = contentDescription,
+        contentScale = ContentScale.Fit,
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .border(1.dp, colors.borderElevated, shape),
+    )
 }

@@ -37,7 +37,6 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.MonitorWeight
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ShowChart
@@ -66,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.formcore.core.designsystem.AnimatedCountText
+import com.formcore.core.designsystem.FormBrandLogo
 import com.formcore.core.designsystem.FormCompactDialog
 import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormSurfaceCard
@@ -284,21 +284,11 @@ fun ProfileScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(68.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(colors.surfaceElevated)
-                                .border(1.dp, colors.borderElevated, RoundedCornerShape(18.dp)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Person,
-                                contentDescription = null,
-                                tint = colors.mintPrimary,
-                                modifier = Modifier.size(34.dp),
-                            )
-                        }
+                        FormBrandLogo(
+                            size = 68.dp,
+                            cornerRadius = 18.dp,
+                            contentDescription = "form core",
+                        )
 
                         Column(
                             modifier = Modifier.weight(1f),
@@ -319,7 +309,7 @@ fun ProfileScreen(
                             }
 
                             Text(
-                                text = state.userProfile.name.ifBlank { "Атлет FORM Core" },
+                                text = state.userProfile.name.ifBlank { "Атлет form core" },
                                 color = colors.textPrimary,
                                 fontSize = 19.sp,
                                 fontWeight = FontWeight.ExtraBold,

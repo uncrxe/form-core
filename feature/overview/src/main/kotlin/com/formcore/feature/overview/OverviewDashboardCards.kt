@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.formcore.core.designsystem.AnimatedCountText
+import com.formcore.core.designsystem.FormBrandLogo
 import com.formcore.core.designsystem.FormElevatedActionButton
 import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormSurfaceCard
@@ -63,15 +64,23 @@ internal fun OverviewHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
+            modifier = Modifier.weight(1f, fill = false),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            FormBrandLogo(
+                size = 32.dp,
+                cornerRadius = 10.dp,
+                contentDescription = "form core",
+            )
             Text(
-                text = "FORM",
+                text = "form core",
                 color = colors.textPrimary,
-                fontSize = 26.sp,
+                fontSize = 23.sp,
                 fontWeight = FontWeight.Black,
                 letterSpacing = (-0.5).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Box(
                 modifier = Modifier
@@ -80,6 +89,8 @@ internal fun OverviewHeader(
                     .background(colors.mintPrimary),
             )
         }
+
+        Spacer(modifier = Modifier.width(8.dp))
 
         Text(
             text = dateText,

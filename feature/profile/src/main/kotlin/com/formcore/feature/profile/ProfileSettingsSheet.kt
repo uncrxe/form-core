@@ -138,7 +138,7 @@ fun SettingsSheet(
     FormCardSheet(
         onDismissRequest = onDismiss,
         title = "Настройки",
-        subtitle = "FORM Core · Native Android",
+        subtitle = "form core · Native Android",
         leadingIcon = Icons.Rounded.Tune,
         size = FormCardSheetSize.LARGE,
         footer = null,

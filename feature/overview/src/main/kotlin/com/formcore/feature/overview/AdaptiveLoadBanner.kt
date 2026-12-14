@@ -70,9 +70,9 @@ fun AdaptiveLoadBanner(
         else -> colors.mintPrimary
     }
     val labelText = when {
-        isCritical -> "FORM ADAPTIVE LOAD · ВНИМАНИЕ"
-        isWarning -> "FORM ADAPTIVE LOAD · НАГРУЗКА"
-        else -> "FORM ADAPTIVE LOAD · НАБЛЮДЕНИЕ"
+        isCritical -> "form core ADAPTIVE LOAD · ВНИМАНИЕ"
+        isWarning -> "form core ADAPTIVE LOAD · НАГРУЗКА"
+        else -> "form core ADAPTIVE LOAD · НАБЛЮДЕНИЕ"
     }
     val icon = when {
         isCritical -> Icons.Rounded.Shield
