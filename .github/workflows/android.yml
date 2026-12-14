@@ -29,4 +29,20 @@ jobs:
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
     - name: Run Architecture Check, Tests, Lint, and Debug Build
-      run: ./gradlew verifyFeatureArchitecture test lintDebug :app:assembleDebug --no-daemon
+      run: >-
+        ./gradlew verifyFeatureArchitecture
+        :core:model:test
+        :core:domain:test
+        :core:database:testDebugUnitTest
+        :core:data:testDebugUnitTest
+        :core:datastore:testDebugUnitTest
+        :core:designsystem:testDebugUnitTest
+        :feature:overview:testDebugUnitTest
+        :feature:workouts:testDebugUnitTest
+        :feature:anatomy:testDebugUnitTest
+        :feature:statistics:testDebugUnitTest
+        :feature:profile:testDebugUnitTest
+        :app:testDebugUnitTest
+        :app:lintDebug
+        :app:assembleDebug
+        --no-daemon
