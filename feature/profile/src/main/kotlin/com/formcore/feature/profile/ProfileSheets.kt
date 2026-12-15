@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.formcore.core.designsystem.AdditionalSportsSelector
 import com.formcore.core.designsystem.FormCardSheet
 import com.formcore.core.designsystem.FormCardSheetSize
 import com.formcore.core.designsystem.FormChoiceChip
@@ -51,16 +52,23 @@ import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.FormTile
 import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.TabularMetricStyle
+import com.formcore.core.designsystem.TrainingExperienceSelector
+import com.formcore.core.designsystem.TrainingFrequencySelector
+import com.formcore.core.designsystem.TrainingGoalSelector
+import com.formcore.core.designsystem.TrainingLocationSelector
 import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.DateUtils
 import com.formcore.core.domain.EquipmentPreset
+import com.formcore.core.domain.OnboardingEngine
 import com.formcore.core.domain.ProfileEngine
 import com.formcore.core.model.BodyMeasurement
 import com.formcore.core.model.EquipmentCategory
 import com.formcore.core.model.EquipmentItem
+import com.formcore.core.model.UserFitnessParameters
 import com.formcore.core.model.UserProfile
 import com.formcore.core.model.WeightUnit
 import com.formcore.core.model.WellbeingCheckin
+import androidx.compose.material.icons.rounded.Tune
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
@@ -84,8 +92,20 @@ fun EditProfileSheet(
             },
         )
     }
-    var goal by remember(profile) { mutableStateOf(profile.fitnessGoal) }
-    var level by remember(profile) { mutableStateOf(profile.experienceLevel.ifBlank { "Средний" }) }
+    var goal by remember(profile) {
+        mutableStateOf(
+            if (profile.fitnessGoal.isBlank()) "" else OnboardingEngine.displayGoalRu(profile.fitnessGoal),
+        )
+    }
+    var level by remember(profile) {
+        mutableStateOf(
+            if (profile.experienceLevel.isBlank()) {
+                OnboardingEngine.displayExperienceRu(com.formcore.core.model.TrainingExperience.INTERMEDIATE)
+            } else {
+                OnboardingEngine.displayExperienceRu(profile.experienceLevel)
+            },
+        )
+    }
 
     FormCardSheet(
         onDismissRequest = onDismiss,
@@ -96,14 +116,18 @@ fun EditProfileSheet(
         footer = {
             FormPrimaryMintButton(
                 onClick = {
+                    val normalizedGoal = OnboardingEngine.resolveTrainingGoal(goal)?.rawKey
+                        ?: goal.trim().ifBlank { "general_fitness" }
+                    val normalizedLevel = OnboardingEngine.resolveTrainingExperience(level)?.rawKey
+                        ?: level.ifBlank { "intermediate" }
                     onSave(
                         profile.copy(
                             name = name.trim(),
                             age = ageText.toIntOrNull() ?: 0,
                             heightCm = heightText.toIntOrNull() ?: 0,
                             weightKg = weightText.toDoubleOrNull() ?: 0.0,
-                            fitnessGoal = goal.trim().ifBlank { "Развитие мышц" },
-                            experienceLevel = level.ifBlank { "Средний" },
+                            fitnessGoal = normalizedGoal,
+                            experienceLevel = normalizedLevel,
                         ),
                     )
                 },
@@ -172,9 +196,13 @@ fun EditProfileSheet(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     ProfileEngine.EXPERIENCE_LEVELS.forEach { lvl ->
+                        val isMatch = level == lvl ||
+                            (OnboardingEngine.resolveTrainingExperience(level) != null &&
+                                OnboardingEngine.resolveTrainingExperience(level) ==
+                                OnboardingEngine.resolveTrainingExperience(lvl))
                         FormChoiceChip(
                             label = lvl,
-                            selected = level == lvl,
+                            selected = isMatch,
                             onClick = { level = lvl },
                             modifier = Modifier.weight(1f),
                         )
@@ -190,7 +218,7 @@ fun EditProfileSheet(
                     ProfileEngine.PROFILE_GOALS.forEach { presetGoal ->
                         FormChoiceChip(
                             label = presetGoal,
-                            selected = goal == presetGoal,
+                            selected = goal.equals(presetGoal, ignoreCase = true),
                             onClick = { goal = presetGoal },
                         )
                     }
@@ -200,6 +228,138 @@ fun EditProfileSheet(
                     value = goal,
                     onValueChange = { goal = it },
                     placeholder = "Или укажите свою цель...",
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun TrainingParametersSheet(
+    profile: UserProfile,
+    parameters: UserFitnessParameters,
+    onDismiss: () -> Unit,
+    onSave: (UserFitnessParameters) -> Unit,
+) {
+    var selectedGoal by remember(profile, parameters) {
+        mutableStateOf(
+            OnboardingEngine.resolveTrainingGoal(parameters.goal)
+                ?: OnboardingEngine.resolveTrainingGoal(profile.fitnessGoal),
+        )
+    }
+    var selectedExperience by remember(profile, parameters) {
+        mutableStateOf(
+            OnboardingEngine.resolveTrainingExperience(parameters.level)
+                ?: OnboardingEngine.resolveTrainingExperience(profile.experienceLevel),
+        )
+    }
+    var selectedLocation by remember(parameters) {
+        mutableStateOf(OnboardingEngine.resolveTrainingLocation(parameters.location))
+    }
+    var workoutsPerWeek by remember(parameters) {
+        mutableStateOf(parameters.daysPerWeek.takeIf { it in 1..7 })
+    }
+    var selectedSports by remember(profile, parameters) {
+        mutableStateOf(
+            OnboardingEngine.sanitizeAdditionalSports(
+                (parameters.priorSports + profile.priorSports).toSet(),
+            ),
+        )
+    }
+    val sportOptions = remember { OnboardingEngine.additionalSportOptions() }
+
+    FormCardSheet(
+        onDismissRequest = onDismiss,
+        title = "Параметры тренировок",
+        subtitle = "Цель, опыт, формат, частота и доп. спорт",
+        leadingIcon = Icons.Rounded.Tune,
+        size = FormCardSheetSize.LARGE,
+        footer = {
+            FormPrimaryMintButton(
+                onClick = {
+                    onSave(
+                        parameters.copy(
+                            goal = selectedGoal?.rawKey.orEmpty(),
+                            level = selectedExperience?.rawKey.orEmpty(),
+                            location = selectedLocation?.rawKey.orEmpty(),
+                            daysPerWeek = workoutsPerWeek ?: 0,
+                            priorSports = selectedSports.toList(),
+                        ),
+                    )
+                },
+            ) {
+                Text(
+                    text = "Сохранить параметры",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .miuixOverscroll()
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    horizontal = FormTokens.sheetContentPaddingHorizontal,
+                    vertical = FormTokens.sheetBodyPaddingVertical,
+                ),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            FormSection(title = "Основная цель") {
+                TrainingGoalSelector(
+                    selectedGoal = selectedGoal,
+                    onSelectGoal = { selectedGoal = it },
+                    compact = true,
+                )
+            }
+
+            FormSection(title = "Опыт") {
+                TrainingExperienceSelector(
+                    selectedExperience = selectedExperience,
+                    onSelectExperience = { selectedExperience = it },
+                    compact = true,
+                )
+            }
+
+            FormSection(title = "Место тренировок") {
+                TrainingLocationSelector(
+                    selectedLocation = selectedLocation,
+                    onSelectLocation = { selectedLocation = it },
+                    compact = true,
+                )
+            }
+
+            FormSection(
+                title = "Тренировок в неделю",
+                trailing = {
+                    FormChoiceChip(
+                        label = OnboardingEngine.UNSET_LABEL_RU,
+                        selected = workoutsPerWeek == null,
+                        onClick = { workoutsPerWeek = null },
+                    )
+                },
+            ) {
+                TrainingFrequencySelector(
+                    selectedDays = workoutsPerWeek,
+                    onSelectDays = { workoutsPerWeek = it },
+                    showGeneratorHint = false,
+                )
+            }
+
+            FormSection(title = "Дополнительный спорт") {
+                AdditionalSportsSelector(
+                    options = sportOptions,
+                    selectedSports = selectedSports,
+                    onToggleSport = { sport ->
+                        selectedSports = if (sport in selectedSports) {
+                            selectedSports - sport
+                        } else {
+                            selectedSports + sport
+                        }
+                    },
+                    compact = true,
                 )
             }
         }

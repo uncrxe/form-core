@@ -14,7 +14,7 @@ import com.formcore.core.model.WorkoutProgram
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
-enum class TrainingEnvironment { GYM, HOME, OUTDOOR }
+enum class TrainingEnvironment { GYM, HOME, OUTDOOR, MIXED }
 enum class ExperienceTier { BEGINNER, INTERMEDIATE, ADVANCED }
 enum class GoalFocus { STRENGTH, HYPERTROPHY, ENDURANCE, GENERAL, EXPLOSIVE_POWER }
 
@@ -144,9 +144,9 @@ object LocalProgramGenerator {
     }
 
     fun parseExperienceTier(experience: String?): ExperienceTier {
-        val norm = (experience ?: "").trim().lowercase()
-        if (norm.contains("нович") || norm.contains("начина")) return ExperienceTier.BEGINNER
-        if (norm.contains("опыт") || norm.contains("продвин") || norm.contains("сложн") || norm.contains("3+")) {
+        val norm = (experience ?: "").trim().lowercase().replace('ё', 'е')
+        if (norm.contains("нович") || norm.contains("начина") || norm == "beginner") return ExperienceTier.BEGINNER
+        if (norm.contains("опыт") || norm.contains("продвин") || norm.contains("сложн") || norm.contains("3+") || norm == "advanced") {
             return ExperienceTier.ADVANCED
         }
         return ExperienceTier.INTERMEDIATE
@@ -154,14 +154,21 @@ object LocalProgramGenerator {
 
     fun parseGoalFocus(goal: String?): GoalFocus {
         val norm = (goal ?: "").trim().lowercase().replace('ё', 'е')
-        if (norm.contains("взрыв") || norm.contains("мощн") || norm.contains("плиометр") || norm.contains("скорост")) {
+        if (norm == "athletic_performance" ||
+            norm.contains("спорт") ||
+            norm.contains("результ") ||
+            norm.contains("взрыв") ||
+            norm.contains("мощн") ||
+            norm.contains("плиометр") ||
+            norm.contains("скорост")
+        ) {
             return GoalFocus.EXPLOSIVE_POWER
         }
-        if (norm.contains("сил")) return GoalFocus.STRENGTH
+        if (norm == "strength" || norm.contains("сил")) return GoalFocus.STRENGTH
         if (norm.contains("мышц") || norm.contains("масс") || norm.contains("гипертроф")) {
             return GoalFocus.HYPERTROPHY
         }
-        if (norm.contains("вынослив") || norm.contains("рельеф") || norm.contains("похуд")) {
+        if (norm == "endurance" || norm.contains("вынослив") || norm.contains("рельеф") || norm.contains("похуд")) {
             return GoalFocus.ENDURANCE
         }
         return GoalFocus.GENERAL
@@ -178,7 +185,8 @@ object LocalProgramGenerator {
         location: String?,
         availableEquipmentSet: Set<String>,
     ): TrainingEnvironment {
-        val norm = (location ?: "").trim().lowercase()
+        val norm = (location ?: "").trim().lowercase().replace('ё', 'е')
+        if (norm.contains("смеш") || norm == "mixed") return TrainingEnvironment.MIXED
         if (norm.contains("зал") || norm == "gym") return TrainingEnvironment.GYM
         if (norm.contains("улиц") || norm == "outdoor") return TrainingEnvironment.OUTDOOR
         if (norm.contains("дом") || norm == "home") return TrainingEnvironment.HOME
@@ -349,6 +357,21 @@ object LocalProgramGenerator {
 
             if (options.preferWeightedOnly && isSimpleBodyweightExercise(entry) && !isCoreSlot) {
                 score -= 150
+            }
+        } else if (environment == TrainingEnvironment.MIXED) {
+            when (eq) {
+                EquipmentCategory.BARBELL -> score += if (goalFocus == GoalFocus.STRENGTH || goalFocus == GoalFocus.EXPLOSIVE_POWER) 128 else 112
+                EquipmentCategory.DUMBBELLS_ADJUSTABLE, EquipmentCategory.DUMBBELLS_FIXED ->
+                    score += if (isPushupOrCalisthenicFloorPattern(entry) || entry.isBodyweight) 50 else 116
+                EquipmentCategory.GYM_MACHINES, EquipmentCategory.CROSSOVER -> score += 102
+                EquipmentCategory.KETTLEBELLS -> score += 98
+                EquipmentCategory.PULLUP_BAR -> score += if (tier == ExperienceTier.BEGINNER) 78 else 104
+                EquipmentCategory.DIP_BARS -> score += if (tier == ExperienceTier.BEGINNER) 70 else 94
+                EquipmentCategory.BENCH -> score += 82
+                EquipmentCategory.RESISTANCE_BANDS -> score += 80
+                EquipmentCategory.BODYWEIGHT -> score += if (isCoreSlot || goalFocus == GoalFocus.ENDURANCE || goalFocus == GoalFocus.GENERAL) 78 else 48
+                EquipmentCategory.JUMP_ROPE -> score += if (goalFocus == GoalFocus.ENDURANCE || goalFocus == GoalFocus.EXPLOSIVE_POWER) 80 else 28
+                EquipmentCategory.OTHER -> {}
             }
         } else {
             when (eq) {
@@ -847,7 +870,7 @@ object LocalProgramGenerator {
         }
 
         val safeDuration = if (effectiveParams.duration > 0) effectiveParams.duration else 60
-        val daysPerWeek = effectiveParams.daysPerWeek.coerceIn(2, 5)
+        val daysPerWeek = effectiveParams.daysPerWeek.coerceIn(2, 6)
 
         val rawWorkouts: List<ProgramWorkoutDay> = when (daysPerWeek) {
             2 -> {
@@ -954,7 +977,7 @@ object LocalProgramGenerator {
                     ),
                 )
             }
-            else -> {
+            5 -> {
                 val d1Slots = if (safeDuration >= 60) listOf(MuscleGroup.CHEST, MuscleGroup.CHEST, MuscleGroup.TRICEPS, MuscleGroup.ABS) else listOf(MuscleGroup.CHEST, MuscleGroup.TRICEPS, MuscleGroup.ABS)
                 val d2Slots = if (safeDuration >= 60) listOf(MuscleGroup.LATS, MuscleGroup.LATS, MuscleGroup.REAR_DELTS, MuscleGroup.BICEPS) else listOf(MuscleGroup.LATS, MuscleGroup.REAR_DELTS, MuscleGroup.BICEPS)
                 val d3Slots = if (safeDuration >= 60) listOf(MuscleGroup.QUADS, MuscleGroup.QUADS, MuscleGroup.CALVES, MuscleGroup.ABS) else listOf(MuscleGroup.QUADS, MuscleGroup.CALVES, MuscleGroup.ABS)
@@ -998,6 +1021,58 @@ object LocalProgramGenerator {
                     ),
                 )
             }
+            else -> {
+                val pushASlots = if (safeDuration >= 60) listOf(MuscleGroup.CHEST, MuscleGroup.SHOULDERS, MuscleGroup.TRICEPS, MuscleGroup.ABS) else listOf(MuscleGroup.CHEST, MuscleGroup.SHOULDERS, MuscleGroup.TRICEPS)
+                val pullASlots = if (safeDuration >= 60) listOf(MuscleGroup.LATS, MuscleGroup.REAR_DELTS, MuscleGroup.BICEPS, MuscleGroup.TRAPS) else listOf(MuscleGroup.LATS, MuscleGroup.REAR_DELTS, MuscleGroup.BICEPS)
+                val legsASlots = if (safeDuration >= 60) listOf(MuscleGroup.QUADS, MuscleGroup.HAMSTRINGS, MuscleGroup.CALVES, MuscleGroup.ABS) else listOf(MuscleGroup.QUADS, MuscleGroup.HAMSTRINGS, MuscleGroup.CALVES)
+                val pushBSlots = if (safeDuration >= 60) listOf(MuscleGroup.CHEST, MuscleGroup.SHOULDERS, MuscleGroup.TRICEPS) else listOf(MuscleGroup.CHEST, MuscleGroup.TRICEPS)
+                val pullBSlots = if (safeDuration >= 60) listOf(MuscleGroup.LATS, MuscleGroup.REAR_DELTS, MuscleGroup.BICEPS) else listOf(MuscleGroup.LATS, MuscleGroup.BICEPS)
+                val legsBSlots = if (safeDuration >= 60) listOf(MuscleGroup.HAMSTRINGS, MuscleGroup.GLUTES, MuscleGroup.CALVES, MuscleGroup.ABS) else listOf(MuscleGroup.GLUTES, MuscleGroup.HAMSTRINGS, MuscleGroup.ABS)
+                listOf(
+                    ProgramWorkoutDay(
+                        id = "w_gen_p6_1_$timestampMillis",
+                        dayName = "День 1: Push A (Грудь, Плечи, Трицепс)",
+                        targetMuscleGroups = listOf(MuscleGroup.CHEST, MuscleGroup.SHOULDERS, MuscleGroup.TRICEPS),
+                        estimatedDuration = safeDuration,
+                        exercises = buildDayExercises(pushASlots),
+                    ),
+                    ProgramWorkoutDay(
+                        id = "w_gen_p6_2_$timestampMillis",
+                        dayName = "День 2: Pull A (Спина, Задние дельты, Бицепс)",
+                        targetMuscleGroups = listOf(MuscleGroup.LATS, MuscleGroup.REAR_DELTS, MuscleGroup.BICEPS),
+                        estimatedDuration = safeDuration,
+                        exercises = buildDayExercises(pullASlots),
+                    ),
+                    ProgramWorkoutDay(
+                        id = "w_gen_p6_3_$timestampMillis",
+                        dayName = "День 3: Legs A (Квадрицепсы и Икры)",
+                        targetMuscleGroups = listOf(MuscleGroup.QUADS, MuscleGroup.HAMSTRINGS, MuscleGroup.CALVES),
+                        estimatedDuration = safeDuration,
+                        exercises = buildDayExercises(legsASlots),
+                    ),
+                    ProgramWorkoutDay(
+                        id = "w_gen_p6_4_$timestampMillis",
+                        dayName = "День 4: Push B (Акцент на плечи и трицепс)",
+                        targetMuscleGroups = listOf(MuscleGroup.CHEST, MuscleGroup.SHOULDERS, MuscleGroup.TRICEPS),
+                        estimatedDuration = safeDuration,
+                        exercises = buildDayExercises(pushBSlots),
+                    ),
+                    ProgramWorkoutDay(
+                        id = "w_gen_p6_5_$timestampMillis",
+                        dayName = "День 5: Pull B (Ширина и толщина спины)",
+                        targetMuscleGroups = listOf(MuscleGroup.LATS, MuscleGroup.REAR_DELTS, MuscleGroup.BICEPS),
+                        estimatedDuration = safeDuration,
+                        exercises = buildDayExercises(pullBSlots),
+                    ),
+                    ProgramWorkoutDay(
+                        id = "w_gen_p6_6_$timestampMillis",
+                        dayName = "День 6: Legs B (Ягодицы, Бицепс бедра, Кор)",
+                        targetMuscleGroups = listOf(MuscleGroup.HAMSTRINGS, MuscleGroup.GLUTES, MuscleGroup.ABS),
+                        estimatedDuration = safeDuration,
+                        exercises = buildDayExercises(legsBSlots),
+                    ),
+                )
+            }
         }
 
         val workouts = rawWorkouts.filter { it.exercises.isNotEmpty() }
@@ -1028,11 +1103,14 @@ object LocalProgramGenerator {
             isolationStepKg = isolationStepKg,
         )
 
+        val displayGoal = OnboardingEngine.displayGoalRu(effectiveParams.goal)
+        val displayExp = OnboardingEngine.displayExperienceRu(effectiveParams.experience)
+
         return WorkoutProgram(
             id = "prog_gen_$timestampMillis",
-            name = "${effectiveParams.goal}: $daysPerWeek дня (${effectiveParams.experience})",
+            name = "$displayGoal: $daysPerWeek дня ($displayExp)",
             description = "Составлена из упражнений каталога с учетом вашего инвентаря и восстановления. Длительность: $safeDuration мин.",
-            goal = effectiveParams.goal,
+            goal = displayGoal,
             daysPerWeek = weightedWorkouts.size,
             workouts = weightedWorkouts,
             weeklyProgressionPlan = ProgressionEngine.buildWeeklyProgressionPlan(

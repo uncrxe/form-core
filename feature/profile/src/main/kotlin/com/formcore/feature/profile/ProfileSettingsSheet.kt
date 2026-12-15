@@ -81,6 +81,7 @@ fun SettingsSheet(
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onExportBackup: () -> Unit = {},
     onImportBackup: () -> Unit = {},
+    onRequestReopenOnboarding: () -> Unit = {},
     onRequestReset: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -466,6 +467,7 @@ fun SettingsSheet(
                     searchQuery,
                     "данные", "безопасность", "сброс", "диагностика", "хранилище", "память",
                     "бэкап", "резервная", "копия", "экспорт", "импорт", "json",
+                    "онбординг", "настройка", "повторно", "мастер",
                 )
             ) {
                 SettingsDataManagementSection(
@@ -473,6 +475,7 @@ fun SettingsSheet(
                     isBackupBusy = isBackupBusy,
                     onExportBackup = onExportBackup,
                     onImportBackup = onImportBackup,
+                    onRequestReopenOnboarding = onRequestReopenOnboarding,
                     onRequestReset = onRequestReset,
                 )
             }

@@ -2,9 +2,11 @@ package com.formcore.app
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.formcore.core.domain.OnboardingRepository
 import com.formcore.core.domain.SettingsRepository
 import com.formcore.core.model.AnimationMode
 import com.formcore.core.model.AppSettings
+import com.formcore.core.model.OnboardingLaunchState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -16,7 +18,15 @@ import javax.inject.Inject
 @HiltViewModel
 class MainViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
+    onboardingRepository: OnboardingRepository,
 ) : ViewModel() {
+
+    val onboardingLaunchState: StateFlow<OnboardingLaunchState> = onboardingRepository.launchState
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = OnboardingLaunchState.Loading,
+        )
 
     val persistedSettings: StateFlow<AppSettings?> = settingsRepository.observeSettings()
         .stateIn(

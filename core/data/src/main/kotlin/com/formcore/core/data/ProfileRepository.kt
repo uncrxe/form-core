@@ -234,7 +234,7 @@ class DefaultProfileRepository @Inject constructor(
                 fitnessGoal = clean.goal.ifBlank { existingProfile.fitnessGoal },
                 experienceLevel = clean.level.ifBlank { existingProfile.experienceLevel },
                 trainingExperienceMonths = clean.trainingExperienceMonths ?: existingProfile.trainingExperienceMonths,
-                priorSports = if (clean.priorSports.isNotEmpty()) clean.priorSports else existingProfile.priorSports,
+                priorSports = clean.priorSports,
             )
             userProfileDao.upsertProfile(updatedProfile.toEntity())
         }

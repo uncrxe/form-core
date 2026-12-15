@@ -111,12 +111,18 @@ object ProgramPeriodizationEngine {
         if (direction == ActiveDirection.MOBILITY) return ProgramType.GPP
         val norm = (goal ?: "").trim().lowercase().replace('ё', 'е')
         return when {
-            norm.contains("взрыв") || norm.contains("мощн") || norm.contains("плиометр") || norm.contains("скорост") ->
+            norm == "athletic_performance" ||
+                norm.contains("спорт") ||
+                norm.contains("результ") ||
+                norm.contains("взрыв") ||
+                norm.contains("мощн") ||
+                norm.contains("плиометр") ||
+                norm.contains("скорост") ->
                 ProgramType.EXPLOSIVE_POWER
-            norm.contains("сил") || norm.contains("баз") -> ProgramType.STRENGTH
-            norm.contains("выносл") || norm.contains("жиросж") || norm.contains("рельеф") || norm.contains("кардио") ->
+            norm == "strength" || norm.contains("сил") || norm.contains("баз") -> ProgramType.STRENGTH
+            norm == "endurance" || norm.contains("выносл") || norm.contains("жиросж") || norm.contains("рельеф") || norm.contains("кардио") ->
                 ProgramType.ENDURANCE
-            norm.contains("офп") || norm.contains("функц") || norm.contains("мобил") || norm.contains("здоров") ->
+            norm == "general_fitness" || norm.contains("общ") || norm.contains("офп") || norm.contains("форм") || norm.contains("функц") || norm.contains("мобил") || norm.contains("здоров") ->
                 ProgramType.GPP
             else -> ProgramType.HYPERTROPHY
         }

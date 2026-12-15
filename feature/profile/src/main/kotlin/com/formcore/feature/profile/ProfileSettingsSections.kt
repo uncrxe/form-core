@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.HorizontalDivider
@@ -516,6 +517,7 @@ internal fun SettingsDataManagementSection(
     isBackupBusy: Boolean,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
+    onRequestReopenOnboarding: () -> Unit = {},
     onRequestReset: () -> Unit,
 ) {
     val colors = FormTheme.colors
@@ -652,6 +654,39 @@ internal fun SettingsDataManagementSection(
                     fontSize = 11.sp,
                     lineHeight = 15.sp,
                 )
+
+                Surface(
+                    onClick = onRequestReopenOnboarding,
+                    enabled = !isBackupBusy,
+                    shape = RoundedCornerShape(FormTokens.controlCornerRadius),
+                    color = colors.surfaceCard,
+                    border = BorderStroke(1.dp, colors.borderElevated),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_reopen_onboarding_btn"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = null,
+                            tint = colors.mintPrimary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Пройти настройку заново",
+                            color = colors.textPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
 
                 Surface(
                     onClick = onRequestReset,

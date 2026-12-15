@@ -52,11 +52,14 @@ import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.HealthRestrictionPresets
 import com.formcore.core.domain.MuscleNormalizer
+import com.formcore.core.domain.OnboardingEngine
 import com.formcore.core.model.EquipmentCategory
 import com.formcore.core.model.EquipmentItem
 import com.formcore.core.model.MuscleGroup
 import com.formcore.core.model.SportDefinitions
 import com.formcore.core.model.SportType
+import com.formcore.core.model.TrainingExperience
+import com.formcore.core.model.TrainingLocation
 import com.formcore.core.model.UserFitnessParameters
 
 @Composable
@@ -235,13 +238,22 @@ internal fun UserParametersSheet(
     val colors = FormTheme.colors
 
     var goal by remember(userParameters) {
-        mutableStateOf(userParameters.goal.ifBlank { "Развитие мышц" })
+        mutableStateOf(
+            if (userParameters.goal.isBlank()) "Развитие мышц"
+            else OnboardingEngine.displayGoalRu(userParameters.goal),
+        )
     }
     var level by remember(userParameters) {
-        mutableStateOf(userParameters.level.ifBlank { "Средний" })
+        mutableStateOf(
+            if (userParameters.level.isBlank()) OnboardingEngine.displayExperienceRu(TrainingExperience.INTERMEDIATE)
+            else OnboardingEngine.displayExperienceRu(userParameters.level),
+        )
     }
     var location by remember(userParameters) {
-        mutableStateOf(userParameters.location.ifBlank { "В зале" })
+        mutableStateOf(
+            if (userParameters.location.isBlank()) OnboardingEngine.displayLocationRu(TrainingLocation.GYM)
+            else OnboardingEngine.displayLocationRu(userParameters.location),
+        )
     }
     var daysPerWeek by remember(userParameters) {
         mutableIntStateOf(userParameters.daysPerWeek.takeIf { it in 1..7 } ?: 3)
@@ -282,11 +294,14 @@ internal fun UserParametersSheet(
         footer = {
             FormPrimaryMintButton(
                 onClick = {
+                    val normalizedGoal = OnboardingEngine.resolveTrainingGoal(goal)?.rawKey ?: goal
+                    val normalizedLevel = OnboardingEngine.resolveTrainingExperience(level)?.rawKey ?: level
+                    val normalizedLocation = OnboardingEngine.resolveTrainingLocation(location)?.rawKey ?: location
                     onSave(
                         UserFitnessParameters(
-                            goal = goal,
-                            level = level,
-                            location = location,
+                            goal = normalizedGoal,
+                            level = normalizedLevel,
+                            location = normalizedLocation,
                             daysPerWeek = daysPerWeek,
                             durationMinutes = durationMinutes,
                             availableDays = availableDays,
@@ -324,11 +339,17 @@ internal fun UserParametersSheet(
             }
 
             FormSection(title = "Уровень подготовки") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val resolvedLevel = OnboardingEngine.resolveTrainingExperience(level)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     WORKOUT_LEVEL_PRESETS.forEach { lvl ->
+                        val isMatch = level.equals(lvl, ignoreCase = true) ||
+                            (resolvedLevel != null && resolvedLevel == OnboardingEngine.resolveTrainingExperience(lvl))
                         EmeraldSelectChip(
                             label = lvl,
-                            selected = level.equals(lvl, ignoreCase = true),
+                            selected = isMatch,
                             onClick = { level = lvl },
                         )
                     }
@@ -344,11 +365,17 @@ internal fun UserParametersSheet(
             )
 
             FormSection(title = "Локация") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val resolvedLocation = OnboardingEngine.resolveTrainingLocation(location)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     WORKOUT_LOCATION_PRESETS.forEach { loc ->
+                        val isMatch = location.equals(loc, ignoreCase = true) ||
+                            (resolvedLocation != null && resolvedLocation == OnboardingEngine.resolveTrainingLocation(loc))
                         EmeraldSelectChip(
                             label = loc,
-                            selected = location.equals(loc, ignoreCase = true),
+                            selected = isMatch,
                             onClick = { location = loc },
                         )
                     }

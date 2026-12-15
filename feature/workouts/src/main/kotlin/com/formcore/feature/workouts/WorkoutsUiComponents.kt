@@ -39,24 +39,27 @@ import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.pressScale
 
+import com.formcore.core.domain.OnboardingEngine
+
 internal val WORKOUT_GOALS_PRESETS: List<String> = listOf(
     "Сила",
-    "Взрывная сила и мощность",
+    "Спортивные результаты",
+    "Выносливость",
+    "Общая физическая форма",
     "Развитие мышц",
-    "Выносливость и рельеф",
-    "Общая физическая подготовка",
 )
 
 internal val WORKOUT_LEVEL_PRESETS: List<String> = listOf(
-    "Новичок",
-    "Средний",
-    "Продвинутый",
+    "Начинающий",
+    "Продолжающий",
+    "Опытный",
 )
 
 internal val WORKOUT_LOCATION_PRESETS: List<String> = listOf(
-    "В зале",
-    "Дома",
-    "На улице",
+    "Зал",
+    "Дом",
+    "Улица",
+    "Смешанный формат",
 )
 
 internal val WEEKDAY_SHORT_NAMES: List<String> = listOf(
@@ -246,14 +249,17 @@ internal fun GoalChipsSelector(
     selectedGoal: String,
     onSelectGoal: (String) -> Unit,
 ) {
+    val resolvedSelected = OnboardingEngine.resolveTrainingGoal(selectedGoal)
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         WORKOUT_GOALS_PRESETS.forEach { goal ->
+            val isMatch = selectedGoal.equals(goal, ignoreCase = true) ||
+                (resolvedSelected != null && resolvedSelected == OnboardingEngine.resolveTrainingGoal(goal))
             EmeraldSelectChip(
                 label = goal,
-                selected = selectedGoal.equals(goal, ignoreCase = true),
+                selected = isMatch,
                 onClick = { onSelectGoal(goal) },
             )
         }

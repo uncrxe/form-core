@@ -4,6 +4,7 @@ import com.formcore.core.domain.BackupInspectionSummary
 import com.formcore.core.domain.EquipmentPreset
 import com.formcore.core.domain.ExerciseProgressKpiStats
 import com.formcore.core.domain.ExerciseProgressMetric
+import com.formcore.core.domain.OnboardingRepository
 import com.formcore.core.domain.ProfileEngine
 import com.formcore.core.domain.ProfileLifetimeStats
 import com.formcore.core.domain.ProfileLiftKey
@@ -15,6 +16,8 @@ import com.formcore.core.domain.ProgressionCalculatorSeed
 import com.formcore.core.model.AppSettings
 import com.formcore.core.model.BodyMeasurement
 import com.formcore.core.model.EquipmentItem
+import com.formcore.core.model.OnboardingDraft
+import com.formcore.core.model.OnboardingLaunchState
 import com.formcore.core.model.UserFitnessParameters
 import com.formcore.core.model.UserProfile
 import com.formcore.core.model.WellbeingCheckin
@@ -31,12 +34,14 @@ internal data class ProfileChartSelection(
 internal data class ProfileOverlayControls(
     val settingsSearchQuery: String = "",
     val isEditProfileSheetOpen: Boolean = false,
+    val isTrainingParametersSheetOpen: Boolean = false,
     val isEquipmentSheetOpen: Boolean = false,
     val isSettingsSheetOpen: Boolean = false,
     val isDetailedProgressOpen: Boolean = false,
     val isMeasurementsSheetOpen: Boolean = false,
     val isWellbeingSheetOpen: Boolean = false,
     val isResetConfirmOpen: Boolean = false,
+    val isReopenOnboardingConfirmOpen: Boolean = false,
     val isBackupBusy: Boolean = false,
     val pendingBackupImport: PendingBackupImport? = null,
     val statusNotice: ProfileNotice? = null,
@@ -55,9 +60,22 @@ internal data class ProfileDomainComputed(
     val calculatorSeed: ProgressionCalculatorSeed,
 )
 
+private object NoOpOnboardingRepository : OnboardingRepository {
+    override val launchState: Flow<OnboardingLaunchState> = kotlinx.coroutines.flow.flowOf(OnboardingLaunchState.Completed)
+    override suspend fun saveDraft(draft: OnboardingDraft): Result<Unit> = Result.success(Unit)
+    override suspend fun completeOnboarding(draft: OnboardingDraft): Result<Unit> = Result.success(Unit)
+    override suspend fun reopenOnboarding(): Result<Unit> = Result.success(Unit)
+}
+
 class ProfileUseCases @Inject constructor(
     private val repository: ProfileRepository,
+    private val onboardingRepository: OnboardingRepository,
 ) {
+    internal constructor(repository: ProfileRepository) : this(
+        repository = repository,
+        onboardingRepository = NoOpOnboardingRepository,
+    )
+
     fun observeWorkspace(): Flow<ProfileWorkspaceSnapshot> = repository.observeProfileWorkspace()
 
     internal fun computeDomainState(
@@ -150,12 +168,14 @@ class ProfileUseCases @Inject constructor(
             storageHealth = snapshot.storageHealth,
             settingsSearchQuery = ctrl.settingsSearchQuery,
             isEditProfileSheetOpen = ctrl.isEditProfileSheetOpen,
+            isTrainingParametersSheetOpen = ctrl.isTrainingParametersSheetOpen,
             isEquipmentSheetOpen = ctrl.isEquipmentSheetOpen,
             isSettingsSheetOpen = ctrl.isSettingsSheetOpen,
             isDetailedProgressOpen = ctrl.isDetailedProgressOpen,
             isMeasurementsSheetOpen = ctrl.isMeasurementsSheetOpen,
             isWellbeingSheetOpen = ctrl.isWellbeingSheetOpen,
             isResetConfirmOpen = ctrl.isResetConfirmOpen,
+            isReopenOnboardingConfirmOpen = ctrl.isReopenOnboardingConfirmOpen,
             isBackupBusy = ctrl.isBackupBusy,
             pendingBackupImport = ctrl.pendingBackupImport,
             statusNotice = ctrl.statusNotice,
@@ -203,4 +223,6 @@ class ProfileUseCases @Inject constructor(
         repository.importBackupJson(rawJson)
 
     suspend fun resetAllData(): Result<Unit> = repository.resetAllData()
+
+    suspend fun reopenOnboarding(): Result<Unit> = onboardingRepository.reopenOnboarding()
 }

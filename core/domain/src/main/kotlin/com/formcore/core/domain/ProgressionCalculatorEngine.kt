@@ -32,7 +32,7 @@ object ProgressionCalculatorEngine {
         return when {
             normalized.contains("нов") || normalized.contains("нач") || normalized.contains("begin") ->
                 ExperienceLevel.BEGINNER
-            normalized.contains("прод") || normalized.contains("adv") || normalized.contains("эксп") ->
+            normalized.contains("продвин") || normalized.contains("опыт") || normalized.contains("adv") || normalized.contains("эксп") ->
                 ExperienceLevel.ADVANCED
             else -> ExperienceLevel.INTERMEDIATE
         }

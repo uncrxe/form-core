@@ -23,26 +23,30 @@ android {
         }
     }
 
-    val releaseKeystorePath = (
-        System.getenv("ANDROID_KEYSTORE_PATH")
-            ?: System.getenv("KEYSTORE_PATH")
-            ?: providers.gradleProperty("RELEASE_KEYSTORE_PATH").orNull
-        )?.trim().orEmpty()
-    val releaseStorePassword = (
-        System.getenv("ANDROID_KEYSTORE_PASSWORD")
-            ?: System.getenv("KEYSTORE_PASSWORD")
-            ?: providers.gradleProperty("RELEASE_KEYSTORE_PASSWORD").orNull
-        )?.trim().orEmpty()
-    val releaseKeyAlias = (
-        System.getenv("ANDROID_KEY_ALIAS")
-            ?: System.getenv("KEY_ALIAS")
-            ?: providers.gradleProperty("RELEASE_KEY_ALIAS").orNull
-        )?.trim().orEmpty()
-    val releaseKeyPassword = (
-        System.getenv("ANDROID_KEY_PASSWORD")
-            ?: System.getenv("KEY_PASSWORD")
-            ?: releaseStorePassword
-        ).trim()
+    fun firstNonBlank(vararg values: String?): String =
+        values.firstOrNull { !it.isNullOrBlank() }?.trim().orEmpty()
+
+    val releaseKeystorePath = firstNonBlank(
+        System.getenv("ANDROID_KEYSTORE_PATH"),
+        System.getenv("KEYSTORE_PATH"),
+        providers.gradleProperty("RELEASE_KEYSTORE_PATH").orNull,
+    )
+    val releaseStorePassword = firstNonBlank(
+        System.getenv("ANDROID_KEYSTORE_PASSWORD"),
+        System.getenv("KEYSTORE_PASSWORD"),
+        providers.gradleProperty("RELEASE_KEYSTORE_PASSWORD").orNull,
+    )
+    val releaseKeyAlias = firstNonBlank(
+        System.getenv("ANDROID_KEY_ALIAS"),
+        System.getenv("KEY_ALIAS"),
+        providers.gradleProperty("RELEASE_KEY_ALIAS").orNull,
+    )
+    val releaseKeyPassword = firstNonBlank(
+        System.getenv("ANDROID_KEY_PASSWORD"),
+        System.getenv("KEY_PASSWORD"),
+        providers.gradleProperty("RELEASE_KEY_PASSWORD").orNull,
+        releaseStorePassword,
+    )
     val allowUnsignedRelease = providers.gradleProperty("allowUnsignedRelease")
         .orNull
         ?.equals("true", ignoreCase = true) == true
@@ -87,7 +91,8 @@ android {
                 throw GradleException(
                     "Release signing is not configured. Refusing to sign release build with debug keystore. " +
                         "Provide ANDROID_KEYSTORE_PATH/KEYSTORE_PATH (existing file), " +
-                        "ANDROID_KEYSTORE_PASSWORD/KEYSTORE_PASSWORD, and ANDROID_KEY_ALIAS/KEY_ALIAS " +
+                        "ANDROID_KEYSTORE_PASSWORD/KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS/KEY_ALIAS, " +
+                        "and optional ANDROID_KEY_PASSWORD/KEY_PASSWORD " +
                         "(or pass -PallowUnsignedRelease=true for an unsigned release artifact)."
                 )
             }
@@ -136,6 +141,7 @@ dependencies {
     implementation(project(":feature:anatomy"))
     implementation(project(":feature:statistics"))
     implementation(project(":feature:profile"))
+    implementation(project(":feature:onboarding"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

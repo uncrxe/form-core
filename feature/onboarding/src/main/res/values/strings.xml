@@ -1,0 +1,31 @@
+<resources>
+    <string name="onboarding_brand_name">form core</string>
+    <string name="onboarding_welcome_title">Тренировки с точной структурой и прогрессом</string>
+    <string name="onboarding_welcome_subtitle">Настройте базовые параметры за пару минут — программы, рекомендации весов и календарь сразу подстроятся под ваш уровень и цели.</string>
+    <string name="onboarding_start">Начать</string>
+    <string name="onboarding_next">Далее</string>
+    <string name="onboarding_skip">Пропустить</string>
+    <string name="onboarding_back">Назад</string>
+    <string name="onboarding_complete">Перейти в приложение</string>
+
+    <string name="onboarding_goal_title">Какая основная цель тренировок?</string>
+    <string name="onboarding_goal_subtitle">Цель определяет подбор упражнений, интенсивность и стратегию периодизации.</string>
+
+    <string name="onboarding_experience_title">Какой у вас тренировочный опыт?</string>
+    <string name="onboarding_experience_subtitle">Опыт влияет на объём нагрузки, частоту и стартовые рекомендации.</string>
+
+    <string name="onboarding_location_title">Где планируете тренироваться?</string>
+    <string name="onboarding_location_subtitle">Мы отфильтруем список оборудования и подберём подходящие варианты упражнений.</string>
+
+    <string name="onboarding_equipment_title">Какое оборудование вам доступно?</string>
+    <string name="onboarding_equipment_subtitle">Выберите доступный инвентарь или пропустите шаг — тогда в профиле останется «Не указано».</string>
+
+    <string name="onboarding_frequency_title">Сколько тренировок в неделю планируете?</string>
+    <string name="onboarding_frequency_subtitle">Выберите от 2 до 6 дней в неделю или пропустите шаг, чтобы задать график позже.</string>
+
+    <string name="onboarding_sports_title">Есть ли дополнительные виды спорта?</string>
+    <string name="onboarding_sports_subtitle">Учёт смежных нагрузок помогает точнее оценивать восстановление и утомление.</string>
+
+    <string name="onboarding_summary_title">Профиль тренировок готов</string>
+    <string name="onboarding_summary_subtitle">Проверьте выбранные параметры — вы в любой момент сможете изменить их в профиле.</string>
+</resources>

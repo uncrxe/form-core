@@ -9,6 +9,7 @@ import com.formcore.core.domain.ProfileLiftKey
 import com.formcore.core.model.AppSettings
 import com.formcore.core.model.BodyMeasurement
 import com.formcore.core.model.EquipmentItem
+import com.formcore.core.model.UserFitnessParameters
 import com.formcore.core.model.UserProfile
 import com.formcore.core.model.WellbeingCheckin
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -164,6 +165,28 @@ class ProfileViewModel internal constructor(
                 }
                 .onFailure { err ->
                     notifyError(err.message ?: "Не удалось сохранить профиль.")
+                }
+        }
+    }
+
+    fun onOpenTrainingParameters() {
+        controls.update { it.copy(isTrainingParametersSheetOpen = true) }
+    }
+
+    fun onDismissTrainingParameters() {
+        controls.update { it.copy(isTrainingParametersSheetOpen = false) }
+    }
+
+    fun onSaveTrainingParameters(params: UserFitnessParameters) {
+        launchGuarded("save_training_params") {
+            useCases.saveParameters(params)
+                .onSuccess {
+                    notifySuccess("Тренировочные параметры сохранены.") {
+                        copy(isTrainingParametersSheetOpen = false)
+                    }
+                }
+                .onFailure { err ->
+                    notifyError(err.message ?: "Не удалось сохранить параметры тренировок.")
                 }
         }
     }
@@ -357,6 +380,33 @@ class ProfileViewModel internal constructor(
                 .onFailure { err ->
                     notifyError(err.message ?: "Не удалось выполнить сброс данных.") {
                         copy(isResetConfirmOpen = false)
+                    }
+                }
+        }
+    }
+
+    fun onRequestReopenOnboarding() {
+        controls.update { it.copy(isReopenOnboardingConfirmOpen = true) }
+    }
+
+    fun onDismissReopenOnboarding() {
+        controls.update { it.copy(isReopenOnboardingConfirmOpen = false) }
+    }
+
+    fun onConfirmReopenOnboarding() {
+        launchGuarded("reopen_onboarding") {
+            useCases.reopenOnboarding()
+                .onSuccess {
+                    controls.update {
+                        it.copy(
+                            isReopenOnboardingConfirmOpen = false,
+                            isSettingsSheetOpen = false,
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    notifyError(err.message ?: "Не удалось открыть настройку заново.") {
+                        copy(isReopenOnboardingConfirmOpen = false)
                     }
                 }
         }

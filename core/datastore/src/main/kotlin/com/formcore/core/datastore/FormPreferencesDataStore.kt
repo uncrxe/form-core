@@ -77,13 +77,23 @@ interface ProfilePreferencesGateway {
     suspend fun restorePreferencesFromBackup(snapshot: BackupPreferencesSnapshot) = Unit
 }
 
+interface OnboardingPreferencesGateway {
+    val onboardingCompletedFlow: Flow<Boolean>
+    val onboardingDraftJsonFlow: Flow<String?>
+    suspend fun setOnboardingCompleted(completed: Boolean)
+    suspend fun saveOnboardingDraftJson(draftJson: String?)
+    suspend fun markOnboardingCompletedAndClearDraft()
+    suspend fun resetOnboardingState()
+}
+
 @Singleton
 class FormPreferencesDataStore @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : WorkoutsPreferencesGateway,
     AnatomyPreferencesGateway,
     ProgramPlansPreferencesGateway,
-    ProfilePreferencesGateway {
+    ProfilePreferencesGateway,
+    OnboardingPreferencesGateway {
     private companion object {
         const val MAX_CANCELLED_DRAFT_IDS = 50
     }
@@ -119,6 +129,8 @@ class FormPreferencesDataStore @Inject constructor(
         val CANCELLED_DRAFT_IDS = stringPreferencesKey("cancelled_draft_ids")
         val PROGRAM_ENGINE_PLANS_JSON = stringPreferencesKey("program_engine_plans_json")
         val LEGACY_MIGRATION_DONE = booleanPreferencesKey("legacy_migration_done")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val ONBOARDING_DRAFT_JSON = stringPreferencesKey("onboarding_draft_json")
     }
 
     override val settingsFlow: Flow<AppSettings> = context.formPreferencesDataStore.data.map { prefs ->
@@ -175,6 +187,14 @@ class FormPreferencesDataStore @Inject constructor(
 
     val legacyMigrationDoneFlow: Flow<Boolean> = context.formPreferencesDataStore.data.map { prefs ->
         prefs[Keys.LEGACY_MIGRATION_DONE] ?: false
+    }
+
+    override val onboardingCompletedFlow: Flow<Boolean> = context.formPreferencesDataStore.data.map { prefs ->
+        prefs[Keys.ONBOARDING_COMPLETED] ?: false
+    }
+
+    override val onboardingDraftJsonFlow: Flow<String?> = context.formPreferencesDataStore.data.map { prefs ->
+        prefs[Keys.ONBOARDING_DRAFT_JSON]
     }
 
     override suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {
@@ -388,6 +408,36 @@ class FormPreferencesDataStore @Inject constructor(
     suspend fun markLegacyMigrationDone(done: Boolean) {
         context.formPreferencesDataStore.edit { prefs ->
             prefs[Keys.LEGACY_MIGRATION_DONE] = done
+        }
+    }
+
+    override suspend fun setOnboardingCompleted(completed: Boolean) {
+        context.formPreferencesDataStore.edit { prefs ->
+            prefs[Keys.ONBOARDING_COMPLETED] = completed
+        }
+    }
+
+    override suspend fun saveOnboardingDraftJson(draftJson: String?) {
+        context.formPreferencesDataStore.edit { prefs ->
+            if (draftJson.isNullOrBlank()) {
+                prefs.remove(Keys.ONBOARDING_DRAFT_JSON)
+            } else {
+                prefs[Keys.ONBOARDING_DRAFT_JSON] = draftJson
+            }
+        }
+    }
+
+    override suspend fun markOnboardingCompletedAndClearDraft() {
+        context.formPreferencesDataStore.edit { prefs ->
+            prefs[Keys.ONBOARDING_COMPLETED] = true
+            prefs.remove(Keys.ONBOARDING_DRAFT_JSON)
+        }
+    }
+
+    override suspend fun resetOnboardingState() {
+        context.formPreferencesDataStore.edit { prefs ->
+            prefs[Keys.ONBOARDING_COMPLETED] = false
+            prefs.remove(Keys.ONBOARDING_DRAFT_JSON)
         }
     }
 

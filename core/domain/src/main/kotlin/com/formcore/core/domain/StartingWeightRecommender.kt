@@ -302,7 +302,12 @@ object StartingWeightRecommender {
         ) {
             return ParsedLevelText(ResolvedLevelTier.ADVANCED, parsedMonths ?: 42)
         }
-        if (norm.contains("средн") || norm.contains("intermediate") || norm.contains("1-3")) {
+        if (
+            norm.contains("средн") ||
+            norm.contains("продолж") ||
+            norm.contains("intermediate") ||
+            norm.contains("1-3")
+        ) {
             return ParsedLevelText(ResolvedLevelTier.INTERMEDIATE, parsedMonths ?: 18)
         }
 
@@ -312,14 +317,22 @@ object StartingWeightRecommender {
     private fun resolveGoalFocus(rawGoal: String?): GoalFocusType {
         val norm = normalizeToken(rawGoal)
         if (norm.isEmpty()) return GoalFocusType.GENERAL
-        if (norm.contains("взрыв") || norm.contains("мощн") || norm.contains("плиометр") || norm.contains("скорост")) {
+        if (
+            norm == "athletic_performance" ||
+            norm.contains("спорт") ||
+            norm.contains("результ") ||
+            norm.contains("взрыв") ||
+            norm.contains("мощн") ||
+            norm.contains("плиометр") ||
+            norm.contains("скорост")
+        ) {
             return GoalFocusType.EXPLOSIVE_POWER
         }
-        if (norm.contains("сил")) return GoalFocusType.STRENGTH
+        if (norm == "strength" || norm.contains("сил")) return GoalFocusType.STRENGTH
         if (norm.contains("мышц") || norm.contains("масс") || norm.contains("гипертроф")) {
             return GoalFocusType.HYPERTROPHY
         }
-        if (norm.contains("вынослив") || norm.contains("рельеф") || norm.contains("похуд")) {
+        if (norm == "endurance" || norm.contains("вынослив") || norm.contains("рельеф") || norm.contains("похуд")) {
             return GoalFocusType.ENDURANCE
         }
         return GoalFocusType.GENERAL

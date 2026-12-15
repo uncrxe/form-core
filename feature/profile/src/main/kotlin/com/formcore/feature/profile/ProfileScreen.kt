@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.MonitorWeight
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ShowChart
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -78,6 +79,7 @@ import com.formcore.core.designsystem.isOff
 import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.designsystem.pressScale
 import com.formcore.core.designsystem.staggeredAppear
+import com.formcore.core.domain.OnboardingEngine
 import com.formcore.core.domain.ProfileEngine
 import com.formcore.core.model.WeightUnit
 import kotlinx.coroutines.Dispatchers
@@ -300,7 +302,7 @@ fun ProfileScreen(
                                 border = BorderStroke(1.dp, colors.borderElevated),
                             ) {
                                 Text(
-                                    text = state.userProfile.experienceLevel.ifBlank { "Средний" },
+                                    text = OnboardingEngine.displayExperienceRu(state.userProfile.experienceLevel),
                                     color = colors.mintPrimary,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
@@ -318,7 +320,7 @@ fun ProfileScreen(
                             )
 
                             Text(
-                                text = "Цель: ${state.userProfile.fitnessGoal.ifBlank { "Развитие силы и выносливости" }}",
+                                text = "Цель: ${OnboardingEngine.displayGoalRu(state.userProfile.fitnessGoal)}",
                                 color = colors.textSecondary,
                                 fontSize = 12.sp,
                                 maxLines = 1,
@@ -386,10 +388,10 @@ fun ProfileScreen(
                 }
             }
 
-            // Equipment Entrances
+            // Training Profile & Equipment Entrances
             item(key = "personal_config_header", contentType = "profile_section_label") {
                 Text(
-                    text = "Инвентарь",
+                    text = "Тренировочный профиль и инвентарь",
                     color = colors.textSecondary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -398,6 +400,102 @@ fun ProfileScreen(
                         .staggeredAppear(2, key = "profile_cfg")
                         .padding(horizontal = 4.dp),
                 )
+            }
+
+            item(key = "training_params_card", contentType = "profile_training_params") {
+                val resolvedGoal = OnboardingEngine.displayGoalRu(
+                    state.userParameters.goal.ifBlank { state.userProfile.fitnessGoal },
+                )
+                val resolvedExperience = OnboardingEngine.displayExperienceRu(
+                    state.userParameters.level.ifBlank { state.userProfile.experienceLevel },
+                )
+                val resolvedLocation = OnboardingEngine.displayLocationRu(state.userParameters.location)
+                val resolvedFrequency = OnboardingEngine.formatWorkoutsPerWeekRu(
+                    state.userParameters.daysPerWeek.takeIf { it > 0 },
+                )
+                val resolvedSports = OnboardingEngine.formatAdditionalSportsRu(
+                    state.userParameters.priorSports.ifEmpty { state.userProfile.priorSports },
+                )
+
+                FormSurfaceCard(
+                    modifier = Modifier
+                        .animateItem()
+                        .staggeredAppear(2, key = "profile_tp"),
+                    contentPadding = 12.dp,
+                ) {
+                    Surface(
+                        onClick = viewModel::onOpenTrainingParameters,
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.surfaceElevated,
+                        border = BorderStroke(1.dp, colors.borderElevated),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .pressScale(targetScale = 0.985f)
+                            .testTag("profile_training_params_btn"),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(colors.surfaceCard)
+                                            .border(1.dp, colors.borderSubtle, RoundedCornerShape(10.dp)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Tune,
+                                            contentDescription = null,
+                                            tint = colors.mintPrimary,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                    Column {
+                                        Text(
+                                            text = "Параметры тренировок",
+                                            color = colors.textPrimary,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        Text(
+                                            text = "Цель, опыт, формат, частота и спорт",
+                                            color = colors.textSecondary,
+                                            fontSize = 11.sp,
+                                        )
+                                    }
+                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronRight,
+                                    contentDescription = null,
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+
+                            Text(
+                                text = "Цель: $resolvedGoal · Опыт: $resolvedExperience\n" +
+                                    "Место: $resolvedLocation · Частота: $resolvedFrequency\n" +
+                                    "Доп. спорт: $resolvedSports",
+                                color = colors.textSecondary,
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                            )
+                        }
+                    }
+                }
             }
 
             item(key = "equipment_card", contentType = "profile_equipment") {
@@ -689,6 +787,15 @@ fun ProfileScreen(
         )
     }
 
+    if (state.isTrainingParametersSheetOpen) {
+        TrainingParametersSheet(
+            profile = state.userProfile,
+            parameters = state.userParameters,
+            onDismiss = viewModel::onDismissTrainingParameters,
+            onSave = viewModel::onSaveTrainingParameters,
+        )
+    }
+
     if (state.isEquipmentSheetOpen) {
         EquipmentSheet(
             equipmentList = state.equipmentList,
@@ -712,6 +819,7 @@ fun ProfileScreen(
             onImportBackup = {
                 openBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
             },
+            onRequestReopenOnboarding = viewModel::onRequestReopenOnboarding,
             onRequestReset = viewModel::onRequestResetAllData,
             onDismiss = viewModel::onDismissSettings,
         )
@@ -825,6 +933,36 @@ fun ProfileScreen(
         ) {
             Text(
                 text = "Все ваши тренировки, программы, профиль, параметры, инвентарь, замеры и настройки будут безвозвратно удалены.",
+                color = colors.textSecondary,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+            )
+        }
+    }
+    if (state.isReopenOnboardingConfirmOpen) {
+        FormCompactDialog(
+            onDismissRequest = viewModel::onDismissReopenOnboarding,
+            title = "Пройти онбординг заново?",
+            icon = Icons.Rounded.Tune,
+            iconTint = colors.mintPrimary,
+            buttons = {
+                TextButton(
+                    onClick = viewModel::onDismissReopenOnboarding,
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.textSecondary),
+                ) {
+                    Text(text = "Отмена", fontWeight = FontWeight.SemiBold)
+                }
+                TextButton(
+                    onClick = viewModel::onConfirmReopenOnboarding,
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.mintPrimary),
+                    modifier = Modifier.testTag("profile_confirm_reopen_onboarding_btn"),
+                ) {
+                    Text(text = "Запустить", fontWeight = FontWeight.Bold)
+                }
+            },
+        ) {
+            Text(
+                text = "Откроется мастер первичной настройки, чтобы заново задать цель, опыт, место, инвентарь, частоту и спорт. История тренировок сохранится.",
                 color = colors.textSecondary,
                 fontSize = 13.sp,
                 lineHeight = 19.sp,

@@ -1,6 +1,7 @@
 package com.formcore.core.data.di
 
 import com.formcore.core.data.DefaultAnatomyRepository
+import com.formcore.core.data.DefaultOnboardingRepository
 import com.formcore.core.data.DefaultOverviewRepository
 import com.formcore.core.data.DefaultProfileRepository
 import com.formcore.core.data.DefaultReminderScheduleInputProvider
@@ -10,10 +11,12 @@ import com.formcore.core.data.DefaultWorkoutsRepository
 import com.formcore.core.data.ReminderScheduleInputProvider
 import com.formcore.core.datastore.AnatomyPreferencesGateway
 import com.formcore.core.datastore.FormPreferencesDataStore
+import com.formcore.core.datastore.OnboardingPreferencesGateway
 import com.formcore.core.datastore.ProfilePreferencesGateway
 import com.formcore.core.datastore.ProgramPlansPreferencesGateway
 import com.formcore.core.datastore.WorkoutsPreferencesGateway
 import com.formcore.core.domain.AnatomyRepository
+import com.formcore.core.domain.OnboardingRepository
 import com.formcore.core.domain.OverviewRepository
 import com.formcore.core.domain.ProfileRepository
 import com.formcore.core.domain.SettingsRepository
@@ -47,6 +50,9 @@ abstract class DataModule {
     abstract fun bindProfileRepository(impl: DefaultProfileRepository): ProfileRepository
 
     @Binds
+    abstract fun bindOnboardingRepository(impl: DefaultOnboardingRepository): OnboardingRepository
+
+    @Binds
     abstract fun bindReminderScheduleInputProvider(
         impl: DefaultReminderScheduleInputProvider,
     ): ReminderScheduleInputProvider
@@ -62,4 +68,7 @@ abstract class DataModule {
 
     @Binds
     abstract fun bindProfilePreferencesGateway(impl: FormPreferencesDataStore): ProfilePreferencesGateway
+
+    @Binds
+    abstract fun bindOnboardingPreferencesGateway(impl: FormPreferencesDataStore): OnboardingPreferencesGateway
 }

@@ -9,7 +9,7 @@ on:
 
 jobs:
   build:
-    name: Build & Test Android App
+    name: Build, Verify & Release Android App
     runs-on: ubuntu-latest
 
     steps:
@@ -46,6 +46,7 @@ jobs:
           :feature:anatomy:testDebugUnitTest
           :feature:statistics:testDebugUnitTest
           :feature:profile:testDebugUnitTest
+          :feature:onboarding:testDebugUnitTest
           :app:testDebugUnitTest
           :app:lintDebug
           :app:assembleDebug
@@ -57,4 +58,110 @@ jobs:
           name: FORM-Core-debug-${{ github.run_number }}
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 14
+
+      # Pull requests validate R8/ProGuard & lintVital without requiring signing secrets.
+      - name: Verify Unsigned Release Compilation & R8 (Pull Request)
+        if: github.event_name == 'pull_request'
+        run: |
+          echo "::notice::Pull request run: verifying R8/ProGuard without signing secrets; signed Release APK is only produced on push/workflow_dispatch."
+          ./gradlew :app:assembleRelease -PallowUnsignedRelease=true --no-daemon
+
+      # Push & manual runs require real GitHub Actions signing secrets (no debug fallback, no dummy values).
+      - name: Validate Release Signing Secrets
+        if: github.event_name != 'pull_request'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          missing=""
+          [ -n "$KEYSTORE_BASE64" ] || missing="$missing KEYSTORE_BASE64"
+          [ -n "$KEYSTORE_PASSWORD" ] || missing="$missing KEYSTORE_PASSWORD"
+          [ -n "$KEY_ALIAS" ] || missing="$missing KEY_ALIAS"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing required GitHub Actions signing secrets:$missing. Configure them in Settings -> Secrets and variables -> Actions. Refusing to sign release build with debug keystore or dummy values."
+            exit 1
+          fi
+          if [ -z "$KEY_PASSWORD" ]; then
+            echo "::notice::Secret KEY_PASSWORD is not set; KEYSTORE_PASSWORD will be used as key password."
+          fi
+
+      - name: Decode & Verify Release Keystore
+        if: github.event_name != 'pull_request'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          set -e
+          KEYSTORE_FILE="$RUNNER_TEMP/formcore.jks"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 --decode > "$KEYSTORE_FILE"
+          chmod 600 "$KEYSTORE_FILE"
+          test -s "$KEYSTORE_FILE" || { echo "::error::Decoded keystore file is empty."; exit 1; }
+          keytool -list -keystore "$KEYSTORE_FILE" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" >/dev/null 2>&1 || {
+            echo "::error::Keystore verification failed (invalid keystore format, KEYSTORE_PASSWORD, or KEY_ALIAS)."
+            exit 1
+          }
+
+      - name: Build Signed Release APK
+        if: github.event_name != 'pull_request'
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/formcore.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: ./gradlew :app:assembleRelease --no-daemon
+
+      - name: Verify Signed Release APK (zipalign, apksigner, badging)
+        if: github.event_name != 'pull_request'
+        run: |
+          set -e
+          APK="app/build/outputs/apk/release/app-release.apk"
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          test -s "$APK" || { echo "::error::Signed Release APK not found at $APK"; exit 1; }
+          unzip -tq "$APK"
+          "$BT/zipalign" -c -v 4 "$APK" | tail -2
+          VERIFY_OUT=$("$BT/apksigner" verify --verbose --print-certs "$APK")
+          echo "$VERIFY_OUT"
+          if printf '%s' "$VERIFY_OUT" | grep -qi "CN=Android Debug"; then
+            echo "::error::Release APK appears to be signed with an Android Debug certificate!"
+            exit 1
+          fi
+          "$BT/aapt2" dump badging "$APK" | grep -E "package:|application:|sdkVersion|targetSdkVersion|native-code"
+
+      - name: Upload Signed Release APK
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: FORM-Core-release-${{ github.run_number }}
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Release R8 Mapping
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: FORM-Core-release-mapping-${{ github.run_number }}
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Clean Up Temporary Keystore
+        if: always() && github.event_name != 'pull_request'
+        run: rm -f "$RUNNER_TEMP/formcore.jks"
+
+      - name: Upload Lint & Test Failure Reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: FORM-Core-failure-reports-${{ github.run_number }}
+          path: |
+            app/build/reports/lint-results-debug.html
+            app/build/reports/lint-results-debug.xml
+            **/build/reports/tests/
+            **/build/test-results/
+          if-no-files-found: ignore
           retention-days: 14

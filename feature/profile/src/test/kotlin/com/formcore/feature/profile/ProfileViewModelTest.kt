@@ -5,6 +5,7 @@ import com.formcore.core.domain.EquipmentPreset
 import com.formcore.core.domain.ExerciseProgressMetric
 import com.formcore.core.domain.FormBackupCodec
 import com.formcore.core.domain.FormBackupPayload
+import com.formcore.core.domain.OnboardingRepository
 import com.formcore.core.domain.ProfileEngine
 import com.formcore.core.domain.ProfileLiftKey
 import com.formcore.core.domain.ProfileRepository
@@ -18,6 +19,9 @@ import com.formcore.core.model.EquipmentCategory
 import com.formcore.core.model.EquipmentItem
 import com.formcore.core.model.ExerciseSet
 import com.formcore.core.model.MuscleGroup
+import com.formcore.core.model.OnboardingDraft
+import com.formcore.core.model.OnboardingLaunchState
+import com.formcore.core.model.SportType
 import com.formcore.core.model.ThemeMode
 import com.formcore.core.model.UserFitnessParameters
 import com.formcore.core.model.UserProfile
@@ -412,5 +416,62 @@ class ProfileViewModelTest {
         assertEquals(90.0, seed.exercises.first().workingWeightKg, 0.01)
         assertEquals(8, seed.exercises.first().reps)
         job2.cancel()
+    }
+
+    @Test
+    fun `saving training parameters and confirming reopen onboarding update state and call OnboardingRepository`() = runTest {
+        var reopenCalls = 0
+        val fakeOnboardingRepo = object : OnboardingRepository {
+            override val launchState: Flow<OnboardingLaunchState> =
+                MutableStateFlow(OnboardingLaunchState.Completed)
+            override suspend fun saveDraft(draft: OnboardingDraft): Result<Unit> = Result.success(Unit)
+            override suspend fun completeOnboarding(draft: OnboardingDraft): Result<Unit> = Result.success(Unit)
+            override suspend fun reopenOnboarding(): Result<Unit> {
+                reopenCalls++
+                return Result.success(Unit)
+            }
+        }
+        val repo = FakeProfileRepository(sampleSnapshot())
+        val vm = ProfileViewModel(
+            ProfileUseCases(repo, fakeOnboardingRepo),
+            mainDispatcherRule.testDispatcher,
+        ).apply {
+            nowProvider = { LocalDate.of(2026, 11, 25) }
+        }
+        val job = backgroundScope.launch { vm.uiState.collect {} }
+        runCurrent()
+
+        vm.onOpenTrainingParameters()
+        runCurrent()
+        assertTrue(vm.uiState.value.isTrainingParametersSheetOpen)
+
+        vm.onSaveTrainingParameters(
+            UserFitnessParameters(
+                goal = "athletic_performance",
+                level = "intermediate",
+                location = "mixed",
+                daysPerWeek = 5,
+                priorSports = listOf(SportType.RUNNING, SportType.SWIMMING),
+            ),
+        )
+        runCurrent()
+        assertFalse(vm.uiState.value.isTrainingParametersSheetOpen)
+        assertEquals("athletic_performance", vm.uiState.value.userParameters.goal)
+        assertEquals("mixed", vm.uiState.value.userParameters.location)
+        assertEquals(5, vm.uiState.value.userParameters.daysPerWeek)
+        assertEquals(listOf(SportType.RUNNING, SportType.SWIMMING), vm.uiState.value.userParameters.priorSports)
+
+        vm.onOpenSettings()
+        vm.onRequestReopenOnboarding()
+        runCurrent()
+        assertTrue(vm.uiState.value.isReopenOnboardingConfirmOpen)
+
+        vm.onConfirmReopenOnboarding()
+        runCurrent()
+        assertEquals(1, reopenCalls)
+        assertFalse(vm.uiState.value.isReopenOnboardingConfirmOpen)
+        assertFalse(vm.uiState.value.isSettingsSheetOpen)
+
+        job.cancel()
     }
 }

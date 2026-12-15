@@ -12,7 +12,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.formcore.app.ui.FormAppRoot
+import com.formcore.app.ui.FormLaunchGate
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.FormThemeAccent
 import com.formcore.core.designsystem.applyRefreshRateMode
@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
+            val onboardingState by mainViewModel.onboardingLaunchState.collectAsStateWithLifecycle()
             val settings by mainViewModel.appSettings.collectAsStateWithLifecycle()
             val persistedSettings by mainViewModel.persistedSettings.collectAsStateWithLifecycle()
             val reducedMotion by mainViewModel.isReducedMotion.collectAsStateWithLifecycle()
@@ -81,7 +82,7 @@ class MainActivity : ComponentActivity() {
                 accent = accent,
                 fontScale = fontScale,
             ) {
-                FormAppRoot()
+                FormLaunchGate(launchState = onboardingState)
             }
         }
     }
