@@ -36,7 +36,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -60,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.formcore.core.designsystem.FormChoiceChip
 import com.formcore.core.designsystem.FormInlineEmptyState
+import com.formcore.core.designsystem.FormModalBottomSheet
 import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormSection
 import com.formcore.core.designsystem.FormSheetHeader
@@ -317,12 +317,11 @@ fun ProgressCalculatorDialog(
         }
     }
 
-    ModalBottomSheet(
+    FormModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
         containerColor = colors.surfaceCard,
         contentColor = colors.textPrimary,
-        scrimColor = colors.canvasBg.copy(alpha = 0.72f),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         dragHandle = {
             BottomSheetDefaults.DragHandle(color = colors.borderElevated)

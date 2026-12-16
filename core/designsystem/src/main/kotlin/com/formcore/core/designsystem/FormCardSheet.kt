@@ -26,12 +26,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetDefaults
+import androidx.compose.material3.ModalBottomSheetProperties
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -52,7 +59,7 @@ import androidx.compose.ui.window.DialogProperties
  * Centered floating card container for forms, pickers, details, and catalogs (R7a).
  * - Sizes to content (`wrapContentHeight`) up to tier cap (S <= 45%, M <= 70%, L <= 90%).
  * - Horizontal margin 12dp (`FormTokens.sheetHorizontalMargin`), centered up to 560dp width.
- * - Opaque scrim (`colors.canvasBg`) inside Dialog window; never overlapped by bottom navigation bar.
+ * - Transparent Dialog backdrop so the root `FormOverlayBlurHost` smoothly blurs underlying content; never overlapped by bottom navigation bar.
  * - Header and optional Footer remain pinned; only Body scrolls.
  */
 @Composable
@@ -117,6 +124,8 @@ fun FormCardSheet(
         }
     }
 
+    RegisterFormOverlayEffect()
+
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(
@@ -126,13 +135,13 @@ fun FormCardSheet(
             dismissOnClickOutside = dismissOnClickOutside,
         ),
     ) {
+        ClearDialogWindowDimEffect()
+
         Box(modifier = Modifier.fillMaxSize()) {
-            // Opaque scrim isolating the floating form card from underlying screen content
+            // Transparent outside-tap dismiss layer; underlying screen is blurred by FormOverlayBlurHost
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .graphicsLayer { alpha = enterProgress.value.coerceIn(0f, 1f) }
-                    .background(colors.canvasBg)
                     .then(
                         if (dismissOnClickOutside) {
                             Modifier.clickable(
@@ -295,7 +304,7 @@ fun FormSheetHeader(
 
 /**
  * Compact dialog container for confirmations and single-value pickers (<= 45% screen height).
- * Uses the same opaque scrim and strictly FormTheme tokens with zero gradients or glow borders.
+ * Uses root FormOverlayBlurHost blur with zero Dialog window dim and strictly FormTheme tokens.
  */
 @Composable
 fun FormCompactDialog(
@@ -327,6 +336,8 @@ fun FormCompactDialog(
         }
     }
 
+    RegisterFormOverlayEffect()
+
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(
@@ -336,12 +347,12 @@ fun FormCompactDialog(
             dismissOnClickOutside = true,
         ),
     ) {
+        ClearDialogWindowDimEffect()
+
         Box(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .graphicsLayer { alpha = enterProgress.value.coerceIn(0f, 1f) }
-                    .background(colors.canvasBg)
                     .clickable(
                         indication = null,
                         interactionSource = scrimInteraction,
@@ -434,5 +445,42 @@ fun FormCompactDialog(
                 }
             }
         }
+    }
+}
+
+/**
+ * Shared Material3 ModalBottomSheet wrapper integrated with FORM Core's root overlay blur
+ * and transparent dialog backdrop (no stacked heavy dark dim).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FormModalBottomSheet(
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    containerColor: Color = FormTheme.colors.surfaceCard,
+    contentColor: Color = FormTheme.colors.textPrimary,
+    dragHandle: (@Composable () -> Unit)? = {
+        BottomSheetDefaults.DragHandle(color = FormTheme.colors.borderElevated)
+    },
+    properties: ModalBottomSheetProperties = ModalBottomSheetDefaults.properties,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    RegisterFormOverlayEffect()
+
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        modifier = modifier,
+        sheetState = sheetState,
+        shape = shape,
+        containerColor = containerColor,
+        contentColor = contentColor,
+        scrimColor = Color.Transparent,
+        dragHandle = dragHandle,
+        properties = properties,
+    ) {
+        ClearDialogWindowDimEffect()
+        content()
     }
 }

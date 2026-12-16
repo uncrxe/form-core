@@ -101,9 +101,12 @@ fun FormTheme(
         )
     }
 
+    val overlayBlurController = rememberFormOverlayBlurController()
+
     CompositionLocalProvider(
         LocalFormColors provides palette,
         LocalReducedMotion provides reducedMotion,
+        LocalFormOverlayBlurController provides overlayBlurController,
         LocalDensity provides scaledDensity,
     ) {
         MaterialTheme(
@@ -114,8 +117,13 @@ fun FormTheme(
             CompositionLocalProvider(
                 LocalRippleConfiguration provides rippleConfiguration,
                 LocalOverscrollConfiguration provides null,
-                content = content,
-            )
+            ) {
+                FormOverlayBlurHost(
+                    controller = overlayBlurController,
+                    darkTheme = darkTheme,
+                    content = content,
+                )
+            }
         }
     }
 }
