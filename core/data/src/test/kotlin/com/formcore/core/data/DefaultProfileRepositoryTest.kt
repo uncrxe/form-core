@@ -26,6 +26,7 @@ import com.formcore.core.database.entity.WorkoutProgramEntity
 import com.formcore.core.database.entity.WorkoutSessionEntity
 import com.formcore.core.datastore.ProfilePreferencesGateway
 import com.formcore.core.domain.EquipmentPreset
+import com.formcore.core.domain.ProfileAvatarStorage
 import com.formcore.core.model.AccentColorMode
 import com.formcore.core.model.AppSettings
 import com.formcore.core.model.BodyMeasurement
@@ -41,8 +42,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
 
 class DefaultProfileRepositoryTest {
 
@@ -252,7 +257,40 @@ class DefaultProfileRepositoryTest {
         }
     }
 
-    private fun createSut(): Triple<DefaultProfileRepository, FakeProfileDetailsDao, Pair<FakeProfilePreferencesGateway, FakeDatabaseResetGateway>> {
+    private class FakeProfileAvatarStorage(
+        val dir: File,
+    ) : ProfileAvatarStorage {
+        private var counter = 0
+        var failNextSave = false
+
+        override suspend fun saveProcessedAvatarFromUri(sourceUri: String): Result<String> {
+            if (failNextSave || sourceUri.contains("corrupt")) {
+                failNextSave = false
+                return Result.failure(IllegalStateException("Повреждённое изображение"))
+            }
+            dir.mkdirs()
+            val file = File(dir, "avatar_${++counter}.jpg")
+            file.writeText("jpeg-$sourceUri")
+            return Result.success(file.absolutePath)
+        }
+
+        override suspend fun deleteAvatarFile(path: String?) {
+            if (!path.isNullOrBlank()) {
+                File(path).delete()
+            }
+        }
+
+        override suspend fun clearAllAvatars() {
+            dir.listFiles()?.forEach { it.delete() }
+        }
+
+        override fun isReadableAvatarFile(path: String?): Boolean =
+            !path.isNullOrBlank() && File(path).let { it.isFile && it.length() > 0L }
+    }
+
+    private fun createSut(
+        avatarStorage: ProfileAvatarStorage = NoOpProfileAvatarStorage,
+    ): Triple<DefaultProfileRepository, FakeProfileDetailsDao, Pair<FakeProfilePreferencesGateway, FakeDatabaseResetGateway>> {
         val profileDao = FakeUserProfileDao()
         val detailsDao = FakeProfileDetailsDao()
         val prefs = FakeProfilePreferencesGateway()
@@ -274,6 +312,7 @@ class DefaultProfileRepositoryTest {
             exerciseCatalogDao = FakeExerciseCatalogDao(),
             preferencesGateway = prefs,
             databaseResetGateway = resetGateway,
+            profileAvatarStorage = avatarStorage,
         )
         return Triple(repo, detailsDao, prefs to resetGateway)
     }
@@ -558,5 +597,53 @@ class DefaultProfileRepositoryTest {
         val finalState = repo.observeProfileWorkspace().first()
         assertEquals("Бэкап", finalState.userProfile.name)
         assertEquals(1, finalState.bodyMeasurements.size)
+    }
+
+    @Test
+    fun `avatar upload, replacement, profile text edit preservation, removal, and reset delete obsolete files`() = runTest {
+        val tempDir = Files.createTempDirectory("form_avatar_repo_test").toFile()
+        try {
+            val avatarStorage = FakeProfileAvatarStorage(tempDir)
+            val (repo, _, _) = createSut(avatarStorage = avatarStorage)
+
+            // 1. Set first avatar
+            val firstPath = repo.updateProfileAvatarFromUri("content://picker/photo_1").getOrThrow()
+            assertTrue(File(firstPath).isFile)
+            assertEquals(firstPath, repo.observeProfileWorkspace().first().userProfile.avatarPath)
+
+            // 2. Editing text profile fields MUST preserve avatarPath
+            assertTrue(
+                repo.updateProfile(
+                    UserProfile(name = "Артём", age = 26, heightCm = 178, weightKg = 76.0),
+                ).isSuccess,
+            )
+            assertEquals(firstPath, repo.observeProfileWorkspace().first().userProfile.avatarPath)
+
+            // 3. Corrupt image fails safely and preserves previous avatar
+            val corruptRes = repo.updateProfileAvatarFromUri("content://picker/corrupt_file")
+            assertTrue(corruptRes.isFailure)
+            assertEquals(firstPath, repo.observeProfileWorkspace().first().userProfile.avatarPath)
+            assertTrue(File(firstPath).isFile)
+
+            // 4. Replacing avatar deletes old file on disk
+            val secondPath = repo.updateProfileAvatarFromUri("content://picker/photo_2").getOrThrow()
+            assertFalse(File(firstPath).exists())
+            assertTrue(File(secondPath).isFile)
+            assertEquals(secondPath, repo.observeProfileWorkspace().first().userProfile.avatarPath)
+
+            // 5. Removing avatar clears path and deletes local file
+            assertTrue(repo.removeProfileAvatar().isSuccess)
+            assertFalse(File(secondPath).exists())
+            assertNull(repo.observeProfileWorkspace().first().userProfile.avatarPath)
+
+            // 6. resetAllData clears any remaining avatar files
+            val thirdPath = repo.updateProfileAvatarFromUri("content://picker/photo_3").getOrThrow()
+            assertTrue(File(thirdPath).isFile)
+            assertTrue(repo.resetAllData().isSuccess)
+            assertFalse(File(thirdPath).exists())
+            assertNull(repo.observeProfileWorkspace().first().userProfile.avatarPath)
+        } finally {
+            tempDir.deleteRecursively()
+        }
     }
 }

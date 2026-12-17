@@ -169,6 +169,56 @@ class ProfileViewModel internal constructor(
         }
     }
 
+    fun onOpenAvatarMenu() {
+        controls.update { it.copy(isAvatarMenuOpen = true) }
+    }
+
+    fun onDismissAvatarMenu() {
+        controls.update { it.copy(isAvatarMenuOpen = false) }
+    }
+
+    fun onAvatarPicked(sourceUri: String?) {
+        controls.update { it.copy(isAvatarMenuOpen = false) }
+        if (sourceUri.isNullOrBlank()) return
+        launchGuarded("avatar_io") {
+            controls.update { it.copy(isAvatarUpdating = true) }
+            try {
+                useCases.updateAvatarFromUri(sourceUri)
+                    .onSuccess {
+                        notifySuccess("Фото профиля обновлено.") {
+                            copy(isAvatarMenuOpen = false)
+                        }
+                    }
+                    .onFailure { err ->
+                        notifyError(err.message ?: "Не удалось загрузить фото профиля.")
+                    }
+            } finally {
+                controls.update { it.copy(isAvatarUpdating = false) }
+            }
+        }
+    }
+
+    fun onRemoveAvatar() {
+        launchGuarded("avatar_io") {
+            controls.update { it.copy(isAvatarUpdating = true) }
+            try {
+                useCases.removeAvatar()
+                    .onSuccess {
+                        notifySuccess("Фото профиля удалено.") {
+                            copy(isAvatarMenuOpen = false)
+                        }
+                    }
+                    .onFailure { err ->
+                        notifyError(err.message ?: "Не удалось удалить фото профиля.") {
+                            copy(isAvatarMenuOpen = false)
+                        }
+                    }
+            } finally {
+                controls.update { it.copy(isAvatarUpdating = false) }
+            }
+        }
+    }
+
     fun onOpenTrainingParameters() {
         controls.update { it.copy(isTrainingParametersSheetOpen = true) }
     }

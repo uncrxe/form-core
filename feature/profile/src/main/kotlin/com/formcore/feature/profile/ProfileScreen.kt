@@ -1,6 +1,8 @@
 package com.formcore.feature.profile
 
+import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -10,8 +12,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,16 +37,20 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.MonitorWeight
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -51,14 +59,20 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,9 +82,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.formcore.core.designsystem.AnimatedCountText
 import com.formcore.core.designsystem.FormBrandLogo
 import com.formcore.core.designsystem.FormCompactDialog
+import com.formcore.core.designsystem.FormListRow
 import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
+import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.LocalAnimationMode
 import com.formcore.core.designsystem.TabularMetricStyle
 import com.formcore.core.designsystem.allowsFullMotion
@@ -80,11 +96,13 @@ import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.designsystem.pressScale
 import com.formcore.core.designsystem.staggeredAppear
 import com.formcore.core.domain.OnboardingEngine
+import com.formcore.core.domain.ProfileAvatarCropMath
 import com.formcore.core.domain.ProfileEngine
 import com.formcore.core.model.WeightUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -143,6 +161,12 @@ fun ProfileScreen(
         }
     }
 
+    val pickAvatarLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        viewModel.onAvatarPicked(uri?.toString())
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -173,36 +197,36 @@ fun ProfileScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Профиль",
+                        text = stringResource(R.string.profile_title),
                         color = colors.textPrimary,
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Black,
                         letterSpacing = (-0.4).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
 
-                    Surface(
-                        onClick = viewModel::onOpenEditProfile,
-                        modifier = Modifier.pressScale(targetScale = 0.96f),
-                        shape = RoundedCornerShape(12.dp),
-                        color = colors.surfaceElevated,
-                        border = BorderStroke(1.dp, colors.borderElevated),
+                    IconButton(
+                        onClick = viewModel::onOpenSettings,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .pressScale(targetScale = 0.94f)
+                            .testTag("profile_settings_btn"),
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.surfaceElevated)
+                                .border(1.dp, colors.borderElevated, RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Edit,
-                                contentDescription = "Изменить профиль",
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = stringResource(R.string.profile_settings_cd),
                                 tint = colors.mintPrimary,
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Text(
-                                text = "Изменить",
-                                color = colors.textSecondary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                     }
@@ -262,7 +286,7 @@ fun ProfileScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Закрыть",
+                                        contentDescription = stringResource(R.string.profile_notice_close_cd),
                                         tint = colors.textSecondary,
                                         modifier = Modifier.size(16.dp),
                                     )
@@ -273,12 +297,22 @@ fun ProfileScreen(
                 }
             }
 
-            // Athlete Bio Card
+            // Athlete Bio Card (clickable for editing profile; avatar has independent photo menu action)
             item(key = "bio_card", contentType = "profile_bio") {
+                val editCardShape = RoundedCornerShape(FormTokens.sheetCornerRadius)
                 FormSurfaceCard(
                     modifier = Modifier
                         .animateItem()
-                        .staggeredAppear(1, key = "profile_bio"),
+                        .staggeredAppear(1, key = "profile_bio")
+                        .pressScale(targetScale = 0.99f)
+                        .clip(editCardShape)
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = stringResource(R.string.profile_edit_cd),
+                            onClick = viewModel::onOpenEditProfile,
+                        )
+                        .testTag("profile_edit_card"),
+                    shape = editCardShape,
                     contentPadding = 18.dp,
                 ) {
                     Row(
@@ -286,32 +320,58 @@ fun ProfileScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        FormBrandLogo(
-                            size = 68.dp,
-                            cornerRadius = 18.dp,
-                            contentDescription = "form core",
+                        ProfileAvatarSlot(
+                            avatarPath = state.userProfile.avatarPath,
+                            isUpdating = state.isAvatarUpdating,
+                            onClick = viewModel::onOpenAvatarMenu,
                         )
 
                         Column(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = colors.surfaceElevated,
-                                border = BorderStroke(1.dp, colors.borderElevated),
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    text = OnboardingEngine.displayExperienceRu(state.userProfile.experienceLevel),
-                                    color = colors.mintPrimary,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                                )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = colors.surfaceElevated,
+                                    border = BorderStroke(1.dp, colors.borderElevated),
+                                ) {
+                                    Text(
+                                        text = OnboardingEngine.displayExperienceRu(state.userProfile.experienceLevel),
+                                        color = colors.mintPrimary,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                                    )
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(colors.surfaceElevated)
+                                        .border(1.dp, colors.borderSubtle, RoundedCornerShape(8.dp)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = stringResource(R.string.profile_edit_cd),
+                                        tint = colors.textSecondary,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                }
                             }
 
                             Text(
-                                text = state.userProfile.name.ifBlank { "Атлет form core" },
+                                text = state.userProfile.name.ifBlank {
+                                    stringResource(R.string.profile_default_athlete_name)
+                                },
                                 color = colors.textPrimary,
                                 fontSize = 19.sp,
                                 fontWeight = FontWeight.ExtraBold,
@@ -320,7 +380,10 @@ fun ProfileScreen(
                             )
 
                             Text(
-                                text = "Цель: ${OnboardingEngine.displayGoalRu(state.userProfile.fitnessGoal)}",
+                                text = stringResource(
+                                    R.string.profile_goal_prefix,
+                                    OnboardingEngine.displayGoalRu(state.userProfile.fitnessGoal),
+                                ),
                                 color = colors.textSecondary,
                                 fontSize = 12.sp,
                                 maxLines = 1,
@@ -344,17 +407,21 @@ fun ProfileScreen(
                             horizontalArrangement = Arrangement.SpaceEvenly,
                         ) {
                             BioStatItem(
-                                label = "Возраст",
+                                label = stringResource(R.string.profile_bio_age),
                                 value = if (state.userProfile.age > 0) "${state.userProfile.age}" else "—",
                                 modifier = Modifier.weight(1f),
                             )
                             BioStatItem(
-                                label = "Рост",
-                                value = if (state.userProfile.heightCm > 0) "${state.userProfile.heightCm} см" else "—",
+                                label = stringResource(R.string.profile_bio_height),
+                                value = if (state.userProfile.heightCm > 0) {
+                                    stringResource(R.string.profile_bio_height_value, state.userProfile.heightCm)
+                                } else {
+                                    "—"
+                                },
                                 modifier = Modifier.weight(1f),
                             )
                             BioStatItem(
-                                label = "Вес ($unitLabel)",
+                                label = stringResource(R.string.profile_bio_weight_label, unitLabel),
                                 value = if (state.userProfile.weightKg > 0.0) {
                                     ProfileEngine.formatWeight(state.userProfile.weightKg, unit)
                                 } else {
@@ -367,11 +434,12 @@ fun ProfileScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 Text(
-                                    text = "Сессий",
+                                    text = stringResource(R.string.profile_bio_sessions),
                                     color = colors.textSecondary,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 AnimatedCountText(
@@ -632,80 +700,12 @@ fun ProfileScreen(
                 }
             }
 
-            // App Settings Entrance
-            item(key = "settings_entrance", contentType = "profile_settings_link") {
-                FormSurfaceCard(
-                    modifier = Modifier
-                        .animateItem()
-                        .staggeredAppear(6, key = "profile_settings"),
-                    contentPadding = 12.dp,
-                ) {
-                    Surface(
-                        onClick = viewModel::onOpenSettings,
-                        shape = RoundedCornerShape(16.dp),
-                        color = colors.surfaceElevated,
-                        border = BorderStroke(1.dp, colors.borderElevated),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .pressScale(targetScale = 0.985f)
-                            .testTag("profile_settings_btn"),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(colors.surfaceCard)
-                                    .border(1.dp, colors.borderSubtle, RoundedCornerShape(12.dp)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Settings,
-                                    contentDescription = null,
-                                    tint = colors.mintPrimary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Настройки приложения",
-                                    color = colors.textPrimary,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                Text(
-                                    text = "Тема, акцент, шрифт, таймер отдыха, данные",
-                                    color = colors.textSecondary,
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-
-                            Icon(
-                                imageVector = Icons.Rounded.ChevronRight,
-                                contentDescription = null,
-                                tint = colors.textSecondary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                }
-            }
-
             // Progress Calculator Entrance
             item(key = "progress_calculator_entrance", contentType = "profile_calc_link") {
                 FormSurfaceCard(
                     modifier = Modifier
                         .animateItem()
-                        .staggeredAppear(7, key = "profile_calc"),
+                        .staggeredAppear(6, key = "profile_calc"),
                     contentPadding = 12.dp,
                 ) {
                     Surface(
@@ -743,13 +743,13 @@ fun ProfileScreen(
 
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Калькулятор прогресса",
+                                    text = stringResource(R.string.profile_progress_calculator_title),
                                     color = colors.textPrimary,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
                                 )
                                 Text(
-                                    text = "Периодизированный расчётный план под цели",
+                                    text = stringResource(R.string.profile_progress_calculator_subtitle),
                                     color = colors.textSecondary,
                                     fontSize = 11.sp,
                                     maxLines = 1,
@@ -969,4 +969,184 @@ fun ProfileScreen(
             )
         }
     }
+
+    if (state.isAvatarMenuOpen) {
+        val hasCustomAvatar = !state.userProfile.avatarPath.isNullOrBlank()
+        FormCompactDialog(
+            onDismissRequest = viewModel::onDismissAvatarMenu,
+            title = stringResource(R.string.profile_avatar_dialog_title),
+            icon = Icons.Rounded.PhotoCamera,
+            iconTint = colors.mintPrimary,
+            buttons = {
+                TextButton(
+                    onClick = viewModel::onDismissAvatarMenu,
+                    enabled = !state.isAvatarUpdating,
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.textSecondary),
+                ) {
+                    Text(
+                        text = stringResource(R.string.profile_cancel),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            },
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = stringResource(R.string.profile_avatar_dialog_subtitle),
+                    color = colors.textSecondary,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                )
+
+                FormListRow(
+                    title = stringResource(R.string.profile_avatar_choose_photo),
+                    enabled = !state.isAvatarUpdating,
+                    onClick = {
+                        viewModel.onDismissAvatarMenu()
+                        pickAvatarLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                        )
+                    },
+                    leadingContent = {
+                        Icon(
+                            imageVector = Icons.Rounded.PhotoLibrary,
+                            contentDescription = null,
+                            tint = colors.mintPrimary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    modifier = Modifier.testTag("avatar_choose_photo_btn"),
+                )
+
+                if (hasCustomAvatar) {
+                    FormListRow(
+                        title = stringResource(R.string.profile_avatar_delete_photo),
+                        enabled = !state.isAvatarUpdating,
+                        titleColor = colors.danger,
+                        onClick = viewModel::onRemoveAvatar,
+                        leadingContent = {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = null,
+                                tint = colors.danger,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        modifier = Modifier.testTag("avatar_delete_photo_btn"),
+                    )
+                }
+            }
+        }
+    }
 }
+
+@Composable
+private fun ProfileAvatarSlot(
+    avatarPath: String?,
+    isUpdating: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = FormTheme.colors
+    val avatarShape = RoundedCornerShape(18.dp)
+    val decodedBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = avatarPath) {
+        value = if (avatarPath.isNullOrBlank()) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
+                loadDownsampledAvatarBitmap(avatarPath)
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .size(72.dp)
+            .pressScale(targetScale = 0.94f, enabled = !isUpdating),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(68.dp)
+                .clip(avatarShape)
+                .clickable(
+                    enabled = !isUpdating,
+                    role = Role.Button,
+                    onClickLabel = stringResource(R.string.profile_avatar_change_cd),
+                    onClick = onClick,
+                )
+                .testTag("profile_avatar_btn"),
+            contentAlignment = Alignment.Center,
+        ) {
+            val bitmap = decodedBitmap
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = stringResource(R.string.profile_avatar_cd),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(68.dp)
+                        .clip(avatarShape)
+                        .border(1.dp, colors.borderElevated, avatarShape),
+                )
+            } else {
+                FormBrandLogo(
+                    size = 68.dp,
+                    cornerRadius = 18.dp,
+                    contentDescription = stringResource(R.string.profile_avatar_logo_cd),
+                )
+            }
+
+            if (isUpdating) {
+                Box(
+                    modifier = Modifier
+                        .size(68.dp)
+                        .background(colors.canvasBg.copy(alpha = 0.65f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(
+                        color = colors.mintPrimary,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(colors.surfaceElevated)
+                .border(1.dp, colors.borderElevated, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.PhotoCamera,
+                contentDescription = null,
+                tint = colors.mintPrimary,
+                modifier = Modifier.size(12.dp),
+            )
+        }
+    }
+}
+
+private fun loadDownsampledAvatarBitmap(path: String): ImageBitmap? = runCatching {
+    val file = File(path)
+    if (!file.isFile || file.length() <= 0L) return null
+
+    val boundsOpts = BitmapFactory.Options().apply {
+        inJustDecodeBounds = true
+    }
+    BitmapFactory.decodeFile(file.absolutePath, boundsOpts)
+    if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) return null
+
+    val decodeOpts = BitmapFactory.Options().apply {
+        inSampleSize = ProfileAvatarCropMath.computePreviewInSampleSize(
+            width = boundsOpts.outWidth,
+            height = boundsOpts.outHeight,
+        )
+    }
+    BitmapFactory.decodeFile(file.absolutePath, decodeOpts)?.asImageBitmap()
+}.getOrNull()

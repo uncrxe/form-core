@@ -76,20 +76,42 @@ class ProfileViewModelTest {
     ) : ProfileRepository {
         val flow = MutableStateFlow(initial)
         var resetAllCalled = false
+        var failNextAvatarUpload = false
 
         override fun observeProfileWorkspace(): Flow<ProfileWorkspaceSnapshot> = flow
 
         override suspend fun updateProfile(profile: UserProfile, syncToParameters: Boolean): Result<Unit> {
+            val preservedAvatar = flow.value.userProfile.avatarPath ?: profile.avatarPath
+            val merged = profile.copy(avatarPath = preservedAvatar)
             flow.value = flow.value.copy(
-                userProfile = profile,
+                userProfile = merged,
                 userParameters = if (syncToParameters) {
                     flow.value.userParameters.copy(
-                        goal = profile.fitnessGoal,
-                        level = profile.experienceLevel,
+                        goal = merged.fitnessGoal,
+                        level = merged.experienceLevel,
                     )
                 } else {
                     flow.value.userParameters
                 },
+            )
+            return Result.success(Unit)
+        }
+
+        override suspend fun updateProfileAvatarFromUri(sourceUri: String): Result<String> {
+            if (failNextAvatarUpload) {
+                failNextAvatarUpload = false
+                return Result.failure(IllegalStateException("Ошибка чтения фото"))
+            }
+            val savedPath = "/data/user/0/com.formcore.app/files/avatars/avatar_${sourceUri.hashCode()}.jpg"
+            flow.value = flow.value.copy(
+                userProfile = flow.value.userProfile.copy(avatarPath = savedPath),
+            )
+            return Result.success(savedPath)
+        }
+
+        override suspend fun removeProfileAvatar(): Result<Unit> {
+            flow.value = flow.value.copy(
+                userProfile = flow.value.userProfile.copy(avatarPath = null),
             )
             return Result.success(Unit)
         }
@@ -471,6 +493,53 @@ class ProfileViewModelTest {
         assertEquals(1, reopenCalls)
         assertFalse(vm.uiState.value.isReopenOnboardingConfirmOpen)
         assertFalse(vm.uiState.value.isSettingsSheetOpen)
+
+        job.cancel()
+    }
+
+    @Test
+    fun `avatar picker handles selection, cancellation, failure, and removal`() = runTest {
+        val repo = FakeProfileRepository(sampleSnapshot())
+        val vm = ProfileViewModel(ProfileUseCases(repo), mainDispatcherRule.testDispatcher).apply {
+            nowProvider = { LocalDate.of(2026, 11, 25) }
+        }
+        val job = backgroundScope.launch { vm.uiState.collect {} }
+        runCurrent()
+
+        vm.onOpenAvatarMenu()
+        runCurrent()
+        assertTrue(vm.uiState.value.isAvatarMenuOpen)
+
+        // Cancellation with null URI closes menu cleanly without error
+        vm.onAvatarPicked(null)
+        runCurrent()
+        assertFalse(vm.uiState.value.isAvatarMenuOpen)
+        assertNull(vm.uiState.value.statusNotice)
+        assertNull(vm.uiState.value.userProfile.avatarPath)
+
+        // Failure shows error notice and keeps previous state
+        repo.failNextAvatarUpload = true
+        vm.onAvatarPicked("content://picker/broken")
+        runCurrent()
+        assertEquals(ProfileNoticeType.ERROR, vm.uiState.value.statusNotice?.type)
+        assertNull(vm.uiState.value.userProfile.avatarPath)
+        assertFalse(vm.uiState.value.isAvatarUpdating)
+
+        // Valid upload stores avatar path and shows success banner
+        vm.onAvatarPicked("content://picker/avatar1")
+        runCurrent()
+        assertNotNull(vm.uiState.value.userProfile.avatarPath)
+        assertEquals(ProfileNoticeType.SUCCESS, vm.uiState.value.statusNotice?.type)
+        assertFalse(vm.uiState.value.isAvatarUpdating)
+
+        // Removal clears avatar path and closes menu
+        vm.onOpenAvatarMenu()
+        runCurrent()
+        vm.onRemoveAvatar()
+        runCurrent()
+        assertNull(vm.uiState.value.userProfile.avatarPath)
+        assertFalse(vm.uiState.value.isAvatarMenuOpen)
+        assertEquals(ProfileNoticeType.SUCCESS, vm.uiState.value.statusNotice?.type)
 
         job.cancel()
     }

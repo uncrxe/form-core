@@ -62,6 +62,6 @@ abstract class FormDatabase : RoomDatabase() {
     abstract fun exerciseCatalogDao(): ExerciseCatalogDao
 
     companion object {
-        const val SCHEMA_VERSION = 4
+        const val SCHEMA_VERSION = 5
     }
 }

@@ -7,6 +7,7 @@ import com.formcore.core.data.DefaultProfileRepository
 import com.formcore.core.data.DefaultReminderScheduleInputProvider
 import com.formcore.core.data.DefaultSettingsRepository
 import com.formcore.core.data.DefaultStatisticsRepository
+import com.formcore.core.data.DefaultTimeProvider
 import com.formcore.core.data.DefaultWorkoutsRepository
 import com.formcore.core.data.ReminderScheduleInputProvider
 import com.formcore.core.datastore.AnatomyPreferencesGateway
@@ -18,9 +19,11 @@ import com.formcore.core.datastore.WorkoutsPreferencesGateway
 import com.formcore.core.domain.AnatomyRepository
 import com.formcore.core.domain.OnboardingRepository
 import com.formcore.core.domain.OverviewRepository
+import com.formcore.core.domain.ProfileAvatarStorage
 import com.formcore.core.domain.ProfileRepository
 import com.formcore.core.domain.SettingsRepository
 import com.formcore.core.domain.StatisticsRepository
+import com.formcore.core.domain.TimeProvider
 import com.formcore.core.domain.WorkoutsRepository
 import dagger.Binds
 import dagger.Module
@@ -30,6 +33,9 @@ import dagger.hilt.components.SingletonComponent
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class DataModule {
+
+    @Binds
+    abstract fun bindTimeProvider(impl: DefaultTimeProvider): TimeProvider
 
     @Binds
     abstract fun bindOverviewRepository(impl: DefaultOverviewRepository): OverviewRepository
@@ -48,6 +54,9 @@ abstract class DataModule {
 
     @Binds
     abstract fun bindProfileRepository(impl: DefaultProfileRepository): ProfileRepository
+
+    @Binds
+    abstract fun bindProfileAvatarStorage(impl: LocalProfileAvatarStorage): ProfileAvatarStorage
 
     @Binds
     abstract fun bindOnboardingRepository(impl: DefaultOnboardingRepository): OnboardingRepository

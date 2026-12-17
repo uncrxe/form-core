@@ -87,9 +87,11 @@ internal fun MuscleDetailsBody(
                     )
                     Text(
                         text = muscle.recoveryTime,
-                        color = colors.textPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        color = toneColors.textColor,
+                        style = TabularMetricStyle.copy(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
                     )
                 }
 

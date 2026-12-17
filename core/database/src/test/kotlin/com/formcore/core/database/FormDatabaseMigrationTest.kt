@@ -288,8 +288,44 @@ class FormDatabaseMigrationTest {
     }
 
     @Test
-    fun migrateAll_1To4_opensRealRoomDatabaseAndPreservesAllUserData() = runTest {
-        val dbName = "migration_1_4_full.db"
+    fun migrate4To5_addsNullableAvatarPathWithoutDataLoss() {
+        val dbName = "migration_4_5.db"
+        helper.createDatabase(dbName, 4).use { db ->
+            db.execSQL(
+                """
+                INSERT INTO user_profile (
+                    id, name, age, heightCm, weightKg, fitnessGoal, experienceLevel,
+                    streakDays, trainingExperienceMonths, priorSports
+                ) VALUES (0, 'Дмитрий', 29, 182, 84.0, 'STRENGTH', 'INTERMEDIATE', 9, 24, '["RUNNING"]')
+                """.trimIndent(),
+            )
+        }
+
+        val migrated = helper.runMigrationsAndValidate(
+            dbName,
+            5,
+            true,
+            DatabaseModule.MIGRATION_4_5,
+        )
+
+        migrated.query(
+            "SELECT name, age, heightCm, weightKg, fitnessGoal, experienceLevel, streakDays, avatarPath FROM user_profile WHERE id = 0",
+        ).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("Дмитрий", cursor.getString(0))
+            assertEquals(29, cursor.getInt(1))
+            assertEquals(182, cursor.getInt(2))
+            assertEquals(84.0, cursor.getDouble(3), 0.001)
+            assertEquals("STRENGTH", cursor.getString(4))
+            assertEquals("INTERMEDIATE", cursor.getString(5))
+            assertEquals(9, cursor.getInt(6))
+            assertTrue(cursor.isNull(7))
+        }
+    }
+
+    @Test
+    fun migrateAll_1To5_opensRealRoomDatabaseAndPreservesAllUserData() = runTest {
+        val dbName = "migration_1_5_full.db"
         val priorSportsJson = converters.fromSportTypeList(listOf(SportType.RUNNING))
         val dayMusclesJson = converters.fromMuscleGroupList(listOf(MuscleGroup.QUADS, MuscleGroup.CHEST))
         val sportMusclesJson = converters.fromMuscleGroupList(listOf(MuscleGroup.LATS))
@@ -386,6 +422,7 @@ class FormDatabaseMigrationTest {
                 DatabaseModule.MIGRATION_1_2,
                 DatabaseModule.MIGRATION_2_3,
                 DatabaseModule.MIGRATION_3_4,
+                DatabaseModule.MIGRATION_4_5,
             )
             .allowMainThreadQueries()
             .build()
@@ -395,6 +432,7 @@ class FormDatabaseMigrationTest {
             assertNotNull(profile)
             assertEquals("Мария", profile?.name)
             assertEquals(36, profile?.trainingExperienceMonths)
+            assertNull(profile?.avatarPath)
 
             val programs = roomDb.workoutProgramDao().getProgramsWithDaysSnapshot()
             assertEquals(1, programs.size)

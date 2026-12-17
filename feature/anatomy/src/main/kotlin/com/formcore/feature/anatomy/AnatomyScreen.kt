@@ -39,6 +39,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -58,6 +59,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.formcore.core.designsystem.FormCompactDialog
 import com.formcore.core.designsystem.FormSurfaceCard
@@ -73,10 +77,34 @@ fun AnatomyScreen(
     viewModel: AnatomyViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
     val colors = FormTheme.colors
     val density = LocalDensity.current
     val listState = rememberLazyListState()
     var cachedMapping by remember { mutableStateOf<AtlasMappingData?>(null) }
+
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val lifecycle = lifecycleOwner.lifecycle
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> viewModel.setScreenActive(true)
+                Lifecycle.Event.ON_RESUME -> {
+                    viewModel.setScreenActive(true)
+                    viewModel.refreshRecoveryNow()
+                }
+                Lifecycle.Event.ON_STOP -> viewModel.setScreenActive(false)
+                else -> Unit
+            }
+        }
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            viewModel.setScreenActive(true)
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            viewModel.setScreenActive(false)
+        }
+    }
 
     val topMuscles = remember(state.topTwoMuscles) {
         state.topTwoMuscles.filter { it.percent > 0 || it.setsCount > 0 }
@@ -251,7 +279,7 @@ fun AnatomyScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Атлас нагрузки (${state.periodShortLabelRu})",
+                        text = "Атлас восстановления (${state.periodShortLabelRu})",
                         color = colors.textSecondary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -262,7 +290,7 @@ fun AnatomyScreen(
 
                 AnatomyMapCanvas(
                     viewMode = AnatomyAtlasViewMode.DUAL,
-                    effectivePercentByRawKey = state.effectivePercentByRawKey,
+                    effectiveTintArgbByRawKey = state.effectiveTintArgbByRawKey,
                     selectedMuscleData = state.selectedMuscleData,
                     activeAnchor = state.activeAnchor,
                     isMotionReduced = state.isMotionReduced,

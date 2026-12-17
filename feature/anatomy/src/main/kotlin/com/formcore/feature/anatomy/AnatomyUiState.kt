@@ -8,6 +8,7 @@ import com.formcore.core.model.MuscleCategory
 import com.formcore.core.model.MuscleGroup
 import com.formcore.core.model.MuscleLoadHistoryItem
 import com.formcore.core.model.MusclePeriod
+import com.formcore.core.model.MuscleRecoveryStage
 import com.formcore.core.model.MuscleRecoveryStatus
 
 enum class AnatomyAtlasViewMode(val labelRu: String) {
@@ -27,6 +28,8 @@ data class AnatomyMuscleItemUi(
     val functionRu: String,
     val percent: Int,
     val status: MuscleRecoveryStatus,
+    val recoveryStage: MuscleRecoveryStage = MuscleRecoveryStage.UNTRAINED,
+    val recoveryProgress: Float = 1f,
     val recoveryTime: String,
     val setsCount: Int,
     val exerciseCount: Int,
@@ -46,6 +49,7 @@ data class AnatomyUiState(
     val period: MusclePeriod = MusclePeriod.DAYS_7,
     val viewMode: AnatomyAtlasViewMode = AnatomyAtlasViewMode.DUAL,
     val effectivePercentByRawKey: Map<String, Int> = emptyMap(),
+    val effectiveTintArgbByRawKey: Map<String, Int> = emptyMap(),
     val musclesList: List<AnatomyMuscleItemUi> = emptyList(),
     val topTwoMuscles: List<AnatomyMuscleItemUi> = emptyList(),
     val symmetry: MuscleSymmetrySummary = MuscleSymmetrySummary(

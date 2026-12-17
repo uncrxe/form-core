@@ -28,6 +28,7 @@ import com.formcore.core.domain.DateUtils
 import com.formcore.core.domain.EquipmentPreset
 import com.formcore.core.domain.FormBackupCodec
 import com.formcore.core.domain.FormBackupPayload
+import com.formcore.core.domain.ProfileAvatarStorage
 import com.formcore.core.domain.ProfileEngine
 import com.formcore.core.domain.ProfileRepository
 import com.formcore.core.domain.ProfileWorkspaceSnapshot
@@ -101,6 +102,7 @@ class DefaultProfileRepository @Inject constructor(
     private val activeWorkoutDraftDao: ActiveWorkoutDraftDao? = null,
     private val transactionRunner: DatabaseTransactionRunner = NoOpDatabaseTransactionRunner,
     private val safetyBackupGateway: DatabaseSafetyBackupGateway = NoOpDatabaseSafetyBackupGateway,
+    private val profileAvatarStorage: ProfileAvatarStorage = NoOpProfileAvatarStorage,
 ) : ProfileRepository {
 
     private val backupJson = Json {
@@ -200,6 +202,7 @@ class DefaultProfileRepository @Inject constructor(
                 streakDays = existing?.streakDays ?: profile.streakDays,
                 trainingExperienceMonths = profile.trainingExperienceMonths ?: existing?.trainingExperienceMonths,
                 priorSports = if (profile.priorSports.isNotEmpty()) profile.priorSports else (existing?.priorSports ?: emptyList()),
+                avatarPath = existing?.avatarPath ?: profile.avatarPath?.takeIf { it.isNotBlank() },
             )
             userProfileDao.upsertProfile(normalized.toEntity())
 
@@ -213,6 +216,49 @@ class DefaultProfileRepository @Inject constructor(
                 )
                 profileDetailsDao.upsertFitnessParameters(syncedParams.toEntity())
             }
+        }
+    }
+
+    override suspend fun updateProfileAvatarFromUri(sourceUri: String): Result<String> = runCatching {
+        val newPath = profileAvatarStorage.saveProcessedAvatarFromUri(sourceUri).getOrThrow()
+        var previousPath: String? = null
+        try {
+            transactionRunner.runInTransaction {
+                val existing = userProfileDao.observeProfile().firstOrNull()?.toDomain()
+                previousPath = existing?.avatarPath
+                val updated = (existing ?: UserProfile()).copy(avatarPath = newPath)
+                userProfileDao.upsertProfile(updated.toEntity())
+            }
+        } catch (ce: CancellationException) {
+            withContext(NonCancellable) {
+                profileAvatarStorage.deleteAvatarFile(newPath)
+            }
+            throw ce
+        } catch (err: Throwable) {
+            withContext(NonCancellable) {
+                profileAvatarStorage.deleteAvatarFile(newPath)
+            }
+            throw err
+        }
+        val oldPath = previousPath
+        if (!oldPath.isNullOrBlank() && oldPath != newPath) {
+            runCatching { profileAvatarStorage.deleteAvatarFile(oldPath) }
+        }
+        newPath
+    }
+
+    override suspend fun removeProfileAvatar(): Result<Unit> = runCatching {
+        var previousPath: String? = null
+        transactionRunner.runInTransaction {
+            val existing = userProfileDao.observeProfile().firstOrNull()?.toDomain()
+            previousPath = existing?.avatarPath
+            if (existing != null && !existing.avatarPath.isNullOrBlank()) {
+                userProfileDao.upsertProfile(existing.copy(avatarPath = null).toEntity())
+            }
+        }
+        val oldPath = previousPath
+        if (!oldPath.isNullOrBlank()) {
+            runCatching { profileAvatarStorage.deleteAvatarFile(oldPath) }
         }
     }
 
@@ -361,7 +407,12 @@ class DefaultProfileRepository @Inject constructor(
     private suspend fun replaceRoomFromPayload(payload: FormBackupPayload, nowMs: Long) {
         databaseResetGateway.clearAllTables()
 
-        payload.userProfile?.let { userProfileDao.upsertProfile(it.toEntity()) }
+        payload.userProfile?.let { importedProfile ->
+            val sanitizedAvatar = importedProfile.avatarPath?.takeIf { path ->
+                profileAvatarStorage.isReadableAvatarFile(path)
+            }
+            userProfileDao.upsertProfile(importedProfile.copy(avatarPath = sanitizedAvatar).toEntity())
+        }
         payload.userParameters?.let { profileDetailsDao.upsertFitnessParameters(it.toEntity()) }
 
         val mergedEquipment = ProfileEngine.mergeEquipmentWithDefaults(payload.equipmentList)
@@ -530,6 +581,14 @@ class DefaultProfileRepository @Inject constructor(
                 throw err
             }
 
+            val restoredAvatarPath = payload.userProfile?.avatarPath?.takeIf { path ->
+                profileAvatarStorage.isReadableAvatarFile(path)
+            }
+            val oldAvatarPath = preImportPayload.userProfile?.avatarPath
+            if (!oldAvatarPath.isNullOrBlank() && oldAvatarPath != restoredAvatarPath) {
+                runCatching { profileAvatarStorage.deleteAvatarFile(oldAvatarPath) }
+            }
+
             runCatching { reminderCoordinator.syncScheduledReminders() }
             validated.summary
         }
@@ -542,6 +601,7 @@ class DefaultProfileRepository @Inject constructor(
                 databaseResetGateway.clearAllTables()
             }
             preferencesGateway.resetAllPreferences()
+            runCatching { profileAvatarStorage.clearAllAvatars() }
             runCatching { reminderCoordinator.cancelAllReminders() }
             Unit
         }

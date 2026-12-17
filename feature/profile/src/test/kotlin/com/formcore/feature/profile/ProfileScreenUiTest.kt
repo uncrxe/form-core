@@ -1,0 +1,191 @@
+package com.formcore.feature.profile
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.lifecycle.viewModelScope
+import com.formcore.core.designsystem.FormTheme
+import com.formcore.core.domain.BackupInspectionSummary
+import com.formcore.core.domain.EquipmentPreset
+import com.formcore.core.domain.ProfileEngine
+import com.formcore.core.domain.ProfileRepository
+import com.formcore.core.domain.ProfileWorkspaceSnapshot
+import com.formcore.core.model.AppSettings
+import com.formcore.core.model.BodyMeasurement
+import com.formcore.core.model.EquipmentItem
+import com.formcore.core.model.UserFitnessParameters
+import com.formcore.core.model.UserProfile
+import com.formcore.core.model.WellbeingCheckin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.time.LocalDate
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ProfileScreenUiTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private var activeVm: ProfileViewModel? = null
+
+    @After
+    fun tearDown() {
+        activeVm?.viewModelScope?.cancel()
+        activeVm = null
+    }
+
+    private class FakeUiProfileRepository(
+        initial: ProfileWorkspaceSnapshot = ProfileWorkspaceSnapshot(
+            userProfile = UserProfile(
+                name = "Иван",
+                age = 27,
+                heightCm = 180,
+                weightKg = 80.0,
+                fitnessGoal = "hypertrophy",
+                experienceLevel = "intermediate",
+            ),
+        ),
+    ) : ProfileRepository {
+        val flow = MutableStateFlow(initial)
+
+        override fun observeProfileWorkspace(): Flow<ProfileWorkspaceSnapshot> = flow
+        override suspend fun updateProfile(profile: UserProfile, syncToParameters: Boolean): Result<Unit> {
+            flow.value = flow.value.copy(
+                userProfile = profile.copy(avatarPath = flow.value.userProfile.avatarPath),
+            )
+            return Result.success(Unit)
+        }
+
+        override suspend fun updateProfileAvatarFromUri(sourceUri: String): Result<String> {
+            val path = "/tmp/fake_avatar.jpg"
+            flow.value = flow.value.copy(userProfile = flow.value.userProfile.copy(avatarPath = path))
+            return Result.success(path)
+        }
+
+        override suspend fun removeProfileAvatar(): Result<Unit> {
+            flow.value = flow.value.copy(userProfile = flow.value.userProfile.copy(avatarPath = null))
+            return Result.success(Unit)
+        }
+
+        override suspend fun saveUserParameters(params: UserFitnessParameters): Result<Unit> = Result.success(Unit)
+        override suspend fun saveEquipmentList(items: List<EquipmentItem>): Result<Unit> = Result.success(Unit)
+        override suspend fun applyEquipmentPreset(preset: EquipmentPreset): Result<List<EquipmentItem>> =
+            Result.success(ProfileEngine.applyEquipmentPreset(flow.value.equipmentList, preset))
+        override suspend fun updateSettings(transform: (AppSettings) -> AppSettings): Result<Unit> = Result.success(Unit)
+        override suspend fun saveBodyMeasurement(measurement: BodyMeasurement): Result<BodyMeasurement> =
+            Result.success(measurement)
+        override suspend fun saveWellbeingCheckin(checkin: WellbeingCheckin): Result<WellbeingCheckin> =
+            Result.success(checkin)
+        override suspend fun exportBackupJson(): Result<String> = Result.success("{}")
+        override suspend fun inspectBackupJson(rawJson: String): Result<BackupInspectionSummary> =
+            Result.failure(UnsupportedOperationException())
+        override suspend fun importBackupJson(rawJson: String): Result<BackupInspectionSummary> =
+            Result.failure(UnsupportedOperationException())
+        override suspend fun resetAllData(): Result<Unit> = Result.success(Unit)
+    }
+
+    private fun createVm(repo: FakeUiProfileRepository): ProfileViewModel =
+        ProfileViewModel(
+            useCases = ProfileUseCases(repo),
+            computeDispatcher = Dispatchers.Unconfined,
+        ).apply {
+            nowProvider = { LocalDate.of(2026, 11, 25) }
+            activeVm = this
+        }
+
+    @Test
+    fun topBarShowsSettingsIconWithoutEditButton_andDuplicateSettingsCardIsRemoved() {
+        val repo = FakeUiProfileRepository()
+        val vm = createVm(repo)
+
+        composeRule.setContent {
+            FormTheme {
+                ProfileScreen(viewModel = vm)
+            }
+        }
+
+        composeRule.onNodeWithText("Изменить").assertDoesNotExist()
+        composeRule.onNodeWithText("Настройки приложения").assertDoesNotExist()
+        composeRule.onNodeWithTag("profile_settings_btn").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Настройки").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("profile_settings_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Настройки приложения").assertIsDisplayed()
+    }
+
+    @Test
+    fun clickingProfileBioCardOpensEditSheet_andClickingAvatarOpensAvatarMenuIndependently() {
+        val repo = FakeUiProfileRepository()
+        val vm = createVm(repo)
+
+        composeRule.setContent {
+            FormTheme {
+                ProfileScreen(viewModel = vm)
+            }
+        }
+
+        // 1. Tapping avatar opens avatar picker dialog, NOT EditProfileSheet
+        composeRule.onNodeWithTag("profile_avatar_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Фото профиля").assertIsDisplayed()
+        composeRule.onNodeWithTag("avatar_choose_photo_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("avatar_delete_photo_btn").assertDoesNotExist()
+        composeRule.onNodeWithText("Редактирование профиля").assertDoesNotExist()
+
+        // Dismiss avatar menu
+        composeRule.onNodeWithText("Отмена").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Фото профиля").assertDoesNotExist()
+
+        // 2. Tapping profile header card opens EditProfileSheet
+        composeRule.onNodeWithTag("profile_edit_card").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Редактирование профиля").assertIsDisplayed()
+    }
+
+    @Test
+    fun avatarDialogShowsDeleteWhenAvatarExistsAndFallsBackGracefullyOnMissingFile() {
+        val repo = FakeUiProfileRepository(
+            initial = ProfileWorkspaceSnapshot(
+                userProfile = UserProfile(
+                    name = "Иван",
+                    avatarPath = "/nonexistent/corrupt/avatar.jpg",
+                ),
+            ),
+        )
+        val vm = createVm(repo)
+
+        composeRule.setContent {
+            FormTheme {
+                ProfileScreen(viewModel = vm)
+            }
+        }
+
+        // Missing file falls back smoothly to standard brand logo without crashing
+        composeRule.onNodeWithContentDescription("Логотип form core").assertIsDisplayed()
+
+        // Opening avatar dialog shows Delete option and clears avatarPath
+        composeRule.onNodeWithTag("profile_avatar_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("avatar_delete_photo_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("avatar_delete_photo_btn").performClick()
+        composeRule.waitForIdle()
+
+        assertNull(repo.flow.value.userProfile.avatarPath)
+        composeRule.onNodeWithText("Фото профиля").assertDoesNotExist()
+    }
+}

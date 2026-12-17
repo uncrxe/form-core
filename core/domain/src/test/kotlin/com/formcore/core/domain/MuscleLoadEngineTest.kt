@@ -492,4 +492,46 @@ class MuscleLoadEngineTest {
         assertEquals(1000, activeSymmetry.leftTonnageKg + activeSymmetry.rightTonnageKg)
         assertFalse(activeSymmetry.diffPercentText == "0.0")
     }
+
+    @Test
+    fun `repeat training load restarts recovery from latest timestamp and updates effective tint`() {
+        val ex = WorkoutExercise(
+            id = "e1",
+            exerciseId = "bench",
+            name = "Жим лёжа",
+            targetMuscle = MuscleGroup.CHEST_MID,
+            sets = listOf(ExerciseSet(setNumber = 1, weightKg = 80.0, reps = 10, completed = true)),
+        )
+        val firstSession = makeSession(
+            id = "s_first",
+            date = "2026-11-23",
+            completedAt = nowMs - 40L * 3_600_000L,
+            exercises = listOf(ex),
+        )
+        val repeatSession = makeSession(
+            id = "s_repeat",
+            date = "2026-11-25",
+            completedAt = nowMs - 1_800_000L, // 30 minutes ago
+            exercises = listOf(ex),
+        )
+
+        val stats = MuscleLoadEngine.calculateMuscleStats(
+            workoutSessions = listOf(firstSession, repeatSession),
+            sportSessions = emptyList(),
+            userProfile = null,
+            period = MusclePeriod.DAYS_7,
+            today = today,
+            nowMs = nowMs,
+            zoneId = zone,
+        )
+
+        val chestMid = stats.getValue(MuscleGroup.CHEST_MID)
+        assertEquals(nowMs - 1_800_000L, chestMid.lastLoadTimestampMs)
+        assertEquals(MuscleRecoveryStatus.FATIGUED, chestMid.status)
+        assertTrue(chestMid.recoveryProgress < 0.05f)
+        assertNotNull(MuscleLoadEngine.getEffectiveMuscleRecoveryTintArgb(MuscleGroup.CHEST_MID, stats))
+        assertNotNull(MuscleLoadEngine.getEffectiveMuscleRecoveryTintArgb(MuscleGroup.CHEST, stats))
+        assertNull(MuscleLoadEngine.getEffectiveMuscleRecoveryTintArgb(MuscleGroup.CHEST_LOWER, stats))
+        assertNull(MuscleLoadEngine.getEffectiveMuscleRecoveryTintArgb(MuscleGroup.BICEPS, stats))
+    }
 }

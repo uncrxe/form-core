@@ -60,6 +60,8 @@ class ProfileBackupUiTest {
 
         override fun observeProfileWorkspace(): Flow<ProfileWorkspaceSnapshot> = flow
         override suspend fun updateProfile(profile: UserProfile, syncToParameters: Boolean): Result<Unit> = Result.success(Unit)
+        override suspend fun updateProfileAvatarFromUri(sourceUri: String): Result<String> = Result.success("")
+        override suspend fun removeProfileAvatar(): Result<Unit> = Result.success(Unit)
         override suspend fun saveUserParameters(params: UserFitnessParameters): Result<Unit> = Result.success(Unit)
         override suspend fun saveEquipmentList(items: List<EquipmentItem>): Result<Unit> = Result.success(Unit)
         override suspend fun applyEquipmentPreset(preset: EquipmentPreset): Result<List<EquipmentItem>> =
@@ -87,15 +89,15 @@ class ProfileBackupUiTest {
                     customExercises = cur.customExercises,
                     appSettings = cur.settings,
                 ),
-                dbSchemaVersion = 4,
+                dbSchemaVersion = 5,
             )
         }
 
         override suspend fun inspectBackupJson(rawJson: String): Result<BackupInspectionSummary> =
-            FormBackupCodec.decodeAndValidate(rawJson, maxSupportedDbSchemaVersion = 4).map { it.summary }
+            FormBackupCodec.decodeAndValidate(rawJson, maxSupportedDbSchemaVersion = 5).map { it.summary }
 
         override suspend fun importBackupJson(rawJson: String): Result<BackupInspectionSummary> = runCatching {
-            val decoded = FormBackupCodec.decodeAndValidate(rawJson, maxSupportedDbSchemaVersion = 4).getOrThrow()
+            val decoded = FormBackupCodec.decodeAndValidate(rawJson, maxSupportedDbSchemaVersion = 5).getOrThrow()
             val payload = decoded.envelope.payload
             flow.value = ProfileWorkspaceSnapshot(
                 userProfile = payload.userProfile ?: UserProfile(),
@@ -176,7 +178,7 @@ class ProfileBackupUiTest {
                     ),
                 ),
             ),
-            dbSchemaVersion = 4,
+            dbSchemaVersion = 5,
             exportedAtMs = 1_732_500_000_000L,
         )
 

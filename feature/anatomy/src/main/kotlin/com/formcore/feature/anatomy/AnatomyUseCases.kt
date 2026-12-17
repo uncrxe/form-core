@@ -3,6 +3,7 @@ package com.formcore.feature.anatomy
 import com.formcore.core.domain.AnatomyRepository
 import com.formcore.core.domain.AnatomySnapshot
 import com.formcore.core.domain.MuscleLoadEngine
+import com.formcore.core.domain.MuscleRecoveryState
 import com.formcore.core.domain.MuscleSymmetrySummary
 import com.formcore.core.domain.SettingsRepository
 import com.formcore.core.model.AnimationMode
@@ -11,9 +12,11 @@ import com.formcore.core.model.MuscleDefinitions
 import com.formcore.core.model.MuscleGroup
 import com.formcore.core.model.MuscleLoadStats
 import com.formcore.core.model.MusclePeriod
+import com.formcore.core.model.MuscleRecoveryStage
 import com.formcore.core.model.MuscleRecoveryStatus
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
 
 internal data class AnatomyControls(
@@ -29,12 +32,18 @@ internal data class AnatomyControls(
 internal data class AnatomyDomainComputed(
     val period: MusclePeriod,
     val effectivePercentByRawKey: Map<String, Int>,
+    val effectiveTintArgbByRawKey: Map<String, Int>,
     val musclesList: List<AnatomyMuscleItemUi>,
     val topTwoMuscles: List<AnatomyMuscleItemUi>,
     val muscleIdsSet: Set<String>,
     val symmetry: MuscleSymmetrySummary,
     val hasActiveReset: Boolean,
     val isMotionReduced: Boolean,
+)
+
+internal data class AnatomyDomainTickResult(
+    val domain: AnatomyDomainComputed,
+    val activeRecoveryStates: List<MuscleRecoveryState>,
 )
 
 class AnatomyUseCases @Inject constructor(
@@ -45,13 +54,14 @@ class AnatomyUseCases @Inject constructor(
 
     fun observeSettings(): Flow<AppSettings> = settingsRepository.observeSettings()
 
-    internal fun computeDomainState(
+    internal fun computeDomainStateWithRecoveryMeta(
         snapshot: AnatomySnapshot,
         settings: AppSettings,
         period: MusclePeriod,
         today: LocalDate,
         nowMs: Long,
-    ): AnatomyDomainComputed {
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): AnatomyDomainTickResult {
         val muscleStats = MuscleLoadEngine.calculateMuscleStats(
             workoutSessions = snapshot.workoutSessions,
             sportSessions = snapshot.sportSessions,
@@ -61,6 +71,7 @@ class AnatomyUseCases @Inject constructor(
             resetTimeMs = snapshot.anatomyResetTimeMs,
             today = today,
             nowMs = nowMs,
+            zoneId = zoneId,
         )
 
         val effectivePercentByRawKey = buildMap {
@@ -68,6 +79,16 @@ class AnatomyUseCases @Inject constructor(
                 put(mg.rawKey, MuscleLoadEngine.getEffectiveMusclePercent(mg, muscleStats))
             }
         }
+
+        val effectiveTintArgbByRawKey = buildMap {
+            MuscleGroup.entries.forEach { mg ->
+                MuscleLoadEngine.getEffectiveMuscleRecoveryTintArgb(mg, muscleStats)?.let { argb ->
+                    put(mg.rawKey, argb)
+                }
+            }
+        }
+
+        val activeRecoveryStates = mutableListOf<MuscleRecoveryState>()
 
         val musclesList = MuscleDefinitions.CANONICAL_ANATOMY_MUSCLES.map { key ->
             val info = MuscleDefinitions.of(key)
@@ -79,11 +100,30 @@ class AnatomyUseCases @Inject constructor(
                 recentWorkoutsCount = 0,
                 exerciseCount = 0,
                 setsCount = 0,
-                recoveryTime = "Готов",
+                recoveryTime = "Готова",
                 status = MuscleRecoveryStatus.RECOVERED,
                 history = emptyList(),
                 hasData = false,
+                recoveryProgress = 1f,
+                recoveryStage = MuscleRecoveryStage.UNTRAINED,
             )
+
+            if (stat.hasData &&
+                (stat.recoveryStage == MuscleRecoveryStage.FATIGUED ||
+                    stat.recoveryStage == MuscleRecoveryStage.RECOVERING) &&
+                stat.remainingRecoveryMs > 0L
+            ) {
+                activeRecoveryStates.add(
+                    MuscleRecoveryState(
+                        stage = stat.recoveryStage,
+                        progress = stat.recoveryProgress,
+                        lastLoadTimestampMs = stat.lastLoadTimestampMs,
+                        recoveryDurationMs = stat.recoveryDurationMs,
+                        elapsedMs = (stat.recoveryDurationMs - stat.remainingRecoveryMs).coerceAtLeast(0L),
+                        remainingMs = stat.remainingRecoveryMs,
+                    ),
+                )
+            }
 
             val lastTrainedRaw = MuscleLoadEngine.getMuscleLastTrainedDate(
                 muscleKey = key,
@@ -98,6 +138,8 @@ class AnatomyUseCases @Inject constructor(
                 status = stat.status,
                 history = stat.history,
                 muscleKey = key,
+                hasData = stat.hasData,
+                recoveryProgress = stat.recoveryProgress,
             )
 
             AnatomyMuscleItemUi(
@@ -110,7 +152,9 @@ class AnatomyUseCases @Inject constructor(
                 functionRu = info.functionRu,
                 percent = stat.percent,
                 status = stat.status,
-                recoveryTime = stat.recoveryTime ?: "Готов",
+                recoveryStage = stat.recoveryStage,
+                recoveryProgress = stat.recoveryProgress,
+                recoveryTime = stat.recoveryTime ?: "Готова",
                 setsCount = stat.setsCount,
                 exerciseCount = stat.exerciseCount,
                 weeklyTonnageKg = stat.weeklyTonnageKg,
@@ -135,13 +179,15 @@ class AnatomyUseCases @Inject constructor(
             period = period,
             resetTimeMs = snapshot.anatomyResetTimeMs,
             today = today,
+            zoneId = zoneId,
         )
 
         val isMotionReduced = settings.reducedMotion || settings.animationMode == AnimationMode.OFF
 
-        return AnatomyDomainComputed(
+        val domain = AnatomyDomainComputed(
             period = period,
             effectivePercentByRawKey = effectivePercentByRawKey,
+            effectiveTintArgbByRawKey = effectiveTintArgbByRawKey,
             musclesList = musclesList,
             topTwoMuscles = musclesList.take(2),
             muscleIdsSet = musclesList.mapTo(HashSet(musclesList.size)) { it.key.rawKey },
@@ -149,7 +195,27 @@ class AnatomyUseCases @Inject constructor(
             hasActiveReset = (snapshot.anatomyResetTimeMs ?: 0L) > 0L,
             isMotionReduced = isMotionReduced,
         )
+        return AnatomyDomainTickResult(
+            domain = domain,
+            activeRecoveryStates = activeRecoveryStates,
+        )
     }
+
+    internal fun computeDomainState(
+        snapshot: AnatomySnapshot,
+        settings: AppSettings,
+        period: MusclePeriod,
+        today: LocalDate,
+        nowMs: Long,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): AnatomyDomainComputed = computeDomainStateWithRecoveryMeta(
+        snapshot = snapshot,
+        settings = settings,
+        period = period,
+        today = today,
+        nowMs = nowMs,
+        zoneId = zoneId,
+    ).domain
 
     internal fun assembleUiState(
         domain: AnatomyDomainComputed,
@@ -182,6 +248,7 @@ class AnatomyUseCases @Inject constructor(
             period = domain.period,
             viewMode = ctrl.viewMode,
             effectivePercentByRawKey = domain.effectivePercentByRawKey,
+            effectiveTintArgbByRawKey = domain.effectiveTintArgbByRawKey,
             musclesList = domain.musclesList,
             topTwoMuscles = domain.topTwoMuscles,
             symmetry = domain.symmetry,

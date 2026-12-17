@@ -119,13 +119,13 @@ private val DefaultDarkAnatomyColors = FormAnatomyColors(
         ),
     ),
     legendGradientColors = listOf(
-        Color(0xFF1A2528),
-        Color(0xFF4B7862),
-        Color(0xFF58C995),
-        Color(0xFF2CE89B),
-        Color(0xFF00FFA3),
+        Color(0xFFEF4444),
+        Color(0xFFF97316),
+        Color(0xFFF59E0B),
+        Color(0xFF4ADE80),
+        Color(0xFF10B981),
     ),
-    legendMaxLabelColor = Color(0xFF00FFA3),
+    legendMaxLabelColor = Color(0xFF10B981),
 )
 
 private fun formAnatomyColors(
@@ -195,13 +195,13 @@ private fun formAnatomyColors(
                 ),
             ),
             legendGradientColors = listOf(
-                Color(0xFF241E16),
-                Color(0xFF785B32),
-                Color(0xFFD97706),
+                Color(0xFFEF4444),
+                Color(0xFFF97316),
                 Color(0xFFF59E0B),
-                Color(0xFFFBBF24),
+                Color(0xFF4ADE80),
+                Color(0xFF10B981),
             ),
-            legendMaxLabelColor = Color(0xFFFBBF24),
+            legendMaxLabelColor = Color(0xFF10B981),
         )
     }
 
@@ -286,12 +286,13 @@ private fun formAnatomyColors(
             ),
         ),
         legendGradientColors = listOf(
-            Color(0xFFD5E1DD),
-            soft.copy(alpha = 0.55f),
-            soft,
-            primary,
+            Color(0xFFEF4444),
+            Color(0xFFF97316),
+            Color(0xFFF59E0B),
+            Color(0xFF4ADE80),
+            Color(0xFF10B981),
         ),
-        legendMaxLabelColor = primary,
+        legendMaxLabelColor = Color(0xFF059669),
     )
 }
 

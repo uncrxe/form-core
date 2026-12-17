@@ -40,6 +40,7 @@ data class UserProfileEntity(
     val streakDays: Int,
     val trainingExperienceMonths: Int?,
     val priorSports: List<SportType>,
+    val avatarPath: String? = null,
 )
 
 @Entity(tableName = "user_fitness_parameters")

@@ -24,6 +24,7 @@ fun UserProfileEntity.toDomain(): UserProfile = UserProfile(
     streakDays = streakDays,
     trainingExperienceMonths = trainingExperienceMonths,
     priorSports = priorSports,
+    avatarPath = avatarPath,
 )
 
 fun UserProfile.toEntity(): UserProfileEntity = UserProfileEntity(
@@ -37,6 +38,7 @@ fun UserProfile.toEntity(): UserProfileEntity = UserProfileEntity(
     streakDays = streakDays,
     trainingExperienceMonths = trainingExperienceMonths,
     priorSports = priorSports,
+    avatarPath = avatarPath,
 )
 
 fun ProgramDayEntity.toDomain(): ProgramWorkoutDay = ProgramWorkoutDay(

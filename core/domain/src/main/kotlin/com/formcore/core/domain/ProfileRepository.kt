@@ -17,7 +17,7 @@ import com.formcore.core.model.WorkoutSession
 import kotlinx.coroutines.flow.Flow
 
 data class StorageHealthSummary(
-    val schemaVersion: Int = 4,
+    val schemaVersion: Int = 5,
     val workoutSessionsCount: Int = 0,
     val programsCount: Int = 0,
     val sportSessionsCount: Int = 0,
@@ -45,6 +45,8 @@ data class ProfileWorkspaceSnapshot(
 interface ProfileRepository {
     fun observeProfileWorkspace(): Flow<ProfileWorkspaceSnapshot>
     suspend fun updateProfile(profile: UserProfile, syncToParameters: Boolean = true): Result<Unit>
+    suspend fun updateProfileAvatarFromUri(sourceUri: String): Result<String>
+    suspend fun removeProfileAvatar(): Result<Unit>
     suspend fun saveUserParameters(params: UserFitnessParameters): Result<Unit>
     suspend fun saveEquipmentList(items: List<EquipmentItem>): Result<Unit>
     suspend fun applyEquipmentPreset(preset: EquipmentPreset): Result<List<EquipmentItem>>

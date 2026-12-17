@@ -82,6 +82,8 @@ data class ProfileUiState(
     val isWellbeingSheetOpen: Boolean = false,
     val isResetConfirmOpen: Boolean = false,
     val isReopenOnboardingConfirmOpen: Boolean = false,
+    val isAvatarMenuOpen: Boolean = false,
+    val isAvatarUpdating: Boolean = false,
     val isBackupBusy: Boolean = false,
     val pendingBackupImport: PendingBackupImport? = null,
     val statusNotice: ProfileNotice? = null,

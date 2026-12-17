@@ -68,6 +68,8 @@ import com.formcore.core.designsystem.ShimmerBox
 import com.formcore.core.designsystem.allowsFullMotion
 import com.formcore.core.designsystem.isOff
 import com.formcore.core.designsystem.rememberIsLifecycleStarted
+import com.formcore.core.domain.MuscleStateTone
+import com.formcore.core.model.MuscleRecoveryStage
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.min
@@ -77,7 +79,7 @@ import kotlin.math.sin
 @Composable
 fun AnatomyMapCanvas(
     viewMode: AnatomyAtlasViewMode,
-    effectivePercentByRawKey: Map<String, Int>,
+    effectiveTintArgbByRawKey: Map<String, Int>,
     selectedMuscleData: AnatomyMuscleItemUi?,
     activeAnchor: AtlasAnchor?,
     isMotionReduced: Boolean,
@@ -94,6 +96,8 @@ fun AnatomyMapCanvas(
 
     var loadedAssets by remember { mutableStateOf<LoadedAtlasAssets?>(null) }
     var highlightBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var previousHighlightBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    val overlayCrossfade = remember { Animatable(1f) }
     var loadError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
@@ -106,12 +110,27 @@ fun AnatomyMapCanvas(
         }
     }
 
-    LaunchedEffect(loadedAssets, effectivePercentByRawKey) {
+    LaunchedEffect(loadedAssets, effectiveTintArgbByRawKey) {
         val assets = loadedAssets ?: return@LaunchedEffect
-        highlightBitmap = AnatomyAtlasAssetLoader.buildHighlightOverlayBitmap(
+        val nextBitmap = AnatomyAtlasAssetLoader.buildHighlightOverlayBitmap(
             assets = assets,
-            effectivePercentByRawKey = effectivePercentByRawKey,
+            effectiveTintArgbByRawKey = effectiveTintArgbByRawKey,
         )
+        val current = highlightBitmap
+        if (!effectiveReduced && current != null && nextBitmap != null) {
+            previousHighlightBitmap = current
+            highlightBitmap = nextBitmap
+            overlayCrossfade.snapTo(0f)
+            overlayCrossfade.animateTo(
+                targetValue = 1f,
+                animationSpec = FormMotion.enterTween(FormMotion.DURATION_NORMAL_MS),
+            )
+            previousHighlightBitmap = null
+        } else {
+            previousHighlightBitmap = null
+            highlightBitmap = nextBitmap
+            overlayCrossfade.snapTo(1f)
+        }
     }
 
     val overlayAlphaState = animateFloatAsState(
@@ -323,6 +342,7 @@ fun AnatomyMapCanvas(
                             canvasHeightPx,
                             colors.textPrimary,
                             colors.mintPrimary,
+                            colors.anatomy,
                             density,
                         ) {
                             val selected = selectedMuscleData ?: return@remember null
@@ -366,6 +386,18 @@ fun AnatomyMapCanvas(
                                 elbowClearancePx = elbowClearance,
                             )
 
+                            val calloutAccentColor = if (selected.stateTone == MuscleStateTone.NEUTRAL) {
+                                colors.mintPrimary
+                            } else {
+                                colors.anatomy.badgeColorsFor(selected.stateTone).textColor
+                            }
+                            val subText = when (selected.recoveryStage) {
+                                MuscleRecoveryStage.FATIGUED,
+                                MuscleRecoveryStage.RECOVERING -> "${selected.recoveryTime} • ${selected.displayStatus}"
+                                MuscleRecoveryStage.RECOVERED -> "${selected.percent}% • ${selected.displayStatus}"
+                                MuscleRecoveryStage.UNTRAINED -> selected.displayStatus
+                            }
+
                             val titleLayout = textMeasurer.measure(
                                 text = selected.nameRu,
                                 style = TextStyle(
@@ -378,9 +410,9 @@ fun AnatomyMapCanvas(
                                 constraints = Constraints(maxWidth = maxTextWidth),
                             )
                             val subLayout = textMeasurer.measure(
-                                text = "${selected.percent}% • ${selected.displayStatus}",
+                                text = subText,
                                 style = TextStyle(
-                                    color = colors.mintPrimary,
+                                    color = calloutAccentColor,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                 ),
@@ -391,6 +423,7 @@ fun AnatomyMapCanvas(
 
                             PreparedCallout(
                                 layout = layout,
+                                accentColor = calloutAccentColor,
                                 calloutWidthPx = calloutWidthPx,
                                 calloutHeightPx = calloutHeightPx,
                                 padH = padH,
@@ -439,17 +472,35 @@ fun AnatomyMapCanvas(
                                 filterQuality = FilterQuality.Low,
                             )
 
+                            val crossfade = overlayCrossfade.value.coerceIn(0f, 1f)
+                            previousHighlightBitmap?.let { prevOverlay ->
+                                val prevAlpha = (1f - crossfade) * overlayAlphaState.value
+                                if (prevAlpha > 0.01f) {
+                                    drawImage(
+                                        image = prevOverlay,
+                                        srcOffset = srcOffset,
+                                        srcSize = srcSize,
+                                        dstOffset = IntOffset.Zero,
+                                        dstSize = dstSize,
+                                        alpha = prevAlpha,
+                                        filterQuality = FilterQuality.Low,
+                                    )
+                                }
+                            }
+
                             highlightBitmap?.let { overlay ->
-                                val overlayAlpha = overlayAlphaState.value
-                                drawImage(
-                                    image = overlay,
-                                    srcOffset = srcOffset,
-                                    srcSize = srcSize,
-                                    dstOffset = IntOffset.Zero,
-                                    dstSize = dstSize,
-                                    alpha = overlayAlpha,
-                                    filterQuality = FilterQuality.Low,
-                                )
+                                val overlayAlpha = overlayAlphaState.value * crossfade
+                                if (overlayAlpha > 0.01f) {
+                                    drawImage(
+                                        image = overlay,
+                                        srcOffset = srcOffset,
+                                        srcSize = srcSize,
+                                        dstOffset = IntOffset.Zero,
+                                        dstSize = dstSize,
+                                        alpha = overlayAlpha,
+                                        filterQuality = FilterQuality.Low,
+                                    )
+                                }
                             }
 
                             preparedCallout?.let { callout ->
@@ -461,25 +512,25 @@ fun AnatomyMapCanvas(
                                 val lineStartX = layout.lineStartX
                                 val lineStartY = layout.lineStartY
                                 val elbowX = layout.elbowX
-                                val mintColor = colors.mintPrimary
+                                val accentColor = callout.accentColor
 
                                 val cProg = calloutProgress.value.coerceIn(0f, 1f)
                                 val haloPulseProgress = haloPulseState?.value ?: 0.5f
                                 val haloRadius = (14.dp + (haloPulseProgress * 4f).dp).toPx()
                                 val haloAlpha = 0.16f + haloPulseProgress * 0.14f
                                 drawCircle(
-                                    color = mintColor.copy(alpha = haloAlpha),
+                                    color = accentColor.copy(alpha = haloAlpha),
                                     radius = haloRadius,
                                     center = Offset(ax, ay),
                                 )
                                 drawCircle(
-                                    color = mintColor.copy(alpha = 0.95f),
+                                    color = accentColor.copy(alpha = 0.95f),
                                     radius = 9.dp.toPx(),
                                     center = Offset(ax, ay),
                                     style = dashStrokeStyle,
                                 )
                                 drawCircle(
-                                    color = mintColor,
+                                    color = accentColor,
                                     radius = 4.dp.toPx(),
                                     center = Offset(ax, ay),
                                 )
@@ -491,7 +542,7 @@ fun AnatomyMapCanvas(
                                     leaderPath.lineTo(ax, ay)
                                     drawPath(
                                         path = leaderPath,
-                                        color = mintColor.copy(alpha = cProg),
+                                        color = accentColor.copy(alpha = cProg),
                                         style = leaderStrokeStyle,
                                     )
 
@@ -509,7 +560,7 @@ fun AnatomyMapCanvas(
                                         ay - arrowLen * sin(angle + arrowSpread),
                                     )
                                     arrowPath.close()
-                                    drawPath(path = arrowPath, color = mintColor.copy(alpha = cProg))
+                                    drawPath(path = arrowPath, color = accentColor.copy(alpha = cProg))
 
                                     val calloutRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx())
                                     drawRoundRect(
@@ -519,7 +570,7 @@ fun AnatomyMapCanvas(
                                         cornerRadius = calloutRadius,
                                     )
                                     drawRoundRect(
-                                        color = mintColor.copy(alpha = cProg),
+                                        color = accentColor.copy(alpha = cProg),
                                         topLeft = Offset(calloutX, calloutY),
                                         size = Size(callout.calloutWidthPx, callout.calloutHeightPx),
                                         cornerRadius = calloutRadius,
@@ -534,7 +585,7 @@ fun AnatomyMapCanvas(
                                     )
                                     drawText(
                                         textLayoutResult = callout.subLayout,
-                                        color = mintColor,
+                                        color = accentColor,
                                         topLeft = Offset(calloutX + callout.padH, calloutY + callout.subOffsetY),
                                         alpha = cProg,
                                     )
@@ -546,7 +597,8 @@ fun AnatomyMapCanvas(
             }
         }
 
-        // Intensity Legend Bar
+        // Recovery Legend Bar (matches map tint scale: Fatigued -> Recovering -> Ready)
+        val fatiguedLabelColor = colors.anatomy.badgeColorsFor(MuscleStateTone.DANGER).textColor
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -555,8 +607,8 @@ fun AnatomyMapCanvas(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = "0%",
-                color = colors.textSecondary,
+                text = "Утомлена",
+                color = fatiguedLabelColor,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -572,7 +624,7 @@ fun AnatomyMapCanvas(
                     ),
             )
             Text(
-                text = "100%+",
+                text = "Готова",
                 color = colors.anatomy.legendMaxLabelColor,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
@@ -583,6 +635,7 @@ fun AnatomyMapCanvas(
 
 private data class PreparedCallout(
     val layout: AnatomyAtlasGeometry.AtlasCalloutLayout,
+    val accentColor: androidx.compose.ui.graphics.Color,
     val calloutWidthPx: Float,
     val calloutHeightPx: Float,
     val padH: Float,

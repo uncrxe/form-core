@@ -4,13 +4,18 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.formcore.core.domain.AnatomyRepository
 import com.formcore.core.domain.DateUtils
+import com.formcore.core.domain.MuscleRecoveryCalculator
 import com.formcore.core.domain.SettingsRepository
+import com.formcore.core.domain.SystemTimeProvider
+import com.formcore.core.domain.TimeProvider
 import com.formcore.core.model.MuscleGroup
 import com.formcore.core.model.MusclePeriod
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,12 +23,14 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Collections
 import javax.inject.Inject
 import kotlin.math.hypot
@@ -31,14 +38,17 @@ import kotlin.math.hypot
 @HiltViewModel
 class AnatomyViewModel private constructor(
     private val useCases: AnatomyUseCases,
+    private val timeProvider: TimeProvider,
     private val computeDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
     @Inject
     constructor(
         useCases: AnatomyUseCases,
+        timeProvider: TimeProvider,
     ) : this(
         useCases = useCases,
+        timeProvider = timeProvider,
         computeDispatcher = Dispatchers.Default,
     )
 
@@ -46,24 +56,21 @@ class AnatomyViewModel private constructor(
         anatomyRepository: AnatomyRepository,
         settingsRepository: SettingsRepository,
         computeDispatcher: CoroutineDispatcher,
+        timeProvider: TimeProvider = SystemTimeProvider,
     ) : this(
         useCases = AnatomyUseCases(anatomyRepository, settingsRepository),
+        timeProvider = timeProvider,
         computeDispatcher = computeDispatcher,
     )
 
-    internal var nowProvider: () -> LocalDate = { LocalDate.now() }
-    internal var nowMsProvider: () -> Long = { System.currentTimeMillis() }
-
-    private val localDateFlow: Flow<LocalDate> = flow {
-        while (true) {
-            emit(nowProvider())
-            val waitMs = DateUtils.millisUntilNextLocalMidnight(nowMsProvider()).coerceAtLeast(1_000L)
-            delay(waitMs)
-        }
-    }.distinctUntilChanged()
+    internal var nowProvider: () -> LocalDate = { timeProvider.currentLocalDate() }
+    internal var nowMsProvider: () -> Long = { timeProvider.currentTimeMillis() }
+    internal var zoneIdProvider: () -> ZoneId = { timeProvider.currentZoneId() }
 
     private val selectedPeriod = MutableStateFlow(MusclePeriod.DAYS_7)
     private val controls = MutableStateFlow(AnatomyControls())
+    private val isScreenActive = MutableStateFlow(false)
+    private val refreshNonce = MutableStateFlow(0L)
     private val inFlightKeys = Collections.synchronizedSet(mutableSetOf<String>())
 
     private fun launchGuarded(key: String, block: suspend () -> Unit) {
@@ -79,19 +86,49 @@ class AnatomyViewModel private constructor(
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     private val domainComputedFlow: Flow<AnatomyDomainComputed> = combine(
         useCases.observeAnatomyData(),
         useCases.observeSettings(),
         selectedPeriod,
-        localDateFlow,
-    ) { snapshot, settings, period, today ->
-        useCases.computeDomainState(
+        isScreenActive,
+        refreshNonce,
+    ) { snapshot, settings, period, active, _ ->
+        Triple(Triple(snapshot, settings, period), active, Unit)
+    }.transformLatest { (inputs, active, _) ->
+        val (snapshot, settings, period) = inputs
+        var tickResult = useCases.computeDomainStateWithRecoveryMeta(
             snapshot = snapshot,
             settings = settings,
             period = period,
-            today = today,
+            today = nowProvider(),
             nowMs = nowMsProvider(),
+            zoneId = zoneIdProvider(),
         )
+        emit(tickResult.domain)
+
+        if (!active) return@transformLatest
+
+        while (currentCoroutineContext().isActive) {
+            val recoveryWait = MuscleRecoveryCalculator.computeNextTickDelayMs(
+                recoveryStates = tickResult.activeRecoveryStates,
+            )
+            val midnightWait = DateUtils.millisUntilNextLocalMidnight(
+                nowMs = nowMsProvider(),
+                zoneId = zoneIdProvider(),
+            ).coerceAtLeast(1_000L)
+            val waitMs = if (recoveryWait != null) minOf(recoveryWait, midnightWait) else midnightWait
+            delay(waitMs)
+            tickResult = useCases.computeDomainStateWithRecoveryMeta(
+                snapshot = snapshot,
+                settings = settings,
+                period = period,
+                today = nowProvider(),
+                nowMs = nowMsProvider(),
+                zoneId = zoneIdProvider(),
+            )
+            emit(tickResult.domain)
+        }
     }
         .flowOn(computeDispatcher)
         .distinctUntilChanged()
@@ -109,6 +146,18 @@ class AnatomyViewModel private constructor(
             started = SharingStarted.WhileSubscribed(5_000L),
             initialValue = AnatomyUiState(),
         )
+
+    fun setScreenActive(active: Boolean) {
+        if (isScreenActive.value != active) {
+            isScreenActive.value = active
+        } else if (active) {
+            refreshRecoveryNow()
+        }
+    }
+
+    fun refreshRecoveryNow() {
+        refreshNonce.update { it + 1L }
+    }
 
     fun onSelectPeriod(period: MusclePeriod) {
         selectedPeriod.value = period

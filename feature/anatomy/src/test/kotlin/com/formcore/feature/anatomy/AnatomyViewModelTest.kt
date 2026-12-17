@@ -2,12 +2,15 @@ package com.formcore.feature.anatomy
 
 import com.formcore.core.domain.AnatomyRepository
 import com.formcore.core.domain.AnatomySnapshot
+import com.formcore.core.domain.FixedTimeProvider
+import com.formcore.core.domain.MuscleStateTone
 import com.formcore.core.domain.SettingsRepository
 import com.formcore.core.model.ActivityIntensity
 import com.formcore.core.model.AppSettings
 import com.formcore.core.model.ExerciseSet
 import com.formcore.core.model.MuscleGroup
 import com.formcore.core.model.MusclePeriod
+import com.formcore.core.model.MuscleRecoveryStage
 import com.formcore.core.model.SportSession
 import com.formcore.core.model.SportSessionStatus
 import com.formcore.core.model.SportType
@@ -22,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -323,6 +327,102 @@ class AnatomyViewModelTest {
         runCurrent()
         assertNull(vm.uiState.value.selectedMuscleId)
         assertNull(vm.uiState.value.selectedMuscle)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `live recovery updates muscle color stage and countdown automatically while active and pauses in background`() = runTest {
+        val zone = ZoneId.of("UTC")
+        val initialNowMs = today.atTime(18, 0).atZone(zone).toInstant().toEpochMilli()
+        val timeProvider = FixedTimeProvider(nowMs = initialNowMs, zoneId = zone)
+
+        // Forearms recoveryHours = 24h; 600kg -> volumeMultiplier = 0.75 -> totalNeededHours = 18h
+        val forearmsWorkout = WorkoutSession(
+            id = "session_live",
+            name = "Хват",
+            date = "2026-11-25",
+            startTime = "17:00",
+            durationMinutes = 20,
+            bodyWeightKgAtWorkout = 80.0,
+            status = WorkoutSessionStatus.COMPLETED,
+            completedAt = initialNowMs - 30 * 60_000L, // 30 minutes ago -> 17h 30m remaining
+            exercises = listOf(
+                WorkoutExercise(
+                    id = "ex_forearm",
+                    exerciseId = "wrist_curl",
+                    name = "Сгибания запястий",
+                    targetMuscle = MuscleGroup.FOREARMS,
+                    sets = listOf(
+                        ExerciseSet(setNumber = 1, weightKg = 30.0, reps = 20, completed = true),
+                    ),
+                ),
+            ),
+        )
+
+        val repo = FakeAnatomyRepository(
+            AnatomySnapshot(
+                workoutSessions = listOf(forearmsWorkout),
+                userProfile = UserProfile(weightKg = 80.0),
+            ),
+        )
+        val vm = AnatomyViewModel(
+            anatomyRepository = repo,
+            settingsRepository = FakeSettingsRepository(),
+            computeDispatcher = mainDispatcherRule.testDispatcher,
+            timeProvider = timeProvider,
+        )
+        val collectJob = backgroundScope.launch { vm.uiState.collect {} }
+        vm.setScreenActive(true)
+        runCurrent()
+
+        val initialState = vm.uiState.value
+        val initialItem = initialState.musclesList.first { it.key == MuscleGroup.FOREARMS }
+        val initialTint = initialState.effectiveTintArgbByRawKey[MuscleGroup.FOREARMS.rawKey]
+        assertEquals(MuscleRecoveryStage.FATIGUED, initialItem.recoveryStage)
+        assertEquals(MuscleStateTone.DANGER, initialItem.stateTone)
+        assertEquals("~17 ч. 30 мин.", initialItem.recoveryTime)
+        assertNotNull(initialTint)
+
+        // Advance wall clock and coroutine virtual time by 10 hours (total 10h30m elapsed / 18h -> RECOVERING)
+        val tenHoursMs = 10L * 3_600_000L
+        timeProvider.nowMs += tenHoursMs
+        advanceTimeBy(tenHoursMs + 1_000L)
+        runCurrent()
+
+        val midState = vm.uiState.value
+        val midItem = midState.musclesList.first { it.key == MuscleGroup.FOREARMS }
+        val midTint = midState.effectiveTintArgbByRawKey[MuscleGroup.FOREARMS.rawKey]
+        assertEquals(MuscleRecoveryStage.RECOVERING, midItem.recoveryStage)
+        assertEquals(MuscleStateTone.AMBER, midItem.stateTone)
+        assertEquals("~7 ч. 30 мин.", midItem.recoveryTime)
+        assertNotNull(midTint)
+        assertFalse(midTint == initialTint)
+
+        // Background screen (ON_STOP): clock moves +10h, ticker stays paused until resumed
+        vm.setScreenActive(false)
+        runCurrent()
+        timeProvider.nowMs += tenHoursMs
+        advanceTimeBy(tenHoursMs)
+        runCurrent()
+        assertEquals(
+            MuscleRecoveryStage.RECOVERING,
+            vm.uiState.value.musclesList.first { it.key == MuscleGroup.FOREARMS }.recoveryStage,
+        )
+
+        // Returning to screen (ON_START / ON_RESUME) recalculates immediately to RECOVERED
+        vm.setScreenActive(true)
+        vm.refreshRecoveryNow()
+        runCurrent()
+
+        val recoveredState = vm.uiState.value
+        val recoveredItem = recoveredState.musclesList.first { it.key == MuscleGroup.FOREARMS }
+        val recoveredTint = recoveredState.effectiveTintArgbByRawKey[MuscleGroup.FOREARMS.rawKey]
+        assertEquals(MuscleRecoveryStage.RECOVERED, recoveredItem.recoveryStage)
+        assertEquals(MuscleStateTone.POSITIVE, recoveredItem.stateTone)
+        assertEquals("Восстановлена", recoveredItem.recoveryTime)
+        assertNotNull(recoveredTint)
+        assertFalse(recoveredTint == midTint)
 
         collectJob.cancel()
     }

@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import com.formcore.core.domain.MuscleLoadEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -133,8 +132,9 @@ object AnatomyAtlasAssetLoader {
 
     suspend fun buildHighlightOverlayBitmap(
         assets: LoadedAtlasAssets,
-        effectivePercentByRawKey: Map<String, Int>,
+        effectiveTintArgbByRawKey: Map<String, Int>,
     ): ImageBitmap? = withContext(Dispatchers.Default) {
+        if (effectiveTintArgbByRawKey.isEmpty()) return@withContext null
         val regionCount = assets.mappingData.regions.size
         if (regionCount == 0) return@withContext null
 
@@ -147,17 +147,11 @@ object AnatomyAtlasAssetLoader {
             if (reg.id in AnatomyAtlasGeometry.IGNORED_HEAD_NECK_IDS) continue
             val assigned = reg.assignedMuscle
             if (assigned.isNullOrBlank() || assigned == "background") continue
-            val pct = effectivePercentByRawKey[assigned] ?: 0
-            if (pct <= 0) continue
-            val tint = MuscleLoadEngine.getMuscleColorRgbAlpha(pct) ?: continue
-            val alphaInt = (tint.alpha * 255f).toInt().coerceIn(0, 255)
+            val argb = effectiveTintArgbByRawKey[assigned] ?: continue
+            val alphaInt = (argb ushr 24) and 0xFF
             if (alphaInt <= 0) continue
             val indices = assets.regionPixelIndices[reg.id] ?: continue
 
-            val argb = (alphaInt shl 24) or
-                ((tint.r and 0xFF) shl 16) or
-                ((tint.g and 0xFF) shl 8) or
-                (tint.b and 0xFF)
             regionPixelArrays[coloredCount] = indices
             regionArgbs[coloredCount] = argb
             coloredCount++

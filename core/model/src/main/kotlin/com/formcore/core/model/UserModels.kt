@@ -14,6 +14,7 @@ data class UserProfile(
     val streakDays: Int = 0,
     val trainingExperienceMonths: Int? = null,
     val priorSports: List<SportType> = emptyList(),
+    val avatarPath: String? = null,
 )
 
 @Serializable

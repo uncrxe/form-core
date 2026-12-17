@@ -22,6 +22,14 @@ enum class MuscleRecoveryStatus {
     @SerialName("recovered") RECOVERED,
 }
 
+@Serializable
+enum class MuscleRecoveryStage {
+    @SerialName("untrained") UNTRAINED,
+    @SerialName("fatigued") FATIGUED,
+    @SerialName("recovering") RECOVERING,
+    @SerialName("recovered") RECOVERED,
+}
+
 data class MuscleInfo(
     val id: MuscleGroup,
     val nameRu: String,
@@ -55,6 +63,11 @@ data class MuscleLoadStats(
     val status: MuscleRecoveryStatus = MuscleRecoveryStatus.RECOVERED,
     val history: List<MuscleLoadHistoryItem> = emptyList(),
     val hasData: Boolean = false,
+    val recoveryProgress: Float = 1f,
+    val recoveryStage: MuscleRecoveryStage = MuscleRecoveryStage.UNTRAINED,
+    val lastLoadTimestampMs: Long? = null,
+    val recoveryDurationMs: Long = 0L,
+    val remainingRecoveryMs: Long = 0L,
 )
 
 object MuscleDefinitions {

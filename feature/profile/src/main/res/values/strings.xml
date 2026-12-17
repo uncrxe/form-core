@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_title">Профиль</string>
+    <string name="profile_settings_cd">Настройки</string>
+    <string name="profile_edit_cd">Редактировать профиль</string>
+    <string name="profile_notice_close_cd">Закрыть</string>
+
+    <string name="profile_avatar_cd">Фото профиля</string>
+    <string name="profile_avatar_logo_cd">Логотип form core</string>
+    <string name="profile_avatar_change_cd">Изменить фото профиля</string>
+    <string name="profile_avatar_dialog_title">Фото профиля</string>
+    <string name="profile_avatar_dialog_subtitle">Выберите квадратное фото для аватара или верните стандартный логотип.</string>
+    <string name="profile_avatar_choose_photo">Выбрать фото</string>
+    <string name="profile_avatar_delete_photo">Удалить фото</string>
+    <string name="profile_cancel">Отмена</string>
+
+    <string name="profile_default_athlete_name">Атлет form core</string>
+    <string name="profile_goal_prefix">Цель: %1$s</string>
+    <string name="profile_bio_age">Возраст</string>
+    <string name="profile_bio_height">Рост</string>
+    <string name="profile_bio_height_value">%1$d см</string>
+    <string name="profile_bio_weight_label">Вес (%1$s)</string>
+    <string name="profile_bio_sessions">Сессий</string>
+
+    <string name="profile_progress_calculator_title">Калькулятор прогресса</string>
+    <string name="profile_progress_calculator_subtitle">Периодизированный расчётный план под цели</string>
+</resources>

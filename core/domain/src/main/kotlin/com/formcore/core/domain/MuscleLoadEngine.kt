@@ -6,6 +6,7 @@ import com.formcore.core.model.MuscleGroup
 import com.formcore.core.model.MuscleLoadHistoryItem
 import com.formcore.core.model.MuscleLoadStats
 import com.formcore.core.model.MusclePeriod
+import com.formcore.core.model.MuscleRecoveryStage
 import com.formcore.core.model.MuscleRecoveryStatus
 import com.formcore.core.model.SportDefinitions
 import com.formcore.core.model.SportSession
@@ -70,6 +71,12 @@ data class MuscleSymmetrySummary(
     val leftTonnageKg: Int,
     val rightTonnageKg: Int,
     val diffPercentText: String,
+)
+
+data class EffectiveMuscleRecovery(
+    val stage: MuscleRecoveryStage,
+    val progress: Float,
+    val percent: Int,
 )
 
 object MuscleLoadEngine {
@@ -146,6 +153,43 @@ object MuscleLoadEngine {
         "янв", "фев", "мар", "апр", "мая", "июн",
         "июл", "авг", "сен", "окт", "ноя", "дек",
     )
+
+    fun resolveSessionTimestampMs(
+        completedAt: Long?,
+        occurredAtEpochMs: Long? = null,
+        endTimestamp: Long? = null,
+        startTimestamp: Long? = null,
+        id: String? = null,
+        endTime: String? = null,
+        startTime: String? = null,
+        date: String? = null,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): Long? {
+        if (occurredAtEpochMs != null && occurredAtEpochMs > 0L) return occurredAtEpochMs
+        if (completedAt != null && completedAt > 0L) return completedAt
+        if (endTimestamp != null && endTimestamp > 0L) return endTimestamp
+        if (startTimestamp != null && startTimestamp > 0L) return startTimestamp
+
+        if (!id.isNullOrBlank()) {
+            val match = EMBEDDED_ID_TS_REGEX.find(id)
+            val idTs = match?.groupValues?.getOrNull(1)?.toLongOrNull()
+            if (idTs != null && idTs > 0L) return idTs
+        }
+
+        val timeStr = endTime?.takeIf { it.isNotBlank() } ?: startTime?.takeIf { it.isNotBlank() }
+        if (timeStr != null && TIME_HH_MM_REGEX.containsMatchIn(timeStr)) {
+            val parts = timeStr.split(":")
+            val hh = parts.getOrNull(0)?.toIntOrNull()
+            val mm = parts.getOrNull(1)?.take(2)?.toIntOrNull()
+            val localDate = DateUtils.parseIsoDateLocal(date)
+            if (localDate != null && hh != null && mm != null && hh in 0..23 && mm in 0..59) {
+                return localDate.atTime(hh, mm).atZone(zoneId).toInstant().toEpochMilli()
+            }
+        }
+
+        val localDate = DateUtils.parseIsoDateLocal(date) ?: return null
+        return localDate.atTime(12, 0).atZone(zoneId).toInstant().toEpochMilli()
+    }
 
     fun isSessionAfterReset(
         completedAt: Long?,
@@ -447,8 +491,9 @@ object MuscleLoadEngine {
             var strengthVolume = 0.0
             var strengthHits = 0
             var totalSets = 0
+            var latestLoadTimestampMs: Long? = null
             val distinctExercises = LinkedHashSet<String>()
-            val history = mutableListOf<MuscleLoadHistoryItem>()
+            val historyWithTs = mutableListOf<Pair<Long, MuscleLoadHistoryItem>>()
 
             for (session in completedSessions) {
                 var sessionMuscleVol = 0.0
@@ -482,8 +527,22 @@ object MuscleLoadEngine {
 
                 if (sessionMuscleSets > 0) {
                     strengthHits++
-                    history.add(
-                        MuscleLoadHistoryItem(
+                    val sessionTs = resolveSessionTimestampMs(
+                        completedAt = session.completedAt,
+                        occurredAtEpochMs = session.occurredAtEpochMs,
+                        endTimestamp = session.endTimestamp,
+                        startTimestamp = session.startTimestamp,
+                        id = session.id,
+                        endTime = session.endTime,
+                        startTime = session.startTime,
+                        date = session.date,
+                        zoneId = zoneId,
+                    ) ?: 0L
+                    if (sessionTs > 0L && (latestLoadTimestampMs == null || sessionTs > latestLoadTimestampMs)) {
+                        latestLoadTimestampMs = sessionTs
+                    }
+                    historyWithTs.add(
+                        sessionTs to MuscleLoadHistoryItem(
                             date = session.date,
                             volumeKg = sessionMuscleVol.roundToInt(),
                             sets = sessionMuscleSets,
@@ -515,8 +574,22 @@ object MuscleLoadEngine {
                     val weight = if (isPrimary) 1.0 else 0.5
                     val points = duration * intensityMult * weight
                     sportLoadPoints += points
-                    history.add(
-                        MuscleLoadHistoryItem(
+                    val sportTs = resolveSessionTimestampMs(
+                        completedAt = sp.completedAt,
+                        occurredAtEpochMs = sp.occurredAtEpochMs,
+                        endTimestamp = null,
+                        startTimestamp = null,
+                        id = sp.id,
+                        endTime = null,
+                        startTime = sp.startTime,
+                        date = sp.date,
+                        zoneId = zoneId,
+                    ) ?: 0L
+                    if (sportTs > 0L && (latestLoadTimestampMs == null || sportTs > latestLoadTimestampMs)) {
+                        latestLoadTimestampMs = sportTs
+                    }
+                    historyWithTs.add(
+                        sportTs to MuscleLoadHistoryItem(
                             date = sp.date,
                             volumeKg = (points * 20.0).roundToInt(),
                             sets = 1,
@@ -530,7 +603,12 @@ object MuscleLoadEngine {
             val totalEffectiveKg = (strengthVolume + sportLoadPoints * 20.0).roundToInt()
             val hasRealData = totalHits > 0 && (totalSets > 0 || sportHits > 0)
 
-            history.sortByDescending { it.date }
+            val sortedHistory = historyWithTs
+                .sortedWith(
+                    compareByDescending<Pair<Long, MuscleLoadHistoryItem>> { it.second.date }
+                        .thenByDescending { it.first },
+                )
+                .map { it.second }
 
             val effectivePercent: Int
             val recoveryDays: Int?
@@ -538,6 +616,10 @@ object MuscleLoadEngine {
             val status: MuscleRecoveryStatus
             val finalTonnage: Int
             val finalHits: Int
+            val recoveryProgress: Float
+            val recoveryStage: MuscleRecoveryStage
+            val recoveryDurationMs: Long
+            val remainingRecoveryMs: Long
 
             if (hasRealData) {
                 effectivePercent = if (totalEffectiveKg > 0) {
@@ -555,51 +637,34 @@ object MuscleLoadEngine {
                     totalEffectiveKg < 1200 -> 0.75
                     else -> 1.0
                 }
-                val totalNeededHours = (baseHours * volumeMultiplier).roundToInt()
-
-                val latestDateStr = history.firstOrNull()?.date
-                val workoutMiddayMs = DateUtils.parseIsoDateLocal(latestDateStr)
-                    ?.atTime(12, 0)
-                    ?.atZone(zoneId)
-                    ?.toInstant()
-                    ?.toEpochMilli()
-
-                val elapsedHours = if (workoutMiddayMs != null) {
-                    max(0.0, (nowMs - workoutMiddayMs) / 3_600_000.0)
+                val totalNeededHours = if (baseHours > 0) {
+                    (baseHours * volumeMultiplier).roundToInt().coerceAtLeast(1)
                 } else {
-                    0.0
+                    0
                 }
+                recoveryDurationMs = totalNeededHours.toLong() * 3_600_000L
 
-                val remainingHours = max(0.0, totalNeededHours - elapsedHours)
-
-                when {
-                    remainingHours <= 0.0 -> {
-                        recoveryTime = "Восстановлена"
-                        recoveryDays = 0
-                        status = MuscleRecoveryStatus.RECOVERED
-                    }
-
-                    remainingHours < 24.0 -> {
-                        recoveryTime = "~${max(1, remainingHours.roundToInt())} ч."
-                        recoveryDays = 1
-                        status = if (remainingHours > totalNeededHours * 0.5) {
-                            MuscleRecoveryStatus.FATIGUED
-                        } else {
-                            MuscleRecoveryStatus.RECOVERING
-                        }
-                    }
-
-                    else -> {
-                        val days = ceil(remainingHours / 24.0).toInt()
-                        recoveryTime = "~$days дн."
-                        recoveryDays = days
-                        status = if (remainingHours > totalNeededHours * 0.5) {
-                            MuscleRecoveryStatus.FATIGUED
-                        } else {
-                            MuscleRecoveryStatus.RECOVERING
-                        }
-                    }
+                val fallbackDateTs = sortedHistory.firstOrNull()?.date?.let { dateStr ->
+                    DateUtils.parseIsoDateLocal(dateStr)
+                        ?.atTime(12, 0)
+                        ?.atZone(zoneId)
+                        ?.toInstant()
+                        ?.toEpochMilli()
                 }
+                val effectiveLastLoadMs = latestLoadTimestampMs ?: fallbackDateTs
+                val recoveryState = MuscleRecoveryCalculator.calculateProgress(
+                    lastLoadTimestampMs = effectiveLastLoadMs,
+                    currentTimeMs = nowMs,
+                    recoveryDurationMs = recoveryDurationMs,
+                )
+
+                recoveryProgress = recoveryState.progress
+                recoveryStage = recoveryState.stage
+                remainingRecoveryMs = recoveryState.remainingMs
+                recoveryDays = MuscleRecoveryCalculator.remainingDaysCeil(recoveryState)
+                recoveryTime = MuscleRecoveryCalculator.formatRemainingTimeRu(recoveryState)
+                status = MuscleRecoveryCalculator.toLegacyStatus(recoveryState.stage)
+                latestLoadTimestampMs = effectiveLastLoadMs
             } else {
                 effectivePercent = 0
                 finalTonnage = 0
@@ -607,6 +672,11 @@ object MuscleLoadEngine {
                 recoveryDays = null
                 recoveryTime = null
                 status = MuscleRecoveryStatus.RECOVERED
+                recoveryProgress = 1f
+                recoveryStage = MuscleRecoveryStage.UNTRAINED
+                recoveryDurationMs = def.recoveryHours.coerceAtLeast(0).toLong() * 3_600_000L
+                remainingRecoveryMs = 0L
+                latestLoadTimestampMs = null
             }
 
             result[muscle] = MuscleLoadStats(
@@ -620,8 +690,13 @@ object MuscleLoadEngine {
                 recoveryDays = recoveryDays,
                 recoveryTime = recoveryTime,
                 status = status,
-                history = history.toList(),
+                history = sortedHistory,
                 hasData = hasRealData,
+                recoveryProgress = recoveryProgress,
+                recoveryStage = recoveryStage,
+                lastLoadTimestampMs = latestLoadTimestampMs,
+                recoveryDurationMs = recoveryDurationMs,
+                remainingRecoveryMs = remainingRecoveryMs,
             )
         }
 
@@ -670,6 +745,83 @@ object MuscleLoadEngine {
             ?: MuscleNormalizer.normalizeMuscleKeyPure(rawMuscleKey)
             ?: return 0
         return getEffectiveMusclePercent(parsed, stats)
+    }
+
+    fun getEffectiveMuscleRecovery(
+        muscleKey: MuscleGroup?,
+        stats: Map<MuscleGroup, MuscleLoadStats>,
+    ): EffectiveMuscleRecovery {
+        if (muscleKey == null) {
+            return EffectiveMuscleRecovery(
+                stage = MuscleRecoveryStage.UNTRAINED,
+                progress = 1f,
+                percent = 0,
+            )
+        }
+        val canon = canonicalKey(muscleKey)
+        val candidates = mutableListOf<MuscleLoadStats>()
+
+        fun collectIfActive(stat: MuscleLoadStats?) {
+            if (stat != null && stat.hasData) {
+                candidates.add(stat)
+            }
+        }
+
+        collectIfActive(stats[muscleKey])
+        if (canon != muscleKey) collectIfActive(stats[canon])
+        if (isRearDelt(muscleKey)) {
+            collectIfActive(stats[MuscleGroup.REAR_DELTS])
+            collectIfActive(stats[MuscleGroup.REAR_DELTS_CAMEL])
+        }
+
+        // Parent -> Child fallback ONLY when NO sibling sub-head carries direct load
+        val parentKey = PARENT_MAP[muscleKey] ?: PARENT_MAP[canon]
+        val parentStat = parentKey?.let { stats[it] }
+        if (parentKey != null && parentStat != null && parentStat.hasData) {
+            val siblings = CHILDREN_MAP[parentKey].orEmpty()
+            val hasSpecificChildLoad = siblings.any { sibling -> stats[sibling]?.hasData == true }
+            if (!hasSpecificChildLoad) {
+                candidates.add(parentStat)
+            }
+        }
+
+        // Child -> Parent rollup when querying a generic parent group
+        val children = CHILDREN_MAP[muscleKey] ?: CHILDREN_MAP[canon]
+        children?.forEach { child ->
+            collectIfActive(stats[child])
+        }
+
+        if (candidates.isEmpty()) {
+            return EffectiveMuscleRecovery(
+                stage = MuscleRecoveryStage.UNTRAINED,
+                progress = 1f,
+                percent = 0,
+            )
+        }
+
+        // Choose the most-fatigued active state (lowest progress, tie-broken by highest load percent)
+        val chosen = candidates.minWith(
+            compareBy<MuscleLoadStats> { it.recoveryProgress }
+                .thenByDescending { it.percent },
+        )
+        val maxPct = candidates.maxOf { it.percent }
+        return EffectiveMuscleRecovery(
+            stage = chosen.recoveryStage,
+            progress = chosen.recoveryProgress,
+            percent = maxPct,
+        )
+    }
+
+    fun getEffectiveMuscleRecoveryTintArgb(
+        muscleKey: MuscleGroup,
+        stats: Map<MuscleGroup, MuscleLoadStats>,
+    ): Int? {
+        val eff = getEffectiveMuscleRecovery(muscleKey, stats)
+        return MuscleRecoveryCalculator.getRecoveryColorPackedArgb(
+            stage = eff.stage,
+            progress = eff.progress,
+            loadPercent = eff.percent,
+        )
     }
 
     /**
@@ -745,22 +897,22 @@ object MuscleLoadEngine {
         status: MuscleRecoveryStatus,
         history: List<MuscleLoadHistoryItem>,
         muscleKey: MuscleGroup,
+        hasData: Boolean = history.isNotEmpty() || percent > 0,
+        recoveryProgress: Float = when (status) {
+            MuscleRecoveryStatus.FATIGUED -> 0.2f
+            MuscleRecoveryStatus.RECOVERING -> 0.65f
+            MuscleRecoveryStatus.RECOVERED -> 1f
+        },
     ): MuscleExtendedStateInfo {
         var stateLabel: String
         var tone: MuscleStateTone
         var recommendation: String
 
         when {
-            percent == 0 -> {
-                if (status == MuscleRecoveryStatus.RECOVERED && history.isEmpty()) {
-                    stateLabel = "Не задействована"
-                    tone = MuscleStateTone.NEUTRAL
-                    recommendation = "Мышца не задействована. Отличный кандидат для нагрузки."
-                } else {
-                    stateLabel = "Полностью восстановилась"
-                    tone = MuscleStateTone.MINT
-                    recommendation = "Полностью восстановилась и готова к новой тренировке."
-                }
+            !hasData || (percent == 0 && history.isEmpty()) -> {
+                stateLabel = "Не задействована"
+                tone = MuscleStateTone.NEUTRAL
+                recommendation = "Мышца не задействована. Отличный кандидат для нагрузки."
             }
 
             percent > 140 -> {
@@ -769,80 +921,30 @@ object MuscleLoadEngine {
                 recommendation = "Сегодня лучше не нагружать."
             }
 
-            percent > 120 -> {
-                stateLabel = "Сильно утомлена"
-                tone = MuscleStateTone.ORANGE
-                recommendation = "Обрати внимание на восстановление."
+            status == MuscleRecoveryStatus.FATIGUED -> {
+                stateLabel = if (recoveryProgress < 0.25f) {
+                    "Сильно утомлена"
+                } else {
+                    "Требует восстановления"
+                }
+                tone = if (recoveryProgress < 0.25f || percent > 120) {
+                    MuscleStateTone.DANGER
+                } else {
+                    MuscleStateTone.ORANGE
+                }
+                recommendation = "Дай мышце отдохнуть до завершения восстановления."
             }
 
-            percent > 100 -> {
-                stateLabel = "Утомлена"
+            status == MuscleRecoveryStatus.RECOVERING -> {
+                stateLabel = "Восстанавливается"
                 tone = MuscleStateTone.AMBER
-                recommendation = "Дай мышце отдохнуть."
-            }
-
-            percent >= 86 -> {
-                stateLabel = "На пике нагрузки"
-                tone = MuscleStateTone.POSITIVE
-                recommendation = "Сохраняй текущий объём."
-            }
-
-            percent >= 66 -> {
-                stateLabel = "Интенсивно нагружена"
-                tone = MuscleStateTone.POSITIVE
-                recommendation = "Хороший темп, продолжай."
-            }
-
-            percent >= 46 -> {
-                stateLabel = "Хорошо нагружена"
-                tone = MuscleStateTone.MINT
-                recommendation = "Хороший темп, продолжай."
-            }
-
-            percent >= 26 -> {
-                stateLabel = "Умеренно нагружена"
-                tone = MuscleStateTone.MINT
-                recommendation = "Можно немного увеличить нагрузку."
-            }
-
-            percent >= 16 -> {
-                stateLabel = "Недогружена"
-                tone = MuscleStateTone.NEUTRAL
-                recommendation = "Можно немного увеличить нагрузку."
+                recommendation = "Восстановление в процессе. Лучше избегать пиковой нагрузки."
             }
 
             else -> {
-                stateLabel = "Слабо задействована"
-                tone = MuscleStateTone.NEUTRAL
-                recommendation = "Можно немного увеличить нагрузку."
-            }
-        }
-
-        if (percent in 1..30 && status == MuscleRecoveryStatus.RECOVERED) {
-            stateLabel = "Готова к следующей тренировке"
-        } else if (status == MuscleRecoveryStatus.RECOVERING && percent in 1..60) {
-            stateLabel = "Частично восстановилась"
-            tone = MuscleStateTone.AMBER
-            recommendation = "Обрати внимание на восстановление."
-        } else if (status == MuscleRecoveryStatus.FATIGUED && percent <= 100) {
-            stateLabel = "Требует восстановления"
-            tone = MuscleStateTone.AMBER
-            recommendation = "Дай мышце отдохнуть."
-        } else if (history.size >= 2 && percent <= 100) {
-            val latest = history[0]
-            val prev = history[1]
-            if (latest.date >= prev.date && latest.volumeKg > prev.volumeKg) {
-                if (percent in 31..85) {
-                    stateLabel = "Нагрузка растёт"
-                }
-            } else if (latest.volumeKg < prev.volumeKg) {
-                if (percent in 1..49) {
-                    stateLabel = "Нагрузка снижается"
-                }
-            } else if (abs(latest.volumeKg - prev.volumeKg) < 100) {
-                if (percent > 25) {
-                    stateLabel = "Нагрузка стабильна"
-                }
+                stateLabel = "Восстановлена"
+                tone = MuscleStateTone.POSITIVE
+                recommendation = "Мышца восстановлена и готова к новой тренировке."
             }
         }
 

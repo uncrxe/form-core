@@ -42,6 +42,8 @@ internal data class ProfileOverlayControls(
     val isWellbeingSheetOpen: Boolean = false,
     val isResetConfirmOpen: Boolean = false,
     val isReopenOnboardingConfirmOpen: Boolean = false,
+    val isAvatarMenuOpen: Boolean = false,
+    val isAvatarUpdating: Boolean = false,
     val isBackupBusy: Boolean = false,
     val pendingBackupImport: PendingBackupImport? = null,
     val statusNotice: ProfileNotice? = null,
@@ -176,6 +178,8 @@ class ProfileUseCases @Inject constructor(
             isWellbeingSheetOpen = ctrl.isWellbeingSheetOpen,
             isResetConfirmOpen = ctrl.isResetConfirmOpen,
             isReopenOnboardingConfirmOpen = ctrl.isReopenOnboardingConfirmOpen,
+            isAvatarMenuOpen = ctrl.isAvatarMenuOpen,
+            isAvatarUpdating = ctrl.isAvatarUpdating,
             isBackupBusy = ctrl.isBackupBusy,
             pendingBackupImport = ctrl.pendingBackupImport,
             statusNotice = ctrl.statusNotice,
@@ -185,6 +189,12 @@ class ProfileUseCases @Inject constructor(
 
     suspend fun updateProfile(profile: UserProfile): Result<Unit> =
         repository.updateProfile(profile, syncToParameters = true)
+
+    suspend fun updateAvatarFromUri(sourceUri: String): Result<String> =
+        repository.updateProfileAvatarFromUri(sourceUri)
+
+    suspend fun removeAvatar(): Result<Unit> =
+        repository.removeProfileAvatar()
 
     suspend fun saveParameters(params: UserFitnessParameters): Result<Unit> =
         repository.saveUserParameters(params)

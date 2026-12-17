@@ -202,6 +202,12 @@ object DatabaseModule {
         }
     }
 
+    val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `user_profile` ADD COLUMN `avatarPath` TEXT")
+        }
+    }
+
     @Provides
     @Singleton
     fun provideFormDatabaseBackupManager(
@@ -226,7 +232,7 @@ object DatabaseModule {
             FormDatabase::class.java,
             "form_core.db",
         )
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
             .build()
     }
 
