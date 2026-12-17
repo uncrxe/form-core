@@ -3,6 +3,7 @@ package com.formcore.core.database
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import java.io.File
+import java.io.RandomAccessFile
 import java.nio.charset.StandardCharsets
 
 interface DatabaseSafetyBackupGateway {
@@ -76,6 +77,7 @@ class FormDatabaseBackupManager(
     }
 
     private fun readSqliteUserVersion(dbFile: File): Int {
+        readUserVersionFromHeader(dbFile)?.let { return it }
         return try {
             SQLiteDatabase.openDatabase(
                 dbFile.absolutePath,
@@ -86,6 +88,26 @@ class FormDatabaseBackupManager(
             }
         } catch (_: Throwable) {
             -1
+        }
+    }
+
+    private fun readUserVersionFromHeader(dbFile: File): Int? {
+        return try {
+            if (dbFile.length() < 64L) return null
+            RandomAccessFile(dbFile, "r").use { raf ->
+                val header = ByteArray(64)
+                raf.readFully(header)
+                val magic = "SQLite format 3\u0000"
+                for (i in 0 until 16) {
+                    if (header[i].toInt() != magic[i].code) return null
+                }
+                ((header[60].toInt() and 0xFF) shl 24) or
+                    ((header[61].toInt() and 0xFF) shl 16) or
+                    ((header[62].toInt() and 0xFF) shl 8) or
+                    (header[63].toInt() and 0xFF)
+            }
+        } catch (_: Throwable) {
+            null
         }
     }
 

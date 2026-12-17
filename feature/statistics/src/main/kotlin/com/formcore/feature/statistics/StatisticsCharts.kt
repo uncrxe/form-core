@@ -20,6 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,7 +40,6 @@ import com.formcore.core.domain.PostWorkoutWellbeingPoint
 import com.formcore.core.domain.WeeklyDynamicsBar
 import kotlin.math.max
 import kotlin.math.roundToInt
-import androidx.compose.runtime.getValue
 
 @Composable
 fun WeeklyFrequencyBarChart(
@@ -49,7 +50,7 @@ fun WeeklyFrequencyBarChart(
 ) {
     val colors = FormTheme.colors
     val reducedMotion = LocalReducedMotion.current
-    val maxCount = max(4, bars.maxOfOrNull { it.workoutsCount } ?: 1)
+    val maxCount = remember(bars) { max(4, bars.maxOfOrNull { it.workoutsCount } ?: 1) }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Bar columns
@@ -207,7 +208,7 @@ fun MonthlyVolumeBarChart(
 ) {
     val colors = FormTheme.colors
     val reducedMotion = LocalReducedMotion.current
-    val maxVol = max(5000, bars.maxOfOrNull { it.volumeKg } ?: 1)
+    val maxVol = remember(bars) { max(5000, bars.maxOfOrNull { it.volumeKg } ?: 1) }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -357,7 +358,7 @@ fun WellbeingMiniBarChart(
 ) {
     val colors = FormTheme.colors
     val reducedMotion = LocalReducedMotion.current
-    val recent = points.takeLast(8)
+    val recent = remember(points) { points.takeLast(8) }
     if (recent.isEmpty()) return
 
     Row(
@@ -384,8 +385,13 @@ fun WellbeingMiniBarChart(
                 pt.score == 3 -> colors.textSecondary
                 else -> colors.mintPrimary
             }
-            val dateParts = pt.date.split("-")
-            val shortDate = if (dateParts.size == 3) "${dateParts[2]}.${dateParts[1]}" else pt.date
+            val shortDate = remember(pt.date) {
+                if (pt.date.length >= 10 && pt.date[4] == '-' && pt.date[7] == '-') {
+                    "${pt.date.substring(8, 10)}.${pt.date.substring(5, 7)}"
+                } else {
+                    pt.date
+                }
+            }
 
             Column(
                 modifier = Modifier

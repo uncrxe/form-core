@@ -31,6 +31,7 @@ import com.formcore.core.model.WorkoutSession
 import com.formcore.core.model.WorkoutSessionStatus
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
 import java.time.LocalDate
 import java.util.UUID
@@ -75,7 +76,7 @@ class DefaultStatisticsRepository @Inject constructor(
                 userProfile = profile?.toDomain(),
                 customExercises = customExercises.map { it.toDomain() },
             )
-        }
+        }.distinctUntilChanged()
 
         val contextBundleFlow = combine(
             workoutProgramDao.observeProgramsWithDays(),
@@ -87,7 +88,7 @@ class DefaultStatisticsRepository @Inject constructor(
                 wellbeingCheckins = checkins.map { it.toDomain() },
                 adaptiveHistory = history.map { it.toDomain() },
             )
-        }
+        }.distinctUntilChanged()
 
         return combine(sessionsBundleFlow, contextBundleFlow) { sessions, context ->
             StatisticsSnapshot(
@@ -99,7 +100,7 @@ class DefaultStatisticsRepository @Inject constructor(
                 wellbeingCheckins = context.wellbeingCheckins,
                 adaptiveHistory = context.adaptiveHistory,
             )
-        }
+        }.distinctUntilChanged()
     }
 
     override suspend fun updateCompletedStrengthSession(session: WorkoutSession): Result<WorkoutSession> {

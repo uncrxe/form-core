@@ -95,13 +95,15 @@ fun FormTheme(
     }
     val colorScheme = remember(palette, darkTheme) { formColorScheme(palette, darkTheme) }
     val currentDensity = LocalDensity.current
-    val scaledDensity = if (fontScale == 1f) {
-        currentDensity
-    } else {
-        Density(
-            density = currentDensity.density,
-            fontScale = currentDensity.fontScale * fontScale.coerceIn(0.85f, 1.25f),
-        )
+    val scaledDensity = remember(currentDensity, fontScale) {
+        if (fontScale == 1f) {
+            currentDensity
+        } else {
+            Density(
+                density = currentDensity.density,
+                fontScale = currentDensity.fontScale * fontScale.coerceIn(0.85f, 1.25f),
+            )
+        }
     }
 
     val overlayBlurController = rememberFormOverlayBlurController()

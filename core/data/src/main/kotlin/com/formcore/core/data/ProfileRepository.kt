@@ -52,6 +52,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -122,7 +123,7 @@ class DefaultProfileRepository @Inject constructor(
                 equipment = ProfileEngine.mergeEquipmentWithDefaults(equipmentEntities.map { it.toDomain() }),
                 settings = settings,
             )
-        }
+        }.distinctUntilChanged()
 
         val activityFlow = combine(
             workoutSessionDao.observeCompletedSessions(),
@@ -142,7 +143,7 @@ class DefaultProfileRepository @Inject constructor(
                 },
                 rawActivityMap = customDays.associate { it.dateStr to it.status },
             )
-        }
+        }.distinctUntilChanged()
 
         val logsFlow = combine(
             profileDetailsDao.observeWellbeingCheckins(),
@@ -154,7 +155,7 @@ class DefaultProfileRepository @Inject constructor(
                 measurements = measurementEntities.map { it.toDomain() },
                 customExercises = customExerciseEntities.map { it.toDomain() },
             )
-        }
+        }.distinctUntilChanged()
 
         return combine(metaFlow, activityFlow, logsFlow) { meta, activity, logs ->
             ProfileWorkspaceSnapshot(
@@ -180,7 +181,7 @@ class DefaultProfileRepository @Inject constructor(
                     customExercisesCount = logs.customExercises.size,
                 ),
             )
-        }
+        }.distinctUntilChanged()
     }
 
     override suspend fun updateProfile(

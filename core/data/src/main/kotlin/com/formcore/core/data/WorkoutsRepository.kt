@@ -69,6 +69,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -243,7 +244,7 @@ class DefaultWorkoutsRepository(
                 },
                 customExercises = customExEntities.map { it.toDomain() },
             )
-        }
+        }.distinctUntilChanged()
 
         val userFlow = combine(
             profileDetailsDao.observeEquipment(),
@@ -263,7 +264,7 @@ class DefaultWorkoutsRepository(
                 checkins = checkinEntities.map { it.toDomain() },
                 favoriteIds = favIds.toSet(),
             )
-        }
+        }.distinctUntilChanged()
 
         val prefsFlow = combine(
             preferencesDataStore.activeDraftJsonFlow,
@@ -305,7 +306,7 @@ class DefaultWorkoutsRepository(
                 cancelledDraftIds = cancelledIds,
                 corruptionWarning = corruptionWarning,
             )
-        }
+        }.distinctUntilChanged()
 
         val plansFlow = programPlansGateway?.programPlansFlow ?: flowOf(emptyMap())
         val draftDaoFlow = activeWorkoutDraftDao?.observeActiveDraft() ?: flowOf(null)
@@ -315,7 +316,7 @@ class DefaultWorkoutsRepository(
                 daoDraftEntity = daoEntity,
                 runtimeWarning = warning,
             )
-        }
+        }.distinctUntilChanged()
 
         return combine(coreFlow, userFlow, prefsFlow, draftAndPlansFlow) { core, user, prefs, meta ->
             var daoDecodeWarning: String? = null
@@ -390,7 +391,7 @@ class DefaultWorkoutsRepository(
                 storageWarning = combinedStorageWarning,
                 programPlans = meta.programPlans,
             )
-        }
+        }.distinctUntilChanged()
     }
 
     override suspend fun ensureInitialDataSeeded() {

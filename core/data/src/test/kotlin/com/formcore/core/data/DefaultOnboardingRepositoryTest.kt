@@ -89,13 +89,22 @@ class DefaultOnboardingRepositoryTest {
         override suspend fun upsertWellbeingCheckin(checkin: WellbeingCheckinEntity) {
             checkins.value = checkins.value + checkin
         }
+        override suspend fun upsertWellbeingCheckins(checkins: List<WellbeingCheckinEntity>) {
+            this.checkins.value = this.checkins.value + checkins
+        }
         override fun observeBodyMeasurements(): Flow<List<BodyMeasurementEntity>> = measurements
         override suspend fun upsertBodyMeasurement(measurement: BodyMeasurementEntity) {
             measurements.value = measurements.value + measurement
         }
+        override suspend fun upsertBodyMeasurements(measurements: List<BodyMeasurementEntity>) {
+            this.measurements.value = this.measurements.value + measurements
+        }
         override fun observeAdaptiveHistory(): Flow<List<AdaptiveRecommendationHistoryEntity>> = adaptive
         override suspend fun upsertAdaptiveHistory(entry: AdaptiveRecommendationHistoryEntity) {
             adaptive.value = adaptive.value + entry
+        }
+        override suspend fun upsertAdaptiveHistoryList(entries: List<AdaptiveRecommendationHistoryEntity>) {
+            adaptive.value = adaptive.value + entries
         }
     }
 
@@ -121,6 +130,9 @@ class DefaultOnboardingRepositoryTest {
         override suspend fun upsertSession(session: WorkoutSessionEntity) {
             sessions.value = sessions.value + session
         }
+        override suspend fun upsertSessions(sessions: List<WorkoutSessionEntity>) {
+            this.sessions.value = this.sessions.value + sessions
+        }
         override suspend fun deleteSession(sessionId: String) = Unit
         override suspend fun deleteSessionsByStatus(status: WorkoutSessionStatus) = Unit
     }
@@ -129,6 +141,7 @@ class DefaultOnboardingRepositoryTest {
         val sports = MutableStateFlow<List<SportSessionEntity>>(emptyList())
         override fun observeAllSportSessions(): Flow<List<SportSessionEntity>> = sports
         override suspend fun upsertSportSession(session: SportSessionEntity) = Unit
+        override suspend fun upsertSportSessions(sessions: List<SportSessionEntity>) = Unit
         override suspend fun deleteSportSession(sessionId: String) = Unit
     }
 
@@ -145,6 +158,7 @@ class DefaultOnboardingRepositoryTest {
         val days = MutableStateFlow<List<CustomActivityDayEntity>>(emptyList())
         override fun observeCustomActivityDays(): Flow<List<CustomActivityDayEntity>> = days
         override suspend fun upsertDay(day: CustomActivityDayEntity) = Unit
+        override suspend fun upsertDays(days: List<CustomActivityDayEntity>) = Unit
         override suspend fun deleteDay(dateStr: String) = Unit
     }
 
@@ -152,9 +166,11 @@ class DefaultOnboardingRepositoryTest {
         val custom = MutableStateFlow<List<CustomExerciseEntity>>(emptyList())
         override fun observeCustomExercises(): Flow<List<CustomExerciseEntity>> = custom
         override suspend fun upsertCustomExercise(exercise: CustomExerciseEntity) = Unit
+        override suspend fun upsertCustomExercises(exercises: List<CustomExerciseEntity>) = Unit
         override suspend fun deleteCustomExercise(exerciseId: String) = Unit
         override fun observeFavoriteExerciseIds(): Flow<List<String>> = MutableStateFlow(emptyList())
         override suspend fun upsertFavorite(favorite: FavoriteExerciseEntity) = Unit
+        override suspend fun upsertFavorites(favorites: List<FavoriteExerciseEntity>) = Unit
         override suspend fun deleteFavorite(exerciseId: String) = Unit
     }
 

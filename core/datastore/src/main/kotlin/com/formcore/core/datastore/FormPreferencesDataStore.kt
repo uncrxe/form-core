@@ -20,6 +20,7 @@ import com.formcore.core.model.ThemeMode
 import com.formcore.core.model.WeightUnit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.SerializationException
@@ -153,49 +154,57 @@ class FormPreferencesDataStore @Inject constructor(
             compoundWeightStepKg = (prefs[Keys.COMPOUND_WEIGHT_STEP_KG] ?: 2.5).coerceIn(0.5, 10.0),
             isolationWeightStepKg = (prefs[Keys.ISOLATION_WEIGHT_STEP_KG] ?: 1.25).coerceIn(0.25, 5.0),
         )
-    }
+    }.distinctUntilChanged()
 
-    override val activeDirectionFlow: Flow<ActiveDirection?> = context.formPreferencesDataStore.data.map { prefs ->
-        prefs[Keys.ACTIVE_DIRECTION]?.let { raw ->
-            try {
-                ActiveDirection.valueOf(raw)
-            } catch (_: IllegalArgumentException) {
-                null
+    override val activeDirectionFlow: Flow<ActiveDirection?> = context.formPreferencesDataStore.data
+        .map { it[Keys.ACTIVE_DIRECTION] }
+        .distinctUntilChanged()
+        .map { raw ->
+            raw?.let {
+                try {
+                    ActiveDirection.valueOf(it)
+                } catch (_: IllegalArgumentException) {
+                    null
+                }
             }
         }
-    }
+        .distinctUntilChanged()
 
-    override val anatomyResetTimeFlow: Flow<Long?> = context.formPreferencesDataStore.data.map { prefs ->
-        prefs[Keys.ANATOMY_RESET_TIME_MS]
-    }
+    override val anatomyResetTimeFlow: Flow<Long?> = context.formPreferencesDataStore.data
+        .map { it[Keys.ANATOMY_RESET_TIME_MS] }
+        .distinctUntilChanged()
 
-    override val activeDraftJsonFlow: Flow<String?> = context.formPreferencesDataStore.data.map { prefs ->
-        prefs[Keys.ACTIVE_WORKOUT_DRAFT_JSON]
-    }
+    override val activeDraftJsonFlow: Flow<String?> = context.formPreferencesDataStore.data
+        .map { it[Keys.ACTIVE_WORKOUT_DRAFT_JSON] }
+        .distinctUntilChanged()
 
-    override val activeRestTimerJsonFlow: Flow<String?> = context.formPreferencesDataStore.data.map { prefs ->
-        prefs[Keys.ACTIVE_REST_TIMER_JSON]
-    }
+    override val activeRestTimerJsonFlow: Flow<String?> = context.formPreferencesDataStore.data
+        .map { it[Keys.ACTIVE_REST_TIMER_JSON] }
+        .distinctUntilChanged()
 
-    override val cancelledDraftIdsFlow: Flow<Set<String>> = context.formPreferencesDataStore.data.map { prefs ->
-        decodeCancelledIds(prefs[Keys.CANCELLED_DRAFT_IDS]).toSet()
-    }
+    override val cancelledDraftIdsFlow: Flow<Set<String>> = context.formPreferencesDataStore.data
+        .map { it[Keys.CANCELLED_DRAFT_IDS] }
+        .distinctUntilChanged()
+        .map { decodeCancelledIds(it).toSet() }
+        .distinctUntilChanged()
 
-    override val programPlansFlow: Flow<Map<String, ProgramEnginePlan>> = context.formPreferencesDataStore.data.map { prefs ->
-        decodeProgramPlans(prefs[Keys.PROGRAM_ENGINE_PLANS_JSON])
-    }
+    override val programPlansFlow: Flow<Map<String, ProgramEnginePlan>> = context.formPreferencesDataStore.data
+        .map { it[Keys.PROGRAM_ENGINE_PLANS_JSON] }
+        .distinctUntilChanged()
+        .map { decodeProgramPlans(it) }
+        .distinctUntilChanged()
 
-    val legacyMigrationDoneFlow: Flow<Boolean> = context.formPreferencesDataStore.data.map { prefs ->
-        prefs[Keys.LEGACY_MIGRATION_DONE] ?: false
-    }
+    val legacyMigrationDoneFlow: Flow<Boolean> = context.formPreferencesDataStore.data
+        .map { it[Keys.LEGACY_MIGRATION_DONE] ?: false }
+        .distinctUntilChanged()
 
-    override val onboardingCompletedFlow: Flow<Boolean> = context.formPreferencesDataStore.data.map { prefs ->
-        prefs[Keys.ONBOARDING_COMPLETED] ?: false
-    }
+    override val onboardingCompletedFlow: Flow<Boolean> = context.formPreferencesDataStore.data
+        .map { it[Keys.ONBOARDING_COMPLETED] ?: false }
+        .distinctUntilChanged()
 
-    override val onboardingDraftJsonFlow: Flow<String?> = context.formPreferencesDataStore.data.map { prefs ->
-        prefs[Keys.ONBOARDING_DRAFT_JSON]
-    }
+    override val onboardingDraftJsonFlow: Flow<String?> = context.formPreferencesDataStore.data
+        .map { it[Keys.ONBOARDING_DRAFT_JSON] }
+        .distinctUntilChanged()
 
     override suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {
         context.formPreferencesDataStore.edit { prefs ->

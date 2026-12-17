@@ -23,6 +23,10 @@ android {
         }
     }
 
+    androidResources {
+        localeFilters += listOf("ru", "en")
+    }
+
     fun firstNonBlank(vararg values: String?): String =
         values.firstOrNull { !it.isNullOrBlank() }?.trim().orEmpty()
 

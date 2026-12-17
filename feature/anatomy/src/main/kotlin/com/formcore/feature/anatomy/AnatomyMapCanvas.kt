@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -27,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +50,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -111,7 +114,7 @@ fun AnatomyMapCanvas(
         )
     }
 
-    val overlayAlpha by animateFloatAsState(
+    val overlayAlphaState = animateFloatAsState(
         targetValue = if (highlightBitmap != null) 1f else 0f,
         animationSpec = if (effectiveReduced) {
             FormMotion.enterTween(0)
@@ -121,7 +124,7 @@ fun AnatomyMapCanvas(
         label = "atlasOverlayAlpha",
     )
 
-    val haloPulseProgress = if (
+    val haloPulseState: State<Float>? = if (
         animationMode.allowsFullMotion &&
         !isMotionReduced &&
         isLifecycleStarted &&
@@ -137,9 +140,9 @@ fun AnatomyMapCanvas(
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "haloPulse",
-        ).value
+        )
     } else {
-        0.5f
+        null
     }
 
     val calloutProgress = remember { Animatable(if (effectiveReduced) 1f else 0f) }
@@ -276,102 +279,78 @@ fun AnatomyMapCanvas(
                     label = "anatomyViewMode",
                 ) { currentMode ->
                     val _mode = currentMode
-                    Box(
+                    BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(aspectRatio),
                     ) {
-                    val density = LocalDensity.current
-                    val dashStrokeStyle = remember(density) {
-                        with(density) {
-                            Stroke(
-                                width = 1.8.dp.toPx(),
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
-                            )
-                        }
-                    }
-                    val leaderStrokeStyle = remember(density) {
-                        with(density) {
-                            Stroke(
-                                width = 1.8.dp.toPx(),
-                                cap = StrokeCap.Round,
-                                join = StrokeJoin.Round,
-                            )
-                        }
-                    }
-                    val calloutBorderStroke = remember(density) {
-                        with(density) { Stroke(width = 1.4.dp.toPx()) }
-                    }
-                    val leaderPath = remember { Path() }
-                    val arrowPath = remember { Path() }
+                        val density = LocalDensity.current
+                        val canvasWidthPx = constraints.maxWidth.toFloat()
+                        val canvasHeightPx = constraints.maxHeight.toFloat()
 
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .pointerInput(assets, viewMode) {
-                                detectTapGestures { offset ->
-                                    val w = size.width.toFloat().coerceAtLeast(1f)
-                                    val h = size.height.toFloat().coerceAtLeast(1f)
-                                    val atlasX = (cropX + (offset.x / w) * cropWidth)
-                                        .toInt()
-                                        .coerceIn(0, assets.width - 1)
-                                    val atlasY = (cropY + (offset.y / h) * cropHeight)
-                                        .toInt()
-                                        .coerceIn(0, assets.height - 1)
-                                    val region = AnatomyAtlasGeometry.resolveRegionForCoordinates(
-                                        x = atlasX,
-                                        y = atlasY,
-                                        maskRegionIds = assets.maskRegionIds,
-                                        width = assets.width,
-                                        height = assets.height,
-                                        mappingData = assets.mappingData,
-                                    )
-                                    onRegionTapped(region, assets.mappingData, atlasX, atlasY)
-                                }
-                            },
-                    ) {
-                        val dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt())
-                        val srcOffset = IntOffset(cropX, cropY)
-                        val srcSize = IntSize(cropWidth, cropHeight)
-
-                        drawImage(
-                            image = assets.masterBitmap,
-                            srcOffset = srcOffset,
-                            srcSize = srcSize,
-                            dstOffset = IntOffset.Zero,
-                            dstSize = dstSize,
-                            filterQuality = FilterQuality.Medium,
-                        )
-
-                        highlightBitmap?.let { overlay ->
-                            drawImage(
-                                image = overlay,
-                                srcOffset = srcOffset,
-                                srcSize = srcSize,
-                                dstOffset = IntOffset.Zero,
-                                dstSize = dstSize,
-                                alpha = overlayAlpha,
-                                filterQuality = FilterQuality.Medium,
-                            )
-                        }
-
-                        // Render selected muscle pointer, leader line & callout card
-                        val selected = selectedMuscleData
-                        val anchor = activeAnchor
-                        val isAnchorVisible = anchor != null && when (viewMode) {
-                            AnatomyAtlasViewMode.DUAL -> true
-                            AnatomyAtlasViewMode.FRONT -> anchor.projection == AtlasProjection.FRONT
-                            AnatomyAtlasViewMode.BACK -> anchor.projection == AtlasProjection.BACK
-                        }
-
-                        if (selected != null && anchor != null && isAnchorVisible) {
-                            val calloutWidthPx = if (viewMode == AnatomyAtlasViewMode.DUAL) {
-                                min(size.width * 0.31f, 138.dp.toPx())
-                            } else {
-                                min(size.width * 0.44f, 175.dp.toPx())
+                        val dashStrokeStyle = remember(density) {
+                            with(density) {
+                                Stroke(
+                                    width = 1.8.dp.toPx(),
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
+                                )
                             }
-                            val calloutHeightPx = 42.dp.toPx()
-                            val edgeMargin = 6.dp.toPx()
+                        }
+                        val leaderStrokeStyle = remember(density) {
+                            with(density) {
+                                Stroke(
+                                    width = 1.8.dp.toPx(),
+                                    cap = StrokeCap.Round,
+                                    join = StrokeJoin.Round,
+                                )
+                            }
+                        }
+                        val calloutBorderStroke = remember(density) {
+                            with(density) { Stroke(width = 1.4.dp.toPx()) }
+                        }
+                        val leaderPath = remember { Path() }
+                        val arrowPath = remember { Path() }
+
+                        val preparedCallout = remember(
+                            selectedMuscleData,
+                            activeAnchor,
+                            viewMode,
+                            cropX,
+                            cropY,
+                            cropWidth,
+                            cropHeight,
+                            canvasWidthPx,
+                            canvasHeightPx,
+                            colors.textPrimary,
+                            colors.mintPrimary,
+                            density,
+                        ) {
+                            val selected = selectedMuscleData ?: return@remember null
+                            val anchor = activeAnchor ?: return@remember null
+                            val isAnchorVisible = when (viewMode) {
+                                AnatomyAtlasViewMode.DUAL -> true
+                                AnatomyAtlasViewMode.FRONT -> anchor.projection == AtlasProjection.FRONT
+                                AnatomyAtlasViewMode.BACK -> anchor.projection == AtlasProjection.BACK
+                            }
+                            if (!isAnchorVisible || canvasWidthPx <= 0f || canvasHeightPx <= 0f) {
+                                return@remember null
+                            }
+
+                            val calloutWidthPx = with(density) {
+                                if (viewMode == AnatomyAtlasViewMode.DUAL) {
+                                    min(canvasWidthPx * 0.31f, 138.dp.toPx())
+                                } else {
+                                    min(canvasWidthPx * 0.44f, 175.dp.toPx())
+                                }
+                            }
+                            val calloutHeightPx = with(density) { 42.dp.toPx() }
+                            val edgeMargin = with(density) { 6.dp.toPx() }
+                            val elbowClearance = with(density) { 10.dp.toPx() }
+                            val padH = with(density) { 9.dp.toPx() }
+                            val titleOffsetY = with(density) { 6.dp.toPx() }
+                            val subOffsetY = with(density) { 24.dp.toPx() }
+                            val maxTextWidth = (calloutWidthPx - padH * 2).toInt().coerceAtLeast(10)
+
                             val layout = AnatomyAtlasGeometry.computeCalloutLayout(
                                 anchor = anchor,
                                 viewMode = viewMode,
@@ -379,123 +358,189 @@ fun AnatomyMapCanvas(
                                 cropY = cropY,
                                 cropWidth = cropWidth,
                                 cropHeight = cropHeight,
-                                canvasWidth = size.width,
-                                canvasHeight = size.height,
+                                canvasWidth = canvasWidthPx,
+                                canvasHeight = canvasHeightPx,
                                 calloutWidthPx = calloutWidthPx,
                                 calloutHeightPx = calloutHeightPx,
                                 edgeMarginPx = edgeMargin,
-                                elbowClearancePx = 10.dp.toPx(),
-                            )
-                            val ax = layout.anchorCanvasX
-                            val ay = layout.anchorCanvasY
-                            val calloutX = layout.calloutX
-                            val calloutY = layout.calloutY
-                            val lineStartX = layout.lineStartX
-                            val lineStartY = layout.lineStartY
-                            val elbowX = layout.elbowX
-                            val mintColor = colors.mintPrimary
-
-                            // Soft breathing halo + dashed outer ring + solid anchor dot
-                            val cProg = calloutProgress.value.coerceIn(0f, 1f)
-                            val haloRadius = (14.dp + (haloPulseProgress * 4f).dp).toPx()
-                            val haloAlpha = 0.16f + haloPulseProgress * 0.14f
-                            drawCircle(
-                                color = mintColor.copy(alpha = haloAlpha),
-                                radius = haloRadius,
-                                center = Offset(ax, ay),
-                            )
-                            drawCircle(
-                                color = mintColor.copy(alpha = 0.95f),
-                                radius = 9.dp.toPx(),
-                                center = Offset(ax, ay),
-                                style = dashStrokeStyle,
-                            )
-                            drawCircle(
-                                color = mintColor,
-                                radius = 4.dp.toPx(),
-                                center = Offset(ax, ay),
+                                elbowClearancePx = elbowClearance,
                             )
 
-                            if (cProg > 0.01f) {
-                                leaderPath.reset()
-                                leaderPath.moveTo(lineStartX, lineStartY)
-                                leaderPath.lineTo(elbowX, lineStartY)
-                                leaderPath.lineTo(ax, ay)
-                                drawPath(
-                                    path = leaderPath,
-                                    color = mintColor.copy(alpha = cProg),
-                                    style = leaderStrokeStyle,
-                                )
+                            val titleLayout = textMeasurer.measure(
+                                text = selected.nameRu,
+                                style = TextStyle(
+                                    color = colors.textPrimary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                overflow = TextOverflow.Ellipsis,
+                                maxLines = 1,
+                                constraints = Constraints(maxWidth = maxTextWidth),
+                            )
+                            val subLayout = textMeasurer.measure(
+                                text = "${selected.percent}% • ${selected.displayStatus}",
+                                style = TextStyle(
+                                    color = colors.mintPrimary,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                ),
+                                overflow = TextOverflow.Ellipsis,
+                                maxLines = 1,
+                                constraints = Constraints(maxWidth = maxTextWidth),
+                            )
 
-                                // Arrowhead at (ax, ay)
-                                val angle = atan2(ay - lineStartY, ax - elbowX)
-                                val arrowLen = 7.dp.toPx()
-                                val arrowSpread = 0.45f
-                                arrowPath.reset()
-                                arrowPath.moveTo(ax, ay)
-                                arrowPath.lineTo(
-                                    ax - arrowLen * cos(angle - arrowSpread),
-                                    ay - arrowLen * sin(angle - arrowSpread),
-                                )
-                                arrowPath.lineTo(
-                                    ax - arrowLen * cos(angle + arrowSpread),
-                                    ay - arrowLen * sin(angle + arrowSpread),
-                                )
-                                arrowPath.close()
-                                drawPath(path = arrowPath, color = mintColor.copy(alpha = cProg))
+                            PreparedCallout(
+                                layout = layout,
+                                calloutWidthPx = calloutWidthPx,
+                                calloutHeightPx = calloutHeightPx,
+                                padH = padH,
+                                titleOffsetY = titleOffsetY,
+                                subOffsetY = subOffsetY,
+                                titleLayout = titleLayout,
+                                subLayout = subLayout,
+                            )
+                        }
 
-                                // Callout box
-                                val calloutRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx())
-                                drawRoundRect(
-                                    color = colors.surfaceElevated.copy(alpha = 0.94f * cProg),
-                                    topLeft = Offset(calloutX, calloutY),
-                                    size = Size(calloutWidthPx, calloutHeightPx),
-                                    cornerRadius = calloutRadius,
-                                )
-                                drawRoundRect(
-                                    color = mintColor.copy(alpha = cProg),
-                                    topLeft = Offset(calloutX, calloutY),
-                                    size = Size(calloutWidthPx, calloutHeightPx),
-                                    cornerRadius = calloutRadius,
-                                    style = calloutBorderStroke,
-                                )
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(assets, viewMode) {
+                                    detectTapGestures { offset ->
+                                        val w = size.width.toFloat().coerceAtLeast(1f)
+                                        val h = size.height.toFloat().coerceAtLeast(1f)
+                                        val atlasX = (cropX + (offset.x / w) * cropWidth)
+                                            .toInt()
+                                            .coerceIn(0, assets.width - 1)
+                                        val atlasY = (cropY + (offset.y / h) * cropHeight)
+                                            .toInt()
+                                            .coerceIn(0, assets.height - 1)
+                                        val region = AnatomyAtlasGeometry.resolveRegionForCoordinates(
+                                            x = atlasX,
+                                            y = atlasY,
+                                            maskRegionIds = assets.maskRegionIds,
+                                            width = assets.width,
+                                            height = assets.height,
+                                            mappingData = assets.mappingData,
+                                        )
+                                        onRegionTapped(region, assets.mappingData, atlasX, atlasY)
+                                    }
+                                },
+                        ) {
+                            val dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt())
+                            val srcOffset = IntOffset(cropX, cropY)
+                            val srcSize = IntSize(cropWidth, cropHeight)
 
-                                val padH = 9.dp.toPx()
-                                val titleLayout = textMeasurer.measure(
-                                    text = selected.nameRu,
-                                    style = TextStyle(
-                                        color = colors.textPrimary.copy(alpha = cProg),
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                    overflow = TextOverflow.Ellipsis,
-                                    maxLines = 1,
-                                    constraints = Constraints(maxWidth = (calloutWidthPx - padH * 2).toInt().coerceAtLeast(10)),
-                                )
-                                drawText(
-                                    textLayoutResult = titleLayout,
-                                    topLeft = Offset(calloutX + padH, calloutY + 6.dp.toPx()),
-                                )
+                            drawImage(
+                                image = assets.masterBitmap,
+                                srcOffset = srcOffset,
+                                srcSize = srcSize,
+                                dstOffset = IntOffset.Zero,
+                                dstSize = dstSize,
+                                filterQuality = FilterQuality.Low,
+                            )
 
-                                val subLayout = textMeasurer.measure(
-                                    text = "${selected.percent}% • ${selected.displayStatus}",
-                                    style = TextStyle(
-                                        color = mintColor.copy(alpha = cProg),
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                    ),
-                                    overflow = TextOverflow.Ellipsis,
-                                    maxLines = 1,
-                                    constraints = Constraints(maxWidth = (calloutWidthPx - padH * 2).toInt().coerceAtLeast(10)),
-                                )
-                                drawText(
-                                    textLayoutResult = subLayout,
-                                    topLeft = Offset(calloutX + padH, calloutY + 24.dp.toPx()),
+                            highlightBitmap?.let { overlay ->
+                                val overlayAlpha = overlayAlphaState.value
+                                drawImage(
+                                    image = overlay,
+                                    srcOffset = srcOffset,
+                                    srcSize = srcSize,
+                                    dstOffset = IntOffset.Zero,
+                                    dstSize = dstSize,
+                                    alpha = overlayAlpha,
+                                    filterQuality = FilterQuality.Low,
                                 )
                             }
-                        }
-                    }
 
+                            preparedCallout?.let { callout ->
+                                val layout = callout.layout
+                                val ax = layout.anchorCanvasX
+                                val ay = layout.anchorCanvasY
+                                val calloutX = layout.calloutX
+                                val calloutY = layout.calloutY
+                                val lineStartX = layout.lineStartX
+                                val lineStartY = layout.lineStartY
+                                val elbowX = layout.elbowX
+                                val mintColor = colors.mintPrimary
+
+                                val cProg = calloutProgress.value.coerceIn(0f, 1f)
+                                val haloPulseProgress = haloPulseState?.value ?: 0.5f
+                                val haloRadius = (14.dp + (haloPulseProgress * 4f).dp).toPx()
+                                val haloAlpha = 0.16f + haloPulseProgress * 0.14f
+                                drawCircle(
+                                    color = mintColor.copy(alpha = haloAlpha),
+                                    radius = haloRadius,
+                                    center = Offset(ax, ay),
+                                )
+                                drawCircle(
+                                    color = mintColor.copy(alpha = 0.95f),
+                                    radius = 9.dp.toPx(),
+                                    center = Offset(ax, ay),
+                                    style = dashStrokeStyle,
+                                )
+                                drawCircle(
+                                    color = mintColor,
+                                    radius = 4.dp.toPx(),
+                                    center = Offset(ax, ay),
+                                )
+
+                                if (cProg > 0.01f) {
+                                    leaderPath.reset()
+                                    leaderPath.moveTo(lineStartX, lineStartY)
+                                    leaderPath.lineTo(elbowX, lineStartY)
+                                    leaderPath.lineTo(ax, ay)
+                                    drawPath(
+                                        path = leaderPath,
+                                        color = mintColor.copy(alpha = cProg),
+                                        style = leaderStrokeStyle,
+                                    )
+
+                                    val angle = atan2(ay - lineStartY, ax - elbowX)
+                                    val arrowLen = 7.dp.toPx()
+                                    val arrowSpread = 0.45f
+                                    arrowPath.reset()
+                                    arrowPath.moveTo(ax, ay)
+                                    arrowPath.lineTo(
+                                        ax - arrowLen * cos(angle - arrowSpread),
+                                        ay - arrowLen * sin(angle - arrowSpread),
+                                    )
+                                    arrowPath.lineTo(
+                                        ax - arrowLen * cos(angle + arrowSpread),
+                                        ay - arrowLen * sin(angle + arrowSpread),
+                                    )
+                                    arrowPath.close()
+                                    drawPath(path = arrowPath, color = mintColor.copy(alpha = cProg))
+
+                                    val calloutRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx())
+                                    drawRoundRect(
+                                        color = colors.surfaceElevated.copy(alpha = 0.94f * cProg),
+                                        topLeft = Offset(calloutX, calloutY),
+                                        size = Size(callout.calloutWidthPx, callout.calloutHeightPx),
+                                        cornerRadius = calloutRadius,
+                                    )
+                                    drawRoundRect(
+                                        color = mintColor.copy(alpha = cProg),
+                                        topLeft = Offset(calloutX, calloutY),
+                                        size = Size(callout.calloutWidthPx, callout.calloutHeightPx),
+                                        cornerRadius = calloutRadius,
+                                        style = calloutBorderStroke,
+                                    )
+
+                                    drawText(
+                                        textLayoutResult = callout.titleLayout,
+                                        color = colors.textPrimary,
+                                        topLeft = Offset(calloutX + callout.padH, calloutY + callout.titleOffsetY),
+                                        alpha = cProg,
+                                    )
+                                    drawText(
+                                        textLayoutResult = callout.subLayout,
+                                        color = mintColor,
+                                        topLeft = Offset(calloutX + callout.padH, calloutY + callout.subOffsetY),
+                                        alpha = cProg,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -535,3 +580,14 @@ fun AnatomyMapCanvas(
         }
     }
 }
+
+private data class PreparedCallout(
+    val layout: AnatomyAtlasGeometry.AtlasCalloutLayout,
+    val calloutWidthPx: Float,
+    val calloutHeightPx: Float,
+    val padH: Float,
+    val titleOffsetY: Float,
+    val subOffsetY: Float,
+    val titleLayout: TextLayoutResult,
+    val subLayout: TextLayoutResult,
+)

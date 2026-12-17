@@ -7,7 +7,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.formcore.core.domain.MuscleLoadEngine
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.lang.ref.SoftReference
 
 data class LoadedAtlasAssets(
     val masterBitmap: ImageBitmap,
@@ -42,87 +45,103 @@ object AnatomyAtlasAssetLoader {
     private const val PATH_MASTER = "atlas/atlas_master.png"
     private const val PATH_MASK = "atlas/atlas_mask.png"
 
-    suspend fun loadAssets(context: Context): LoadedAtlasAssets = withContext(Dispatchers.IO) {
-        val appContext = context.applicationContext
-        val rawMapping = appContext.assets.open(PATH_MAPPING).bufferedReader().use { it.readText() }
-        val mappingData = AnatomyAtlasGeometry.parseMappingJson(rawMapping)
+    private val loadMutex = Mutex()
+    @Volatile
+    private var cachedAssets: SoftReference<LoadedAtlasAssets>? = null
 
-        val masterOptions = BitmapFactory.Options().apply {
-            inScaled = false
-            inPreferredConfig = Bitmap.Config.ARGB_8888
-        }
-        val masterAndroidBitmap = appContext.assets.open(PATH_MASTER).use { stream ->
-            BitmapFactory.decodeStream(stream, null, masterOptions)
-        } ?: error("Failed to decode $PATH_MASTER")
+    suspend fun loadAssets(context: Context): LoadedAtlasAssets = loadMutex.withLock {
+        cachedAssets?.get()?.let { return@withLock it }
 
-        val maskOptions = BitmapFactory.Options().apply {
-            inScaled = false
-            inPremultiplied = false
-            inPreferredConfig = Bitmap.Config.ARGB_8888
-        }
-        val maskAndroidBitmap = appContext.assets.open(PATH_MASK).use { stream ->
-            BitmapFactory.decodeStream(stream, null, maskOptions)
-        } ?: error("Failed to decode $PATH_MASK")
+        withContext(Dispatchers.IO) {
+            cachedAssets?.get()?.let { return@withContext it }
 
-        val width = maskAndroidBitmap.width
-        val height = maskAndroidBitmap.height
-        val rawPixels = IntArray(width * height)
-        maskAndroidBitmap.getPixels(rawPixels, 0, width, 0, 0, width, height)
-        maskAndroidBitmap.recycle()
+            val appContext = context.applicationContext
+            val rawMapping = appContext.assets.open(PATH_MAPPING).bufferedReader().use { it.readText() }
+            val mappingData = AnatomyAtlasGeometry.parseMappingJson(rawMapping)
 
-        val maxId = mappingData.regions.maxOfOrNull { it.id } ?: 0
-        val countsById = IntArray(maxId + 1)
-        val maskRegionIds = IntArray(rawPixels.size)
-        for (i in rawPixels.indices) {
-            val argb = rawPixels[i]
-            val r = (argb ushr 16) and 0xFF
-            val g = (argb ushr 8) and 0xFF
-            val rid = r + (g shl 8)
-            maskRegionIds[i] = rid
-            if (rid in 1..maxId) {
-                countsById[rid]++
+            val masterOptions = BitmapFactory.Options().apply {
+                inScaled = false
+                inPreferredConfig = Bitmap.Config.ARGB_8888
             }
-        }
+            val masterAndroidBitmap = appContext.assets.open(PATH_MASTER).use { stream ->
+                BitmapFactory.decodeStream(stream, null, masterOptions)
+            } ?: error("Failed to decode $PATH_MASTER")
 
-        val regionPixelArrayById = arrayOfNulls<IntArray>(maxId + 1)
-        val cursors = IntArray(maxId + 1)
-        for (rid in 1..maxId) {
-            val c = countsById[rid]
-            if (c > 0) {
-                regionPixelArrayById[rid] = IntArray(c)
+            val maskOptions = BitmapFactory.Options().apply {
+                inScaled = false
+                inPremultiplied = false
+                inPreferredConfig = Bitmap.Config.ARGB_8888
             }
-        }
-        for (i in maskRegionIds.indices) {
-            val rid = maskRegionIds[i]
-            if (rid in 1..maxId) {
-                val arr = regionPixelArrayById[rid] ?: continue
-                val pos = cursors[rid]++
-                arr[pos] = i
+            val maskAndroidBitmap = appContext.assets.open(PATH_MASK).use { stream ->
+                BitmapFactory.decodeStream(stream, null, maskOptions)
+            } ?: error("Failed to decode $PATH_MASK")
+
+            val width = maskAndroidBitmap.width
+            val height = maskAndroidBitmap.height
+            val rawPixels = IntArray(width * height)
+            maskAndroidBitmap.getPixels(rawPixels, 0, width, 0, 0, width, height)
+            maskAndroidBitmap.recycle()
+
+            val maxId = mappingData.regions.maxOfOrNull { it.id } ?: 0
+            val countsById = IntArray(maxId + 1)
+            val maskRegionIds = IntArray(rawPixels.size)
+            for (i in rawPixels.indices) {
+                val argb = rawPixels[i]
+                val r = (argb ushr 16) and 0xFF
+                val g = (argb ushr 8) and 0xFF
+                val rid = r + (g shl 8)
+                maskRegionIds[i] = rid
+                if (rid in 1..maxId) {
+                    countsById[rid]++
+                }
             }
-        }
-        val regionPixelIndices = buildMap(mappingData.regions.size) {
+
+            val regionPixelArrayById = arrayOfNulls<IntArray>(maxId + 1)
+            val cursors = IntArray(maxId + 1)
             for (rid in 1..maxId) {
-                regionPixelArrayById[rid]?.let { put(rid, it) }
+                val c = countsById[rid]
+                if (c > 0) {
+                    regionPixelArrayById[rid] = IntArray(c)
+                }
+            }
+            for (i in maskRegionIds.indices) {
+                val rid = maskRegionIds[i]
+                if (rid in 1..maxId) {
+                    val arr = regionPixelArrayById[rid] ?: continue
+                    val pos = cursors[rid]++
+                    arr[pos] = i
+                }
+            }
+            val regionPixelIndices = buildMap(mappingData.regions.size) {
+                for (rid in 1..maxId) {
+                    regionPixelArrayById[rid]?.let { put(rid, it) }
+                }
+            }
+
+            LoadedAtlasAssets(
+                masterBitmap = masterAndroidBitmap.asImageBitmap(),
+                mappingData = mappingData,
+                maskRegionIds = maskRegionIds,
+                regionPixelIndices = regionPixelIndices,
+                width = width,
+                height = height,
+            ).also { loaded ->
+                cachedAssets = SoftReference(loaded)
             }
         }
-
-        LoadedAtlasAssets(
-            masterBitmap = masterAndroidBitmap.asImageBitmap(),
-            mappingData = mappingData,
-            maskRegionIds = maskRegionIds,
-            regionPixelIndices = regionPixelIndices,
-            width = width,
-            height = height,
-        )
     }
 
     suspend fun buildHighlightOverlayBitmap(
         assets: LoadedAtlasAssets,
         effectivePercentByRawKey: Map<String, Int>,
     ): ImageBitmap? = withContext(Dispatchers.Default) {
-        if (assets.mappingData.regions.isEmpty()) return@withContext null
+        val regionCount = assets.mappingData.regions.size
+        if (regionCount == 0) return@withContext null
 
-        val coloredRegions = ArrayList<Pair<IntArray, Int>>(16)
+        val regionPixelArrays = arrayOfNulls<IntArray>(regionCount)
+        val regionArgbs = IntArray(regionCount)
+        var coloredCount = 0
+
         for (reg in assets.mappingData.regions) {
             if (reg.id <= 0) continue
             if (reg.id in AnatomyAtlasGeometry.IGNORED_HEAD_NECK_IDS) continue
@@ -139,13 +158,17 @@ object AnatomyAtlasAssetLoader {
                 ((tint.r and 0xFF) shl 16) or
                 ((tint.g and 0xFF) shl 8) or
                 (tint.b and 0xFF)
-            coloredRegions.add(indices to argb)
+            regionPixelArrays[coloredCount] = indices
+            regionArgbs[coloredCount] = argb
+            coloredCount++
         }
 
-        if (coloredRegions.isEmpty()) return@withContext null
+        if (coloredCount == 0) return@withContext null
 
         val outPixels = IntArray(assets.width * assets.height)
-        for ((indices, argb) in coloredRegions) {
+        for (idx in 0 until coloredCount) {
+            val indices = regionPixelArrays[idx] ?: continue
+            val argb = regionArgbs[idx]
             for (pixelIndex in indices) {
                 outPixels[pixelIndex] = argb
             }

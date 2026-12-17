@@ -10,6 +10,7 @@ import com.formcore.core.domain.AnatomyRepository
 import com.formcore.core.domain.AnatomySnapshot
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -36,7 +37,7 @@ class DefaultAnatomyRepository @Inject constructor(
             customExercises = customExerciseEntities.map { it.toDomain() },
             anatomyResetTimeMs = resetTimeMs,
         )
-    }
+    }.distinctUntilChanged()
 
     override suspend fun resetMuscleStats(nowMs: Long) {
         anatomyPreferencesGateway.setAnatomyResetTimeMs(nowMs)

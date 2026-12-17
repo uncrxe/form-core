@@ -90,9 +90,7 @@ interface WorkoutSessionDao {
     suspend fun upsertSession(session: WorkoutSessionEntity)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertSessions(sessions: List<WorkoutSessionEntity>) {
-        sessions.forEach { upsertSession(it) }
-    }
+    suspend fun upsertSessions(sessions: List<WorkoutSessionEntity>)
 
     @Query("DELETE FROM workout_sessions WHERE id = :sessionId")
     suspend fun deleteSession(sessionId: String)
@@ -131,9 +129,7 @@ interface SportSessionDao {
     suspend fun upsertSportSession(session: SportSessionEntity)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertSportSessions(sessions: List<SportSessionEntity>) {
-        sessions.forEach { upsertSportSession(it) }
-    }
+    suspend fun upsertSportSessions(sessions: List<SportSessionEntity>)
 
     @Query("DELETE FROM sport_sessions WHERE id = :sessionId")
     suspend fun deleteSportSession(sessionId: String)
@@ -160,9 +156,7 @@ interface ActivityDayDao {
     suspend fun upsertDay(day: CustomActivityDayEntity)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertDays(days: List<CustomActivityDayEntity>) {
-        days.forEach { upsertDay(it) }
-    }
+    suspend fun upsertDays(days: List<CustomActivityDayEntity>)
 
     @Query("DELETE FROM custom_activity_days WHERE dateStr = :dateStr")
     suspend fun deleteDay(dateStr: String)
@@ -203,9 +197,7 @@ interface ProfileDetailsDao {
     suspend fun upsertWellbeingCheckin(checkin: WellbeingCheckinEntity)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertWellbeingCheckins(checkins: List<WellbeingCheckinEntity>) {
-        checkins.forEach { upsertWellbeingCheckin(it) }
-    }
+    suspend fun upsertWellbeingCheckins(checkins: List<WellbeingCheckinEntity>)
 
     @Query("SELECT * FROM body_measurements ORDER BY date DESC, createdAt DESC")
     fun observeBodyMeasurements(): Flow<List<BodyMeasurementEntity>>
@@ -214,9 +206,7 @@ interface ProfileDetailsDao {
     suspend fun upsertBodyMeasurement(measurement: BodyMeasurementEntity)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertBodyMeasurements(measurements: List<BodyMeasurementEntity>) {
-        measurements.forEach { upsertBodyMeasurement(it) }
-    }
+    suspend fun upsertBodyMeasurements(measurements: List<BodyMeasurementEntity>)
 
     @Query("SELECT * FROM adaptive_recommendation_history ORDER BY decidedAt DESC")
     fun observeAdaptiveHistory(): Flow<List<AdaptiveRecommendationHistoryEntity>>
@@ -225,9 +215,7 @@ interface ProfileDetailsDao {
     suspend fun upsertAdaptiveHistory(entry: AdaptiveRecommendationHistoryEntity)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertAdaptiveHistoryList(entries: List<AdaptiveRecommendationHistoryEntity>) {
-        entries.forEach { upsertAdaptiveHistory(it) }
-    }
+    suspend fun upsertAdaptiveHistoryList(entries: List<AdaptiveRecommendationHistoryEntity>)
 }
 
 @Dao
@@ -239,9 +227,7 @@ interface ExerciseCatalogDao {
     suspend fun upsertCustomExercise(exercise: com.formcore.core.database.entity.CustomExerciseEntity)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertCustomExercises(exercises: List<com.formcore.core.database.entity.CustomExerciseEntity>) {
-        exercises.forEach { upsertCustomExercise(it) }
-    }
+    suspend fun upsertCustomExercises(exercises: List<com.formcore.core.database.entity.CustomExerciseEntity>)
 
     @Query("DELETE FROM custom_exercises WHERE id = :exerciseId")
     suspend fun deleteCustomExercise(exerciseId: String)
@@ -253,9 +239,7 @@ interface ExerciseCatalogDao {
     suspend fun upsertFavorite(favorite: com.formcore.core.database.entity.FavoriteExerciseEntity)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertFavorites(favorites: List<com.formcore.core.database.entity.FavoriteExerciseEntity>) {
-        favorites.forEach { upsertFavorite(it) }
-    }
+    suspend fun upsertFavorites(favorites: List<com.formcore.core.database.entity.FavoriteExerciseEntity>)
 
     @Query("DELETE FROM favorite_exercises WHERE exerciseId = :exerciseId")
     suspend fun deleteFavorite(exerciseId: String)

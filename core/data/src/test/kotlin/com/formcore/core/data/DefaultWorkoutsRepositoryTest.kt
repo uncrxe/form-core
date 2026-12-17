@@ -107,6 +107,10 @@ class DefaultWorkoutsRepositoryTest {
             sessions.value = sessions.value + (session.id to session)
         }
 
+        override suspend fun upsertSessions(sessions: List<WorkoutSessionEntity>) {
+            this.sessions.value = this.sessions.value + sessions.associateBy { it.id }
+        }
+
         override suspend fun deleteSession(sessionId: String) {
             sessions.value = sessions.value - sessionId
         }
@@ -121,6 +125,10 @@ class DefaultWorkoutsRepositoryTest {
         override fun observeAllSportSessions(): Flow<List<SportSessionEntity>> = items
         override suspend fun upsertSportSession(session: SportSessionEntity) {
             items.value = items.value.filterNot { it.id == session.id } + session
+        }
+        override suspend fun upsertSportSessions(sessions: List<SportSessionEntity>) {
+            val ids = sessions.map { it.id }.toSet()
+            items.value = items.value.filterNot { it.id in ids } + sessions
         }
         override suspend fun deleteSportSession(sessionId: String) {
             items.value = items.value.filterNot { it.id == sessionId }
@@ -167,13 +175,22 @@ class DefaultWorkoutsRepositoryTest {
         override suspend fun upsertWellbeingCheckin(checkin: WellbeingCheckinEntity) {
             checkins.value = checkins.value + checkin
         }
+        override suspend fun upsertWellbeingCheckins(checkins: List<WellbeingCheckinEntity>) {
+            this.checkins.value = this.checkins.value + checkins
+        }
         override fun observeBodyMeasurements(): Flow<List<BodyMeasurementEntity>> = measurements
         override suspend fun upsertBodyMeasurement(measurement: BodyMeasurementEntity) {
             measurements.value = measurements.value + measurement
         }
+        override suspend fun upsertBodyMeasurements(measurements: List<BodyMeasurementEntity>) {
+            this.measurements.value = this.measurements.value + measurements
+        }
         override fun observeAdaptiveHistory(): Flow<List<AdaptiveRecommendationHistoryEntity>> = adaptive
         override suspend fun upsertAdaptiveHistory(entry: AdaptiveRecommendationHistoryEntity) {
             adaptive.value = adaptive.value + entry
+        }
+        override suspend fun upsertAdaptiveHistoryList(entries: List<AdaptiveRecommendationHistoryEntity>) {
+            adaptive.value = adaptive.value + entries
         }
     }
 
@@ -185,12 +202,19 @@ class DefaultWorkoutsRepositoryTest {
         override suspend fun upsertCustomExercise(exercise: CustomExerciseEntity) {
             custom.value = custom.value.filterNot { it.id == exercise.id } + exercise
         }
+        override suspend fun upsertCustomExercises(exercises: List<CustomExerciseEntity>) {
+            val ids = exercises.map { it.id }.toSet()
+            custom.value = custom.value.filterNot { it.id in ids } + exercises
+        }
         override suspend fun deleteCustomExercise(exerciseId: String) {
             custom.value = custom.value.filterNot { it.id == exerciseId }
         }
         override fun observeFavoriteExerciseIds(): Flow<List<String>> = favorites
         override suspend fun upsertFavorite(favorite: FavoriteExerciseEntity) {
             favorites.value = (favorites.value + favorite.exerciseId).distinct()
+        }
+        override suspend fun upsertFavorites(favorites: List<FavoriteExerciseEntity>) {
+            this.favorites.value = (this.favorites.value + favorites.map { it.exerciseId }).distinct()
         }
         override suspend fun deleteFavorite(exerciseId: String) {
             favorites.value = favorites.value.filterNot { it == exerciseId }

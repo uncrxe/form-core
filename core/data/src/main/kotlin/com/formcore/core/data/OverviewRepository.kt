@@ -41,6 +41,7 @@ import com.formcore.core.model.WorkoutSession
 import com.formcore.core.model.WorkoutSessionStatus
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
 import java.time.LocalDate
 import java.util.UUID
@@ -95,7 +96,7 @@ class DefaultOverviewRepository @Inject constructor(
                 },
                 rawSkipMap = customDays.associate { it.dateStr to it.status },
             )
-        }
+        }.distinctUntilChanged()
 
         val contextBundleFlow = combine(
             profileDetailsDao.observeWellbeingCheckins(),
@@ -109,7 +110,7 @@ class DefaultOverviewRepository @Inject constructor(
                 customExercises = customEntities.map { it.toDomain() },
                 userProfile = profileEntity?.toDomain(),
             )
-        }
+        }.distinctUntilChanged()
 
         return combine(coreBundleFlow, contextBundleFlow) { core, ctx ->
             val yearStats = CalendarCalculator.calculateYearStats(
@@ -147,7 +148,7 @@ class DefaultOverviewRepository @Inject constructor(
                 customExercises = ctx.customExercises,
                 userProfile = ctx.userProfile,
             )
-        }
+        }.distinctUntilChanged()
     }
 
     override suspend fun ensureDefaultScheduleInitialized() {

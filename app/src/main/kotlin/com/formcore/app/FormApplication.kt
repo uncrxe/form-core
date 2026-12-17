@@ -3,6 +3,7 @@ package com.formcore.app
 import android.app.Application
 import com.formcore.app.notifications.FormNotificationChannels
 import com.formcore.core.data.ReminderCoordinator
+import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,15 +15,15 @@ import javax.inject.Inject
 class FormApplication : Application() {
 
     @Inject
-    lateinit var reminderCoordinator: ReminderCoordinator
+    lateinit var reminderCoordinator: Lazy<ReminderCoordinator>
 
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()
-        FormNotificationChannels.ensureCreated(this)
         applicationScope.launch {
-            reminderCoordinator.syncScheduledReminders()
+            FormNotificationChannels.ensureCreated(this@FormApplication)
+            reminderCoordinator.get().syncScheduledReminders()
         }
     }
 }

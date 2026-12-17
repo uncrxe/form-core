@@ -22,10 +22,13 @@ import com.formcore.core.model.EMPTY_USER_FITNESS_PARAMETERS
 import com.formcore.core.model.OnboardingDraft
 import com.formcore.core.model.OnboardingLaunchState
 import com.formcore.core.model.UserProfile
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -49,13 +52,6 @@ private data class OnboardingHistorySignals(
     val hasCustomActivityDays: Boolean,
 )
 
-private data class OnboardingPrefsBundle(
-    val completed: Boolean,
-    val draftJson: String?,
-    val hasActiveDirection: Boolean,
-    val hasProgramPlans: Boolean,
-)
-
 @Singleton
 class DefaultOnboardingRepository @Inject constructor(
     private val userProfileDao: UserProfileDao,
@@ -77,7 +73,28 @@ class DefaultOnboardingRepository @Inject constructor(
         encodeDefaults = true
     }
 
-    override val launchState: Flow<OnboardingLaunchState> = combine(
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override val launchState: Flow<OnboardingLaunchState> = onboardingPrefs.onboardingCompletedFlow
+        .distinctUntilChanged()
+        .flatMapLatest { completed ->
+            if (completed) {
+                flowOf(OnboardingLaunchState.Completed)
+            } else {
+                onboardingPrefs.onboardingDraftJsonFlow
+                    .distinctUntilChanged()
+                    .flatMapLatest { rawDraft ->
+                        if (!rawDraft.isNullOrBlank()) {
+                            val initialDraft = sanitizeDraft(decodeDraftOrNull(rawDraft) ?: OnboardingDraft())
+                            flowOf(OnboardingLaunchState.Required(initialDraft))
+                        } else {
+                            observeExistingUserSignalsFlow()
+                        }
+                    }
+            }
+        }
+        .distinctUntilChanged()
+
+    private fun observeExistingUserSignalsFlow(): Flow<OnboardingLaunchState> = combine(
         combine(
             userProfileDao.observeProfile(),
             profileDetailsDao.observeFitnessParameters(),
@@ -92,7 +109,7 @@ class DefaultOnboardingRepository @Inject constructor(
                 hasPrograms = programs.isNotEmpty(),
                 hasScheduledActivities = schedule.any { it.activities.isNotEmpty() },
             )
-        },
+        }.distinctUntilChanged(),
         combine(
             workoutSessionDao.observeAllSessions(),
             sportSessionDao.observeAllSportSessions(),
@@ -108,53 +125,36 @@ class DefaultOnboardingRepository @Inject constructor(
                 hasCustomExercises = customExercises.isNotEmpty(),
                 hasCustomActivityDays = false,
             )
-        },
+        }.distinctUntilChanged(),
         combine(
             activityDayDao.observeCustomActivityDays(),
-            onboardingPrefs.onboardingCompletedFlow,
-            onboardingPrefs.onboardingDraftJsonFlow,
             workoutsPrefs.activeDirectionFlow,
             programPlansPrefs.programPlansFlow,
-        ) { customDays, completed, rawDraft, activeDirection, programPlans ->
-            (customDays.isNotEmpty()) to OnboardingPrefsBundle(
-                completed = completed,
-                draftJson = rawDraft,
-                hasActiveDirection = activeDirection != null,
-                hasProgramPlans = programPlans.isNotEmpty(),
-            )
-        },
+        ) { customDays, activeDirection, programPlans ->
+            Triple(customDays.isNotEmpty(), activeDirection != null, programPlans.isNotEmpty())
+        }.distinctUntilChanged(),
     ) { core, history, tail ->
-        val (hasCustomActivityDays, prefs) = tail
-        if (prefs.completed) {
-            return@combine OnboardingLaunchState.Completed
+        val (hasCustomActivityDays, hasActiveDirection, hasProgramPlans) = tail
+        val signals = ExistingUserSignals(
+            profile = core.profile,
+            parameters = core.parameters,
+            equipmentList = core.equipmentList,
+            hasWorkoutHistory = history.hasWorkoutHistory,
+            hasSportHistory = history.hasSportHistory,
+            hasPrograms = core.hasPrograms,
+            hasWellbeingCheckins = history.hasWellbeingCheckins,
+            hasBodyMeasurements = history.hasBodyMeasurements,
+            hasCustomExercises = history.hasCustomExercises,
+            hasCustomActivityDays = hasCustomActivityDays,
+            hasScheduledActivities = core.hasScheduledActivities,
+            hasActiveDirection = hasActiveDirection,
+            hasProgramPlans = hasProgramPlans,
+        )
+        if (OnboardingEngine.hasExistingUserData(signals)) {
+            OnboardingLaunchState.Completed
+        } else {
+            OnboardingLaunchState.Required(sanitizeDraft(OnboardingDraft()))
         }
-
-        // Do not auto-bypass if the user already has a draft from intentionally reopening onboarding.
-        val decodedDraft = decodeDraftOrNull(prefs.draftJson)
-        val hasDraftInProgress = !prefs.draftJson.isNullOrBlank()
-        if (!hasDraftInProgress) {
-            val signals = ExistingUserSignals(
-                profile = core.profile,
-                parameters = core.parameters,
-                equipmentList = core.equipmentList,
-                hasWorkoutHistory = history.hasWorkoutHistory,
-                hasSportHistory = history.hasSportHistory,
-                hasPrograms = core.hasPrograms,
-                hasWellbeingCheckins = history.hasWellbeingCheckins,
-                hasBodyMeasurements = history.hasBodyMeasurements,
-                hasCustomExercises = history.hasCustomExercises,
-                hasCustomActivityDays = hasCustomActivityDays,
-                hasScheduledActivities = core.hasScheduledActivities,
-                hasActiveDirection = prefs.hasActiveDirection,
-                hasProgramPlans = prefs.hasProgramPlans,
-            )
-            if (OnboardingEngine.hasExistingUserData(signals)) {
-                return@combine OnboardingLaunchState.Completed
-            }
-        }
-
-        val initialDraft = sanitizeDraft(decodedDraft ?: OnboardingDraft())
-        OnboardingLaunchState.Required(initialDraft)
     }.distinctUntilChanged()
 
     override suspend fun saveDraft(draft: OnboardingDraft): Result<Unit> = runCatching {

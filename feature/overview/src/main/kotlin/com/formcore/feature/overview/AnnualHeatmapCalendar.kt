@@ -379,15 +379,18 @@ private fun DayInspectorCard(
         }
     }
 
-    val activityTitles = buildList {
-        day.completedWorkouts.forEach { add(it.name) }
-        completedSports.forEach { add(it.title) }
+    val subtitle = remember(day.completedWorkouts, completedSports) {
+        val activityTitles = buildList {
+            day.completedWorkouts.forEach { add(it.name) }
+            completedSports.forEach { add(it.title) }
+        }
+        if (activityTitles.isNotEmpty()) {
+            activityTitles.joinToString(", ")
+        } else {
+            "Записи о зафиксированных тренировках отсутствуют"
+        }
     }
-    val subtitle = if (activityTitles.isNotEmpty()) {
-        activityTitles.joinToString(", ")
-    } else {
-        "Записи о зафиксированных тренировках отсутствуют"
-    }
+    val formattedDate = remember(day.dateStr) { DateUtils.formatRussianFullDate(day.dateStr) }
 
     Surface(
         modifier = Modifier
@@ -431,7 +434,7 @@ private fun DayInspectorCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = DateUtils.formatRussianFullDate(day.dateStr),
+                        text = formattedDate,
                         color = colors.textPrimary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,

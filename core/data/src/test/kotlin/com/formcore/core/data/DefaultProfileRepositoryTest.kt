@@ -77,13 +77,25 @@ class DefaultProfileRepositoryTest {
         override suspend fun upsertWellbeingCheckin(checkin: WellbeingCheckinEntity) {
             checkins.value = checkins.value.filterNot { it.id == checkin.id } + checkin
         }
+        override suspend fun upsertWellbeingCheckins(checkins: List<WellbeingCheckinEntity>) {
+            val ids = checkins.map { it.id }.toSet()
+            this.checkins.value = this.checkins.value.filterNot { it.id in ids } + checkins
+        }
         override fun observeBodyMeasurements(): Flow<List<BodyMeasurementEntity>> = measurements
         override suspend fun upsertBodyMeasurement(measurement: BodyMeasurementEntity) {
             measurements.value = measurements.value.filterNot { it.id == measurement.id } + measurement
         }
+        override suspend fun upsertBodyMeasurements(measurements: List<BodyMeasurementEntity>) {
+            val ids = measurements.map { it.id }.toSet()
+            this.measurements.value = this.measurements.value.filterNot { it.id in ids } + measurements
+        }
         override fun observeAdaptiveHistory(): Flow<List<AdaptiveRecommendationHistoryEntity>> = adaptive
         override suspend fun upsertAdaptiveHistory(entry: AdaptiveRecommendationHistoryEntity) {
             adaptive.value = adaptive.value + entry
+        }
+        override suspend fun upsertAdaptiveHistoryList(entries: List<AdaptiveRecommendationHistoryEntity>) {
+            val ids = entries.map { it.id }.toSet()
+            adaptive.value = adaptive.value.filterNot { it.id in ids } + entries
         }
     }
 
@@ -98,6 +110,10 @@ class DefaultProfileRepositoryTest {
         override suspend fun upsertSession(session: WorkoutSessionEntity) {
             sessions.value = sessions.value.filterNot { it.id == session.id } + session
         }
+        override suspend fun upsertSessions(sessions: List<WorkoutSessionEntity>) {
+            val ids = sessions.map { it.id }.toSet()
+            this.sessions.value = this.sessions.value.filterNot { it.id in ids } + sessions
+        }
         override suspend fun deleteSession(sessionId: String) {
             sessions.value = sessions.value.filterNot { it.id == sessionId }
         }
@@ -111,6 +127,10 @@ class DefaultProfileRepositoryTest {
         override fun observeAllSportSessions(): Flow<List<SportSessionEntity>> = sports
         override suspend fun upsertSportSession(session: SportSessionEntity) {
             sports.value = sports.value + session
+        }
+        override suspend fun upsertSportSessions(sessions: List<SportSessionEntity>) {
+            val ids = sessions.map { it.id }.toSet()
+            sports.value = sports.value.filterNot { it.id in ids } + sessions
         }
         override suspend fun deleteSportSession(sessionId: String) {
             sports.value = sports.value.filterNot { it.id == sessionId }
@@ -158,19 +178,42 @@ class DefaultProfileRepositoryTest {
     private class FakeActivityDayDao : ActivityDayDao {
         val days = MutableStateFlow<List<CustomActivityDayEntity>>(emptyList())
         override fun observeCustomActivityDays(): Flow<List<CustomActivityDayEntity>> = days
-        override suspend fun upsertDay(day: CustomActivityDayEntity) = Unit
-        override suspend fun deleteDay(dateStr: String) = Unit
+        override suspend fun upsertDay(day: CustomActivityDayEntity) {
+            days.value = days.value.filterNot { it.dateStr == day.dateStr } + day
+        }
+        override suspend fun upsertDays(days: List<CustomActivityDayEntity>) {
+            val keys = days.map { it.dateStr }.toSet()
+            this.days.value = this.days.value.filterNot { it.dateStr in keys } + days
+        }
+        override suspend fun deleteDay(dateStr: String) {
+            days.value = days.value.filterNot { it.dateStr == dateStr }
+        }
     }
 
     private class FakeExerciseCatalogDao : ExerciseCatalogDao {
         val custom = MutableStateFlow<List<CustomExerciseEntity>>(emptyList())
         val favs = MutableStateFlow<List<String>>(emptyList())
         override fun observeCustomExercises(): Flow<List<CustomExerciseEntity>> = custom
-        override suspend fun upsertCustomExercise(exercise: CustomExerciseEntity) = Unit
-        override suspend fun deleteCustomExercise(exerciseId: String) = Unit
+        override suspend fun upsertCustomExercise(exercise: CustomExerciseEntity) {
+            custom.value = custom.value.filterNot { it.id == exercise.id } + exercise
+        }
+        override suspend fun upsertCustomExercises(exercises: List<CustomExerciseEntity>) {
+            val ids = exercises.map { it.id }.toSet()
+            custom.value = custom.value.filterNot { it.id in ids } + exercises
+        }
+        override suspend fun deleteCustomExercise(exerciseId: String) {
+            custom.value = custom.value.filterNot { it.id == exerciseId }
+        }
         override fun observeFavoriteExerciseIds(): Flow<List<String>> = favs
-        override suspend fun upsertFavorite(favorite: FavoriteExerciseEntity) = Unit
-        override suspend fun deleteFavorite(exerciseId: String) = Unit
+        override suspend fun upsertFavorite(favorite: FavoriteExerciseEntity) {
+            favs.value = (favs.value + favorite.exerciseId).distinct()
+        }
+        override suspend fun upsertFavorites(favorites: List<FavoriteExerciseEntity>) {
+            favs.value = (favs.value + favorites.map { it.exerciseId }).distinct()
+        }
+        override suspend fun deleteFavorite(exerciseId: String) {
+            favs.value = favs.value.filterNot { it == exerciseId }
+        }
     }
 
     private class FakeProfilePreferencesGateway : ProfilePreferencesGateway {

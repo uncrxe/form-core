@@ -10,6 +10,7 @@ import com.formcore.core.model.OnboardingLaunchState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -29,13 +30,16 @@ class MainViewModel @Inject constructor(
         )
 
     val persistedSettings: StateFlow<AppSettings?> = settingsRepository.observeSettings()
+        .distinctUntilChanged()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
             initialValue = null,
         )
 
-    val appSettings: StateFlow<AppSettings> = settingsRepository.observeSettings()
+    val appSettings: StateFlow<AppSettings> = persistedSettings
+        .map { it ?: AppSettings() }
+        .distinctUntilChanged()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000L),
@@ -46,6 +50,7 @@ class MainViewModel @Inject constructor(
         .map { settings ->
             settings.reducedMotion || settings.animationMode != AnimationMode.FULL
         }
+        .distinctUntilChanged()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000L),
