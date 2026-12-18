@@ -14,10 +14,16 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -37,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -46,9 +53,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -120,40 +132,11 @@ fun WorkoutsScreen(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "Тренировки",
-                        color = colors.textPrimary,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = (-0.4).sp,
-                    )
-                    Text(
-                        text = "Программы, генератор и каталог (${state.allCatalogExercises.size})",
-                        color = colors.textSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    HeaderIconPill(
-                        label = "Инвентарь (${state.selectedEquipmentCount})",
-                        icon = Icons.Rounded.FitnessCenter,
-                        onClick = viewModel::onOpenEquipmentSheet,
-                    )
-                    HeaderIconPill(
-                        label = "Параметры",
-                        icon = Icons.Rounded.Tune,
-                        onClick = viewModel::onOpenParametersSheet,
-                    )
-                }
-            }
+            WorkoutsHeaderRow(
+                selectedEquipmentCount = state.selectedEquipmentCount,
+                onOpenEquipmentSheet = viewModel::onOpenEquipmentSheet,
+                onOpenParametersSheet = viewModel::onOpenParametersSheet,
+            )
 
             // Segmented Main Tabs
             Surface(
@@ -165,6 +148,7 @@ fun WorkoutsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(IntrinsicSize.Max)
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -173,6 +157,7 @@ fun WorkoutsScreen(
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
+                                .fillMaxHeight()
                                 .pressScale(targetScale = 0.96f)
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable { viewModel.onSelectSubTab(tab) },
@@ -181,16 +166,19 @@ fun WorkoutsScreen(
                             border = if (selected) BorderStroke(1.dp, colors.mintGlowBorder) else null,
                         ) {
                             Box(
-                                modifier = Modifier.padding(vertical = 9.dp),
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .padding(horizontal = 8.dp, vertical = 9.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     text = tab.labelRu,
                                     color = if (selected) colors.mintPrimary else colors.textSecondary,
                                     fontSize = 13.sp,
+                                    lineHeight = 16.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
                                 )
                             }
                         }
@@ -646,15 +634,152 @@ private fun ActiveWorkoutPlayerOverlayContent(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun WorkoutsHeaderRow(
+    selectedEquipmentCount: Int,
+    onOpenEquipmentSheet: () -> Unit,
+    onOpenParametersSheet: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = FormTheme.colors
+    val equipmentLabel = "Инвентарь ($selectedEquipmentCount)"
+    val paramsLabel = "Параметры"
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val density = LocalDensity.current
+        val textMeasurer = rememberTextMeasurer()
+        val maxWidthPx = with(density) { maxWidth.toPx() }
+        val titleWidthPx = remember(density.density, density.fontScale) {
+            textMeasurer.measure(
+                text = "Тренировки",
+                style = TextStyle(
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = (-0.4).sp,
+                ),
+                maxLines = 1,
+            ).size.width
+        }
+        val pillChromePx = with(density) { 40.dp.toPx() }
+        val pillsTotalPx = remember(equipmentLabel, paramsLabel, density.density, density.fontScale) {
+            val pillTextStyle = TextStyle(
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            val w1 = textMeasurer.measure(equipmentLabel, style = pillTextStyle, maxLines = 1).size.width + pillChromePx
+            val w2 = textMeasurer.measure(paramsLabel, style = pillTextStyle, maxLines = 1).size.width + pillChromePx
+            w1 + w2 + with(density) { 6.dp.toPx() }
+        }
+        val horizontalGapPx = with(density) { 8.dp.toPx() }
+        val placePillsInline = titleWidthPx + horizontalGapPx + pillsTotalPx <= maxWidthPx
+
+        if (placePillsInline) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = "Тренировки",
+                        color = colors.textPrimary,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = (-0.4).sp,
+                        maxLines = 1,
+                        modifier = Modifier.testTag("workouts_header_title"),
+                    )
+                    Text(
+                        text = "Программы, генератор и каталог",
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2,
+                        modifier = Modifier.testTag("workouts_header_subtitle"),
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    HeaderIconPill(
+                        label = equipmentLabel,
+                        icon = Icons.Rounded.FitnessCenter,
+                        onClick = onOpenEquipmentSheet,
+                        modifier = Modifier.testTag("workouts_header_equipment_pill"),
+                    )
+                    HeaderIconPill(
+                        label = paramsLabel,
+                        icon = Icons.Rounded.Tune,
+                        onClick = onOpenParametersSheet,
+                        modifier = Modifier.testTag("workouts_header_params_pill"),
+                    )
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Тренировки",
+                        color = colors.textPrimary,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = (-0.4).sp,
+                        maxLines = 1,
+                        modifier = Modifier.testTag("workouts_header_title"),
+                    )
+                    Text(
+                        text = "Программы, генератор и каталог",
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2,
+                        modifier = Modifier.testTag("workouts_header_subtitle"),
+                    )
+                }
+
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    HeaderIconPill(
+                        label = equipmentLabel,
+                        icon = Icons.Rounded.FitnessCenter,
+                        onClick = onOpenEquipmentSheet,
+                        modifier = Modifier.testTag("workouts_header_equipment_pill"),
+                    )
+                    HeaderIconPill(
+                        label = paramsLabel,
+                        icon = Icons.Rounded.Tune,
+                        onClick = onOpenParametersSheet,
+                        modifier = Modifier.testTag("workouts_header_params_pill"),
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun HeaderIconPill(
     label: String,
     icon: ImageVector,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = FormTheme.colors
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .pressScale(targetScale = 0.95f)
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick),
@@ -678,9 +803,39 @@ private fun HeaderIconPill(
                 color = colors.textPrimary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
+                softWrap = false,
                 maxLines = 1,
             )
         }
     }
 }
+
+@Preview(showBackground = true, backgroundColor = 0xFF0B0E11, widthDp = 411)
+@Composable
+private fun WorkoutsHeaderRowStandardPreview() {
+    FormTheme {
+        Box(modifier = Modifier.padding(16.dp)) {
+            WorkoutsHeaderRow(
+                selectedEquipmentCount = 8,
+                onOpenEquipmentSheet = {},
+                onOpenParametersSheet = {},
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF0B0E11, widthDp = 360, fontScale = 1.5f)
+@Composable
+private fun WorkoutsHeaderRowCompactLargeFontPreview() {
+    FormTheme {
+        Box(modifier = Modifier.padding(16.dp)) {
+            WorkoutsHeaderRow(
+                selectedEquipmentCount = 12,
+                onOpenEquipmentSheet = {},
+                onOpenParametersSheet = {},
+            )
+        }
+    }
+}
+
 

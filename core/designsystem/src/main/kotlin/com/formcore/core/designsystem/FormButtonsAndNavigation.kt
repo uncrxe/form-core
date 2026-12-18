@@ -58,7 +58,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -312,6 +315,33 @@ fun <T> FormBottomNavigationBar(
             val slotCount = tabs.size.coerceAtLeast(1)
             val slotWidthPx = ((totalWidthPx - gapPx * (slotCount - 1)) / slotCount).coerceAtLeast(1f)
             val slotWidthDp = with(density) { slotWidthPx.toDp() }
+            val textMeasurer = rememberTextMeasurer()
+            val labelMaxWidthPx = with(density) { (slotWidthPx - 4.dp.toPx()).toInt().coerceAtLeast(1) }
+            val baseLabelSize = if (isDenseBar) 9f else 10f
+            val resolvedLabelFontSize = remember(tabs, labelMaxWidthPx, density.density, density.fontScale, isDenseBar) {
+                val candidates = listOf(baseLabelSize, 8.5f, 8f, 7.5f, 7f).distinct()
+                var chosen = candidates.last()
+                for (candidate in candidates) {
+                    val allFit = tabs.all { tab ->
+                        val measured = textMeasurer.measure(
+                            text = tab.label,
+                            style = TextStyle(
+                                fontSize = candidate.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            softWrap = false,
+                            maxLines = 1,
+                            constraints = Constraints(maxWidth = labelMaxWidthPx),
+                        )
+                        !measured.hasVisualOverflow && measured.lineCount == 1
+                    }
+                    if (allFit) {
+                        chosen = candidate
+                        break
+                    }
+                }
+                chosen.sp
+            }
 
             // GPU-only sliding pill indicator
             Box(
@@ -379,11 +409,12 @@ fun <T> FormBottomNavigationBar(
                         Text(
                             text = tab.label,
                             color = contentColor,
-                            fontSize = if (isDenseBar) 9.sp else 10.sp,
+                            fontSize = resolvedLabelFontSize,
                             lineHeight = 12.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            textAlign = TextAlign.Center,
+                            softWrap = false,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }

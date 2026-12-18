@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -83,8 +84,7 @@ internal fun EmeraldSectionLabel(
         style = MaterialTheme.typography.labelMedium,
         color = colors.textSecondary,
         fontWeight = FontWeight.SemiBold,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
+        maxLines = 2,
         modifier = modifier,
     )
 }
@@ -160,9 +160,10 @@ internal fun EmeraldSelectChip(
                     text = label,
                     color = textColor,
                     fontSize = 12.sp,
+                    lineHeight = 15.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
                 )
             }
         }

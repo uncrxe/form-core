@@ -90,8 +90,7 @@ fun FormSection(
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.textSecondary,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                maxLines = 2,
                 modifier = Modifier.weight(1f),
             )
             if (trailing != null) {
@@ -361,10 +360,10 @@ fun FormChoiceChip(
                 text = label,
                 color = textColor,
                 fontSize = 12.sp,
+                lineHeight = 15.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                maxLines = 2,
             )
         }
     }

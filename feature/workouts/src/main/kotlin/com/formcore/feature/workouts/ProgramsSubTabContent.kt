@@ -6,10 +6,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,8 +46,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -128,38 +138,14 @@ internal fun ProgramsSubTabContent(
     ) {
         // Quick creation tools bar
         item(key = "program_tools_bar", contentType = "tools_bar") {
-            Row(
+            QuickCreationToolsRow(
+                onOpenDirections = onOpenDirections,
+                onOpenGenerator = onOpenGenerator,
+                onOpenCreateProgram = onOpenCreateProgram,
                 modifier = Modifier
-                    .fillMaxWidth()
                     .animateItem()
                     .staggeredAppear(index = 0, key = "workouts_tools"),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                QuickCreationToolCard(
-                    title = "Направления",
-                    subtitle = "15 готовых",
-                    icon = Icons.Rounded.Explore,
-                    accent = colors.mintPrimary,
-                    onClick = onOpenDirections,
-                    modifier = Modifier.weight(1f),
-                )
-                QuickCreationToolCard(
-                    title = "Генератор",
-                    subtitle = "Авто-сплит",
-                    icon = Icons.Rounded.Bolt,
-                    accent = colors.mintSoft,
-                    onClick = onOpenGenerator,
-                    modifier = Modifier.weight(1f),
-                )
-                QuickCreationToolCard(
-                    title = "Создать",
-                    subtitle = "Вручную",
-                    icon = Icons.Rounded.Add,
-                    accent = colors.mintSoft,
-                    onClick = onOpenCreateProgram,
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            )
         }
 
         if (state.isLoading && state.programs.isEmpty()) {
@@ -461,12 +447,162 @@ private fun ActiveDraftTimerBadge(
     }
 }
 
+private data class QuickCreationToolSpec(
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val accent: Color,
+    val tag: String,
+    val onClick: () -> Unit,
+)
+
+@Composable
+internal fun QuickCreationToolsRow(
+    onOpenDirections: () -> Unit,
+    onOpenGenerator: () -> Unit,
+    onOpenCreateProgram: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = FormTheme.colors
+    val cardGap = 6.dp
+    val cardHorizontalPadding = 8.dp
+    val items = listOf(
+        QuickCreationToolSpec(
+            title = "Направления",
+            subtitle = "15 готовых",
+            icon = Icons.Rounded.Explore,
+            accent = colors.mintPrimary,
+            tag = "quick_tool_directions",
+            onClick = onOpenDirections,
+        ),
+        QuickCreationToolSpec(
+            title = "Генератор",
+            subtitle = "Авто-сплит",
+            icon = Icons.Rounded.Bolt,
+            accent = colors.mintSoft,
+            tag = "quick_tool_generator",
+            onClick = onOpenGenerator,
+        ),
+        QuickCreationToolSpec(
+            title = "Создать",
+            subtitle = "Вручную",
+            icon = Icons.Rounded.Add,
+            accent = colors.mintSoft,
+            tag = "quick_tool_create",
+            onClick = onOpenCreateProgram,
+        ),
+    )
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val density = LocalDensity.current
+        val textMeasurer = rememberTextMeasurer()
+        val cardInnerTextWidthPx = with(density) {
+            val totalGapPx = (cardGap * 2).toPx()
+            val singleCardWidthPx = ((maxWidth.toPx() - totalGapPx) / 3f).coerceAtLeast(1f)
+            (singleCardWidthPx - (cardHorizontalPadding * 2).toPx() - 2.dp.toPx())
+                .toInt()
+                .coerceAtLeast(1)
+        }
+
+        val (resolvedTitleSp, titleFitsSingleLine) = remember(
+            cardInnerTextWidthPx,
+            density.density,
+            density.fontScale,
+        ) {
+            val candidates = listOf(12f, 11.5f, 11f, 10.5f, 10f, 9.5f, 9f, 8.5f)
+            var chosen = candidates.last()
+            var fits = false
+            for (candidate in candidates) {
+                val allFit = items.all { spec ->
+                    val measured = textMeasurer.measure(
+                        text = spec.title,
+                        style = TextStyle(
+                            fontSize = candidate.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        softWrap = false,
+                        maxLines = 1,
+                        constraints = Constraints(maxWidth = cardInnerTextWidthPx),
+                    )
+                    !measured.hasVisualOverflow && measured.lineCount == 1
+                }
+                if (allFit) {
+                    chosen = candidate
+                    fits = true
+                    break
+                }
+            }
+            chosen.sp to fits
+        }
+
+        val (resolvedSubtitleSp, subtitleFitsSingleLine) = remember(
+            cardInnerTextWidthPx,
+            density.density,
+            density.fontScale,
+        ) {
+            val candidates = listOf(10f, 9.5f, 9f, 8.5f)
+            var chosen = candidates.last()
+            var fits = false
+            for (candidate in candidates) {
+                val allFit = items.all { spec ->
+                    val measured = textMeasurer.measure(
+                        text = spec.subtitle,
+                        style = TextStyle(
+                            fontSize = candidate.sp,
+                            fontWeight = FontWeight.Normal,
+                        ),
+                        softWrap = false,
+                        maxLines = 1,
+                        constraints = Constraints(maxWidth = cardInnerTextWidthPx),
+                    )
+                    !measured.hasVisualOverflow && measured.lineCount == 1
+                }
+                if (allFit) {
+                    chosen = candidate
+                    fits = true
+                    break
+                }
+            }
+            chosen.sp to fits
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(cardGap),
+        ) {
+            items.forEach { spec ->
+                QuickCreationToolCard(
+                    title = spec.title,
+                    subtitle = spec.subtitle,
+                    icon = spec.icon,
+                    accent = spec.accent,
+                    titleFontSize = resolvedTitleSp,
+                    subtitleFontSize = resolvedSubtitleSp,
+                    titleSingleLine = titleFitsSingleLine,
+                    subtitleSingleLine = subtitleFitsSingleLine,
+                    onClick = spec.onClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .testTag(spec.tag),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun QuickCreationToolCard(
     title: String,
     subtitle: String,
     icon: ImageVector,
     accent: Color,
+    titleFontSize: TextUnit,
+    subtitleFontSize: TextUnit,
+    titleSingleLine: Boolean,
+    subtitleSingleLine: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -481,7 +617,7 @@ private fun QuickCreationToolCard(
         border = BorderStroke(1.dp, colors.borderSubtle),
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Box(
@@ -501,17 +637,17 @@ private fun QuickCreationToolCard(
             Text(
                 text = title,
                 color = colors.textPrimary,
-                fontSize = 12.sp,
+                fontSize = titleFontSize,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                softWrap = !titleSingleLine,
+                maxLines = if (titleSingleLine) 1 else 2,
             )
             Text(
                 text = subtitle,
                 color = colors.textSecondary,
-                fontSize = 10.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                fontSize = subtitleFontSize,
+                softWrap = !subtitleSingleLine,
+                maxLines = if (subtitleSingleLine) 1 else 2,
             )
         }
     }
@@ -582,4 +718,33 @@ private fun TodayProgramLaunchCard(
         }
     }
 }
+
+@Preview(showBackground = true, backgroundColor = 0xFF0B0E11, widthDp = 360)
+@Composable
+private fun QuickCreationToolsRowNarrowPreview() {
+    FormTheme {
+        Box(modifier = Modifier.padding(16.dp)) {
+            QuickCreationToolsRow(
+                onOpenDirections = {},
+                onOpenGenerator = {},
+                onOpenCreateProgram = {},
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF0B0E11, widthDp = 360, fontScale = 1.5f)
+@Composable
+private fun QuickCreationToolsRowLargeFontPreview() {
+    FormTheme {
+        Box(modifier = Modifier.padding(16.dp)) {
+            QuickCreationToolsRow(
+                onOpenDirections = {},
+                onOpenGenerator = {},
+                onOpenCreateProgram = {},
+            )
+        }
+    }
+}
+
 

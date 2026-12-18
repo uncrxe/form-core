@@ -391,9 +391,10 @@ internal fun TodayPlanCard(
                         Text(
                             text = "Создать программу",
                             fontSize = 12.sp,
+                            lineHeight = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
                         )
                     }
                     Surface(

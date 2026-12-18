@@ -9,15 +9,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -30,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -138,18 +143,27 @@ internal fun DirectionsCatalogSheet(
         },
     ) {
         if (currentPreview == null) {
+            val listState = rememberLazyListState()
+            LaunchedEffect(activeDirection) {
+                listState.scrollToItem(0)
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
-                        horizontal = FormTokens.sheetContentPaddingHorizontal,
-                        vertical = FormTokens.sheetBodyPaddingVertical,
+                        start = FormTokens.sheetContentPaddingHorizontal,
+                        end = FormTokens.sheetContentPaddingHorizontal,
+                        top = FormTokens.sheetBodyPaddingVertical,
                     ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // Direction switcher
+                // Direction switcher (remains pinned below header)
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Max)
+                        .testTag("directions_switcher"),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     DirectionsCatalog.DIRECTIONS_CONFIG.values.forEach { meta ->
@@ -158,6 +172,8 @@ internal fun DirectionsCatalogSheet(
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
+                                .fillMaxHeight()
+                                .testTag("direction_tab_${meta.id.name}")
                                 .clip(RoundedCornerShape(FormTokens.cardCornerRadius))
                                 .clickable { activeDirection = meta.id },
                             shape = RoundedCornerShape(FormTokens.cardCornerRadius),
@@ -168,16 +184,16 @@ internal fun DirectionsCatalogSheet(
                             ),
                         ) {
                             Column(
-                                modifier = Modifier.padding(10.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 Text(
                                     text = meta.name,
                                     color = if (isSelected) metaAccent else colors.textPrimary,
-                                    fontSize = 12.sp,
+                                    fontSize = 11.sp,
+                                    lineHeight = 14.sp,
                                     fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                    maxLines = 2,
                                 )
                                 Text(
                                     text = meta.badge,
@@ -190,64 +206,77 @@ internal fun DirectionsCatalogSheet(
                     }
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(FormTokens.cardCornerRadius),
-                    color = colors.surfaceElevated,
-                    border = BorderStroke(1.dp, colors.borderSubtle),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Explore,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = directionMeta.subtitle,
-                                color = colors.textPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = directionMeta.description,
-                            color = colors.textSecondary,
-                            fontSize = 12.sp,
-                            lineHeight = 17.sp,
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            directionMeta.tags.forEach { tag ->
-                                StatusBadgePill(label = tag, accentColor = accent)
-                            }
-                        }
-                    }
-                }
-
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false)
+                        .testTag("directions_lazy_list")
                         .miuixOverscroll(),
-                    contentPadding = PaddingValues(bottom = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = FormTokens.sheetBodyPaddingVertical),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(programs, key = { it.id }) { program ->
+                    item(
+                        key = "direction_summary_${activeDirection.name}",
+                        contentType = "direction_summary",
+                    ) {
+                        Surface(
+                            modifier = Modifier.testTag("direction_summary_card"),
+                            shape = RoundedCornerShape(FormTokens.cardCornerRadius),
+                            color = colors.surfaceElevated,
+                            border = BorderStroke(1.dp, colors.borderSubtle),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Explore,
+                                        contentDescription = null,
+                                        tint = accent,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = directionMeta.subtitle,
+                                        color = colors.textPrimary,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = directionMeta.description,
+                                    color = colors.textSecondary,
+                                    fontSize = 12.sp,
+                                    lineHeight = 17.sp,
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    directionMeta.tags.forEach { tag ->
+                                        StatusBadgePill(label = tag, accentColor = accent)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    items(
+                        items = programs,
+                        key = { it.id },
+                        contentType = { "direction_program" },
+                    ) { program ->
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .testTag("direction_program_${program.id}")
                                 .clip(RoundedCornerShape(FormTokens.cardCornerRadius))
                                 .clickable {
                                     previewProgram = program

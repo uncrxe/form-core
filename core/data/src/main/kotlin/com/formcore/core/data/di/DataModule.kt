@@ -9,6 +9,7 @@ import com.formcore.core.data.DefaultSettingsRepository
 import com.formcore.core.data.DefaultStatisticsRepository
 import com.formcore.core.data.DefaultTimeProvider
 import com.formcore.core.data.DefaultWorkoutsRepository
+import com.formcore.core.data.LocalProfileAvatarStorage
 import com.formcore.core.data.ReminderScheduleInputProvider
 import com.formcore.core.datastore.AnatomyPreferencesGateway
 import com.formcore.core.datastore.FormPreferencesDataStore
