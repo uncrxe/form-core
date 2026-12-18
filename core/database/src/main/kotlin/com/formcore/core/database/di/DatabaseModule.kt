@@ -186,7 +186,7 @@ object DatabaseModule {
                         val updatedAt = draft.startTimestamp ?: System.currentTimeMillis()
                         db.execSQL(
                             "INSERT OR REPLACE INTO `active_workout_draft` (`id`, `sessionId`, `sessionJson`, `updatedAtMs`) VALUES (?, ?, ?, ?)",
-                            arrayOf(0, sessionId, encoded, updatedAt)
+                            arrayOf<Any>(0, sessionId, encoded, updatedAt)
                         )
                     }
                 }

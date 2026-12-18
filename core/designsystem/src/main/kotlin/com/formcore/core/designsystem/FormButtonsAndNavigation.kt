@@ -285,6 +285,7 @@ val LocalFormUseNavigationRail = staticCompositionLocalOf { false }
  * Applies top and horizontal safe-drawing insets (status bar, display cutouts, side navigation bar)
  * without forcing bottom padding so scrollable lists can extend smoothly behind the floating capsule.
  */
+@Composable
 fun Modifier.formScreenInsets(): Modifier =
     windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
 
