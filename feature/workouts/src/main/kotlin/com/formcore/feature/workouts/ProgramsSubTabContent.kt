@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -331,7 +332,7 @@ internal fun ProgramsSubTabContent(
                         val statusAccent = programStatusColor(prog.status)
                         Surface(
                             modifier = Modifier
-                                .width(220.dp)
+                                .widthIn(min = 200.dp, max = 260.dp)
                                 .animateItem()
                                 .pressScale(targetScale = 0.97f)
                                 .clip(RoundedCornerShape(18.dp))
@@ -368,14 +369,14 @@ internal fun ProgramsSubTabContent(
                                     color = colors.textPrimary,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     text = prog.goal,
                                     color = colors.textSecondary,
                                     fontSize = 11.sp,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }

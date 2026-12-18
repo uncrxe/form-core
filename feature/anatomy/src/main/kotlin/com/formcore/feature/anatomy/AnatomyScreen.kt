@@ -17,19 +17,25 @@ import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.Refresh
@@ -55,7 +61,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -68,8 +75,10 @@ import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.formBottomNavContentPadding
+import com.formcore.core.designsystem.formScreenInsets
 import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.model.MusclePeriod
+import kotlin.math.abs
 
 @Composable
 fun AnatomyScreen(
@@ -160,218 +169,288 @@ fun AnatomyScreen(
         }
     }
 
-    LazyColumn(
-        state = listState,
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.canvasBg)
-            .statusBarsPadding()
-            .miuixOverscroll()
-            .onGloballyPositioned { coords ->
-                lazyViewportBottomInRoot = coords.positionInRoot().y + coords.size.height
-            },
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomContentPadding),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        // 1. Header + Action Buttons
-        item(key = "anatomy_header", contentType = "anatomy_header") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+    val headerSection: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AccessibilityNew,
+                            contentDescription = null,
+                            tint = colors.mintPrimary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Text(
+                            text = "Анатомия мышц",
+                            color = colors.textPrimary,
+                            fontSize = 21.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.3).sp,
+                        )
+                    }
+                }
+            }
+
+            // Controls Row: Reset + Active Reset Status
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = viewModel::onOpenResetDialog),
+                    shape = RoundedCornerShape(10.dp),
+                    color = colors.surfaceElevated,
+                    border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.45f)),
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AccessibilityNew,
-                                contentDescription = null,
-                                tint = colors.mintPrimary,
-                                modifier = Modifier.size(22.dp),
-                            )
-                            Text(
-                                text = "Анатомия мышц",
-                                color = colors.textPrimary,
-                                fontSize = 21.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.3).sp,
-                            )
-                        }
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Сбросить тепловую карту",
+                            tint = colors.danger,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = "Сбросить",
+                            color = colors.danger,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
                 }
 
-                // Controls Row: Reset + Active Reset Status
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                if (state.hasActiveReset) {
                     Surface(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable(onClick = viewModel::onOpenResetDialog),
                         shape = RoundedCornerShape(10.dp),
                         color = colors.surfaceElevated,
-                        border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.45f)),
+                        border = BorderStroke(1.dp, colors.borderElevated),
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = "Сбросить тепловую карту",
-                                tint = colors.danger,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Text(
-                                text = "Сбросить",
-                                color = colors.danger,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                    }
-
-                    if (state.hasActiveReset) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = colors.surfaceElevated,
-                            border = BorderStroke(1.dp, colors.borderElevated),
-                        ) {
-                            Text(
-                                text = "Сброс активен",
-                                color = colors.mintPrimary,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                            )
-                        }
+                        Text(
+                            text = "Сброс активен",
+                            color = colors.mintPrimary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                        )
                     }
                 }
+            }
 
-                // Period Selector Bar: Сессия / 7 дней / 30 дней / Всё время
-                PeriodSegmentedSelector(
-                    selectedPeriod = state.period,
-                    onSelectPeriod = viewModel::onSelectPeriod,
+            // Period Selector Bar: Сессия / 7 дней / 30 дней / Всё время
+            PeriodSegmentedSelector(
+                selectedPeriod = state.period,
+                onSelectPeriod = viewModel::onSelectPeriod,
+            )
+        }
+    }
+
+    val atlasCard: @Composable (Modifier) -> Unit = { cardModifier ->
+        FormSurfaceCard(
+            modifier = cardModifier,
+            contentPadding = 10.dp,
+            shape = RoundedCornerShape(22.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Атлас восстановления (${state.periodShortLabelRu})",
+                    color = colors.textSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
-        }
 
-        // 2. Interactive 2D Front & Back Muscle Atlas
-        item(key = "anatomy_atlas", contentType = "anatomy_atlas") {
-            FormSurfaceCard(
-                modifier = Modifier.onGloballyPositioned { coords ->
-                    atlasBottomInRoot = coords.positionInRoot().y + coords.size.height
+            Spacer(modifier = Modifier.height(6.dp))
+
+            AnatomyMapCanvas(
+                viewMode = AnatomyAtlasViewMode.DUAL,
+                effectiveTintArgbByRawKey = state.effectiveTintArgbByRawKey,
+                selectedMuscleData = state.selectedMuscleData,
+                activeAnchor = state.activeAnchor,
+                isMotionReduced = state.isMotionReduced,
+                onAssetsReady = { cachedMapping = it },
+                onRegionTapped = { region, mapping, x, y ->
+                    viewModel.onAtlasRegionTapped(region, mapping, x, y)
                 },
-                contentPadding = 10.dp,
-                shape = RoundedCornerShape(22.dp),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+            )
+        }
+    }
+
+    val selectedNonTopSection: @Composable () -> Unit = {
+        AnimatedVisibility(
+            visible = selectedNonTopMuscle != null,
+            enter = if (state.isMotionReduced) {
+                EnterTransition.None
+            } else {
+                fadeIn(tween(260, easing = FastOutSlowInEasing)) +
+                    expandVertically(tween(280, easing = FastOutSlowInEasing))
+            },
+            exit = if (state.isMotionReduced) {
+                ExitTransition.None
+            } else {
+                fadeOut(tween(220, easing = FastOutSlowInEasing)) +
+                    shrinkVertically(tween(260, easing = FastOutSlowInEasing))
+            },
+        ) {
+            lastNonTopMuscle?.let { muscle ->
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = "Атлас восстановления (${state.periodShortLabelRu})",
-                        color = colors.textSecondary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
+                    TopMuscleCard(
+                        muscle = muscle,
+                        isSelected = true,
+                        isCompactSideBySide = false,
+                        isMotionReduced = state.isMotionReduced,
+                        onClick = { viewModel.onSelectMuscle(muscle.key, cachedMapping) },
+                        modifier = Modifier.onGloballyPositioned { coords ->
+                            if (selectedNonTopMuscle != null) {
+                                val next = coords.size.height.toFloat()
+                                if (abs(next - selectedSummaryHeightPx) > 0.5f) {
+                                    selectedSummaryHeightPx = next
+                                }
+                            }
+                        },
+                    )
+                    MuscleDetailsBody(
+                        muscle = muscle,
+                        periodBadge = state.periodCompactBadgeRu,
+                        isDetailsExpanded = state.isDetailsExpanded,
+                        isMotionReduced = state.isMotionReduced,
+                        onToggleExpand = viewModel::onToggleDetailsExpanded,
                     )
                 }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                AnatomyMapCanvas(
-                    viewMode = AnatomyAtlasViewMode.DUAL,
-                    effectiveTintArgbByRawKey = state.effectiveTintArgbByRawKey,
-                    selectedMuscleData = state.selectedMuscleData,
-                    activeAnchor = state.activeAnchor,
-                    isMotionReduced = state.isMotionReduced,
-                    onAssetsReady = { cachedMapping = it },
-                    onRegionTapped = { region, mapping, x, y ->
-                        viewModel.onAtlasRegionTapped(region, mapping, x, y)
-                    },
-                )
             }
         }
+    }
 
-        // 3. Inline Card for Non-Top-2 Muscle Tapped on Body (stable key for in-place updates)
-        item(key = "selected_non_top_muscle", contentType = "anatomy_selected_muscle") {
-            AnimatedVisibility(
-                visible = selectedNonTopMuscle != null,
-                enter = if (state.isMotionReduced) {
-                    EnterTransition.None
-                } else {
-                    fadeIn(tween(260, easing = FastOutSlowInEasing)) +
-                        expandVertically(tween(280, easing = FastOutSlowInEasing))
-                },
-                exit = if (state.isMotionReduced) {
-                    ExitTransition.None
-                } else {
-                    fadeOut(tween(220, easing = FastOutSlowInEasing)) +
-                        shrinkVertically(tween(260, easing = FastOutSlowInEasing))
-                },
+    val topMusclesSection: @Composable () -> Unit = {
+        TopMusclesSection(
+            topMuscles = topMuscles,
+            selectedMuscleId = state.selectedMuscleId,
+            periodBadge = state.periodCompactBadgeRu,
+            isDetailsExpanded = state.isDetailsExpanded,
+            isMotionReduced = state.isMotionReduced,
+            onSelectMuscle = { key -> viewModel.onSelectMuscle(key, cachedMapping) },
+            onToggleDetailsExpanded = viewModel::onToggleDetailsExpanded,
+            onSelectedSummaryHeightMeasured = { heightPx ->
+                if (isSelectedInTop && abs(heightPx - selectedSummaryHeightPx) > 0.5f) {
+                    selectedSummaryHeightPx = heightPx
+                }
+            },
+        )
+    }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.canvasBg),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        val isWideTwoColumn = maxWidth >= 600.dp
+
+        if (isWideTwoColumn) {
+            Row(
+                modifier = Modifier
+                    .formScreenInsets()
+                    .widthIn(max = 1120.dp)
+                    .fillMaxWidth()
+                    .fillMaxHeight()
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                lastNonTopMuscle?.let { muscle ->
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        TopMuscleCard(
-                            muscle = muscle,
-                            isSelected = true,
-                            isCompactSideBySide = false,
-                            isMotionReduced = state.isMotionReduced,
-                            onClick = { viewModel.onSelectMuscle(muscle.key, cachedMapping) },
-                            modifier = Modifier.onGloballyPositioned { coords ->
-                                if (selectedNonTopMuscle != null) {
-                                    selectedSummaryHeightPx = coords.size.height.toFloat()
-                                }
-                            },
-                        )
-                        MuscleDetailsBody(
-                            muscle = muscle,
-                            periodBadge = state.periodCompactBadgeRu,
-                            isDetailsExpanded = state.isDetailsExpanded,
-                            isMotionReduced = state.isMotionReduced,
-                            onToggleExpand = viewModel::onToggleDetailsExpanded,
-                        )
-                    }
+                Column(
+                    modifier = Modifier
+                        .weight(1.05f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = bottomContentPadding),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    atlasCard(Modifier.fillMaxWidth())
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(0.95f)
+                        .fillMaxHeight()
+                        .miuixOverscroll()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = bottomContentPadding),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    headerSection()
+                    selectedNonTopSection()
+                    topMusclesSection()
+                    MuscleDirectoryEntranceButton(
+                        count = state.musclesList.size,
+                        onClick = viewModel::onOpenDirectory,
+                    )
                 }
             }
-        }
-
-        // 4. Top Two Loaded Muscle Cards (side-by-side -> animated expand & details)
-        item(key = "top_muscles_block", contentType = "anatomy_top_muscles") {
-            TopMusclesSection(
-                topMuscles = topMuscles,
-                selectedMuscleId = state.selectedMuscleId,
-                periodBadge = state.periodCompactBadgeRu,
-                isDetailsExpanded = state.isDetailsExpanded,
-                isMotionReduced = state.isMotionReduced,
-                onSelectMuscle = { key -> viewModel.onSelectMuscle(key, cachedMapping) },
-                onToggleDetailsExpanded = viewModel::onToggleDetailsExpanded,
-                onSelectedSummaryHeightMeasured = { heightPx ->
-                    if (isSelectedInTop) {
-                        selectedSummaryHeightPx = heightPx
-                    }
-                },
-            )
-        }
-
-        // 5. Muscle Cards Entrance Button (single card at the bottom of the Anatomy section)
-        item(key = "muscle_cards_entrance", contentType = "anatomy_directory_button") {
-            MuscleDirectoryEntranceButton(
-                count = state.musclesList.size,
-                onClick = viewModel::onOpenDirectory,
-            )
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .formScreenInsets()
+                    .widthIn(max = FormTokens.contentMaxWidth)
+                    .fillMaxWidth()
+                    .fillMaxHeight()
+                    .miuixOverscroll()
+                    .onGloballyPositioned { coords ->
+                        val next = coords.positionInRoot().y + coords.size.height
+                        if (abs(next - lazyViewportBottomInRoot) > 0.5f) {
+                            lazyViewportBottomInRoot = next
+                        }
+                    },
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomContentPadding),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item(key = "anatomy_header", contentType = "anatomy_header") {
+                    headerSection()
+                }
+                item(key = "anatomy_atlas", contentType = "anatomy_atlas") {
+                    atlasCard(
+                        Modifier.onGloballyPositioned { coords ->
+                            val next = coords.positionInRoot().y + coords.size.height
+                            if (abs(next - atlasBottomInRoot) > 0.5f) {
+                                atlasBottomInRoot = next
+                            }
+                        },
+                    )
+                }
+                item(key = "selected_non_top_muscle", contentType = "anatomy_selected_muscle") {
+                    selectedNonTopSection()
+                }
+                item(key = "top_muscles_block", contentType = "anatomy_top_muscles") {
+                    topMusclesSection()
+                }
+                item(key = "muscle_cards_entrance", contentType = "anatomy_directory_button") {
+                    MuscleDirectoryEntranceButton(
+                        count = state.musclesList.size,
+                        onClick = viewModel::onOpenDirectory,
+                    )
+                }
+            }
         }
     }
 
@@ -449,6 +528,7 @@ private fun PeriodSegmentedSelector(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .height(IntrinsicSize.Max)
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -457,6 +537,8 @@ private fun PeriodSegmentedSelector(
                 Surface(
                     modifier = Modifier
                         .weight(1f)
+                        .fillMaxHeight()
+                        .defaultMinSize(minHeight = 40.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { onSelectPeriod(period) },
                     shape = RoundedCornerShape(10.dp),
@@ -464,20 +546,38 @@ private fun PeriodSegmentedSelector(
                     border = if (isSelected) BorderStroke(1.dp, colors.mintGlowBorder) else null,
                 ) {
                     Box(
-                        modifier = Modifier.padding(vertical = 8.dp),
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .padding(horizontal = 4.dp, vertical = 8.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = label,
                             color = if (isSelected) colors.mintPrimary else colors.textSecondary,
                             fontSize = 11.sp,
+                            lineHeight = 14.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
                         )
                     }
                 }
             }
+        }
+    }
+}
+
+@Preview(name = "PeriodSelector 360dp Font 2.0", widthDp = 360, heightDp = 96, fontScale = 2.0f, backgroundColor = 0xFF0A0D10, showBackground = true)
+@Preview(name = "PeriodSelector 411dp Font 1.0", widthDp = 411, heightDp = 72, fontScale = 1.0f, backgroundColor = 0xFF0A0D10, showBackground = true)
+@Preview(name = "PeriodSelector Tablet 600dp", widthDp = 600, heightDp = 72, fontScale = 1.0f, backgroundColor = 0xFF0A0D10, showBackground = true)
+@Composable
+private fun PeriodSegmentedSelectorPreview() {
+    FormTheme(darkTheme = true) {
+        Box(modifier = Modifier.padding(12.dp)) {
+            PeriodSegmentedSelector(
+                selectedPeriod = MusclePeriod.DAYS_7,
+                onSelectPeriod = {},
+            )
         }
     }
 }

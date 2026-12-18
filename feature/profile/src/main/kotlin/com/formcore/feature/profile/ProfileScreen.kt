@@ -22,12 +22,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -91,6 +93,7 @@ import com.formcore.core.designsystem.LocalAnimationMode
 import com.formcore.core.designsystem.TabularMetricStyle
 import com.formcore.core.designsystem.allowsFullMotion
 import com.formcore.core.designsystem.formBottomNavContentPadding
+import com.formcore.core.designsystem.formScreenInsets
 import com.formcore.core.designsystem.isOff
 import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.designsystem.pressScale
@@ -170,12 +173,15 @@ fun ProfileScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.canvasBg)
-            .statusBarsPadding(),
+            .background(colors.canvasBg),
+        contentAlignment = Alignment.TopCenter,
     ) {
         LazyColumn(
             modifier = Modifier
-                .fillMaxSize()
+                .formScreenInsets()
+                .widthIn(max = FormTokens.contentMaxWidth)
+                .fillMaxWidth()
+                .fillMaxHeight()
                 .miuixOverscroll(),
             contentPadding = PaddingValues(
                 start = 16.dp,
@@ -202,8 +208,7 @@ fun ProfileScreen(
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Black,
                         letterSpacing = (-0.4).sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 2,
                         modifier = Modifier.weight(1f),
                     )
 
@@ -282,7 +287,7 @@ fun ProfileScreen(
                                 )
                                 IconButton(
                                     onClick = viewModel::onDismissNotice,
-                                    modifier = Modifier.size(24.dp),
+                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Close,
@@ -345,8 +350,7 @@ fun ProfileScreen(
                                         color = colors.mintPrimary,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                        maxLines = 2,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
                                     )
                                 }
@@ -375,7 +379,7 @@ fun ProfileScreen(
                                 color = colors.textPrimary,
                                 fontSize = 19.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
 
@@ -386,7 +390,7 @@ fun ProfileScreen(
                                 ),
                                 color = colors.textSecondary,
                                 fontSize = 12.sp,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -438,8 +442,8 @@ fun ProfileScreen(
                                     color = colors.textSecondary,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                    maxLines = 2,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 AnimatedCountText(

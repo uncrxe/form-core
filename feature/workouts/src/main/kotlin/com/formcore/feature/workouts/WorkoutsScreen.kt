@@ -20,13 +20,14 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -68,8 +69,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.formcore.core.designsystem.FormCompactDialog
 import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormTheme
+import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.LocalAnimationMode
 import com.formcore.core.designsystem.allowsFullMotion
+import com.formcore.core.designsystem.formScreenInsets
 import com.formcore.core.designsystem.isOff
 import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.designsystem.pressScale
@@ -117,12 +120,15 @@ fun WorkoutsScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.canvasBg)
-            .statusBarsPadding(),
+            .background(colors.canvasBg),
+        contentAlignment = Alignment.TopCenter,
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .formScreenInsets()
+                .widthIn(max = FormTokens.contentMaxWidth)
+                .fillMaxWidth()
+                .fillMaxHeight()
                 .miuixOverscroll(),
         ) {
         // Header + Quick action chips
@@ -224,7 +230,7 @@ fun WorkoutsScreen(
                             )
                             IconButton(
                                 onClick = viewModel::onDismissNotice,
-                                modifier = Modifier.size(26.dp),
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,

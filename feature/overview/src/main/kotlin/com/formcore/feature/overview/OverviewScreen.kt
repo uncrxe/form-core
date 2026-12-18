@@ -10,13 +10,16 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -38,9 +41,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.formcore.core.designsystem.EditWorkoutSessionModalSheet
 import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormTheme
+import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.LocalAnimationMode
 import com.formcore.core.designsystem.allowsFullMotion
 import com.formcore.core.designsystem.formBottomNavContentPadding
+import com.formcore.core.designsystem.formScreenInsets
 import com.formcore.core.designsystem.isOff
 import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.designsystem.staggeredAppear
@@ -58,11 +63,18 @@ fun OverviewScreen(
     val colors = FormTheme.colors
     val animationMode = LocalAnimationMode.current
 
-    LazyColumn(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.canvasBg)
-            .statusBarsPadding()
+            .background(colors.canvasBg),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+    LazyColumn(
+        modifier = Modifier
+            .formScreenInsets()
+            .widthIn(max = FormTokens.contentMaxWidth)
+            .fillMaxWidth()
+            .fillMaxHeight()
             .miuixOverscroll(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = formBottomNavContentPadding()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -116,7 +128,7 @@ fun OverviewScreen(
                             )
                             IconButton(
                                 onClick = viewModel::onDismissStatusMessage,
-                                modifier = Modifier.size(24.dp),
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
@@ -200,6 +212,7 @@ fun OverviewScreen(
                     .staggeredAppear(5, key = "ov_quick"),
             )
         }
+    }
     }
 
     state.activeSheet?.let { sheet ->

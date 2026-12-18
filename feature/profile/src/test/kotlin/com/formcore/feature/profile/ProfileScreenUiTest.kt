@@ -33,7 +33,7 @@ import org.robolectric.annotation.Config
 import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "w411dp-h891dp")
 class ProfileScreenUiTest {
 
     @get:Rule
@@ -119,12 +119,14 @@ class ProfileScreenUiTest {
 
         composeRule.onNodeWithText("Изменить").assertDoesNotExist()
         composeRule.onNodeWithText("Настройки приложения").assertDoesNotExist()
+        composeRule.onNodeWithText("Интерфейс и оформление").assertDoesNotExist()
         composeRule.onNodeWithTag("profile_settings_btn").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Настройки").assertIsDisplayed()
 
         composeRule.onNodeWithTag("profile_settings_btn").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Настройки приложения").assertIsDisplayed()
+        composeRule.onNodeWithText("Настройки").assertIsDisplayed()
+        composeRule.onNodeWithText("Интерфейс и оформление").assertIsDisplayed()
     }
 
     @Test

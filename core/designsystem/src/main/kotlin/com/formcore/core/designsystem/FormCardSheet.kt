@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -159,6 +161,7 @@ fun FormCardSheet(
                 modifier = Modifier
                     .fillMaxSize()
                     .systemBarsPadding()
+                    .displayCutoutPadding()
                     .imePadding()
                     .padding(
                         horizontal = FormTokens.sheetHorizontalMargin,
@@ -306,6 +309,7 @@ fun FormSheetHeader(
  * Compact dialog container for confirmations and single-value pickers (<= 45% screen height).
  * Uses root FormOverlayBlurHost blur with zero Dialog window dim and strictly FormTheme tokens.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FormCompactDialog(
     onDismissRequest: () -> Unit,
@@ -364,6 +368,7 @@ fun FormCompactDialog(
                 modifier = Modifier
                     .fillMaxSize()
                     .systemBarsPadding()
+                    .displayCutoutPadding()
                     .imePadding()
                     .padding(
                         horizontal = FormTokens.sheetHorizontalMargin,
@@ -433,12 +438,11 @@ fun FormCompactDialog(
                             content = content,
                         )
 
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Spacer(modifier = Modifier.weight(1f))
                             buttons()
                         }
                     }

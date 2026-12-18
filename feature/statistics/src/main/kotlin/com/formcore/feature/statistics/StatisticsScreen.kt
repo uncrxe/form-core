@@ -9,13 +9,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,8 +44,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.formcore.core.designsystem.EditWorkoutSessionModalSheet
 import com.formcore.core.designsystem.FormCompactDialog
 import com.formcore.core.designsystem.FormTheme
+import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.SharedSportSessionSheetContent
 import com.formcore.core.designsystem.TabularMetricStyle
+import com.formcore.core.designsystem.formScreenInsets
 import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.DateUtils
 import com.formcore.core.domain.HistoryEntryItem
@@ -70,12 +74,15 @@ fun StatisticsScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.canvasBg)
-            .statusBarsPadding(),
+            .background(colors.canvasBg),
+        contentAlignment = Alignment.TopCenter,
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .formScreenInsets()
+                .widthIn(max = FormTokens.contentMaxWidth)
+                .fillMaxWidth()
+                .fillMaxHeight()
                 .miuixOverscroll(),
         ) {
         // Header + SubTab Switcher
@@ -155,14 +162,17 @@ fun StatisticsScreen(
                                 .weight(1f)
                                 .padding(end = 8.dp),
                         )
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Скрыть",
-                            tint = colors.mintPrimary,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .clickable { viewModel.onDismissStatusMessage() },
-                        )
+                        IconButton(
+                            onClick = viewModel::onDismissStatusMessage,
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Скрыть",
+                                tint = colors.mintPrimary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                 }
             }

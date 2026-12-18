@@ -45,6 +45,8 @@ object AnatomyAtlasAssetLoader {
     private const val PATH_MASK = "atlas/atlas_mask.png"
 
     private val loadMutex = Mutex()
+    private val highlightBufferMutex = Mutex()
+    private var scratchHighlightPixels: IntArray = IntArray(0)
     @Volatile
     private var cachedAssets: SoftReference<LoadedAtlasAssets>? = null
 
@@ -159,17 +161,25 @@ object AnatomyAtlasAssetLoader {
 
         if (coloredCount == 0) return@withContext null
 
-        val outPixels = IntArray(assets.width * assets.height)
-        for (idx in 0 until coloredCount) {
-            val indices = regionPixelArrays[idx] ?: continue
-            val argb = regionArgbs[idx]
-            for (pixelIndex in indices) {
-                outPixels[pixelIndex] = argb
+        val totalPixels = assets.width * assets.height
+        val bitmap = highlightBufferMutex.withLock {
+            val outPixels = if (scratchHighlightPixels.size == totalPixels) {
+                scratchHighlightPixels.fill(0)
+                scratchHighlightPixels
+            } else {
+                IntArray(totalPixels).also { scratchHighlightPixels = it }
+            }
+            for (idx in 0 until coloredCount) {
+                val indices = regionPixelArrays[idx] ?: continue
+                val argb = regionArgbs[idx]
+                for (pixelIndex in indices) {
+                    outPixels[pixelIndex] = argb
+                }
+            }
+            Bitmap.createBitmap(assets.width, assets.height, Bitmap.Config.ARGB_8888).also { bmp ->
+                bmp.setPixels(outPixels, 0, assets.width, 0, 0, assets.width, assets.height)
             }
         }
-
-        val bitmap = Bitmap.createBitmap(assets.width, assets.height, Bitmap.Config.ARGB_8888)
-        bitmap.setPixels(outPixels, 0, assets.width, 0, 0, assets.width, assets.height)
         bitmap.asImageBitmap()
     }
 }

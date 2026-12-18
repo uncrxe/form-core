@@ -80,13 +80,13 @@ tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-fun Activity.currentDisplayCompat(): Display? =
+fun Activity.currentDisplayCompat(): Display? {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        display
-    } else {
-        @Suppress("DEPRECATION")
-        windowManager?.defaultDisplay
+        runCatching { display }.getOrNull()?.let { return it }
     }
+    @Suppress("DEPRECATION")
+    return runCatching { windowManager?.defaultDisplay }.getOrNull()
+}
 
 fun Context.currentDisplayCompat(): Display? {
     findActivity()?.currentDisplayCompat()?.let { return it }
@@ -94,7 +94,7 @@ fun Context.currentDisplayCompat(): Display? {
         runCatching { display }.getOrNull()?.let { return it }
     }
     val dm = getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager ?: return null
-    return dm.getDisplay(Display.DEFAULT_DISPLAY)
+    return runCatching { dm.getDisplay(Display.DEFAULT_DISPLAY) }.getOrNull()
 }
 
 fun Display.supportedSameResolutionModes(): List<Display.Mode> {

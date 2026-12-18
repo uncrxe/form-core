@@ -203,21 +203,36 @@ fun FormOverlayBlurHost(
         label = "formOverlayBlurProgress",
     )
 
+    val blurEffectCache = remember {
+        object {
+            var radiusPxInt: Int = 0
+            var effect: BlurEffect? = null
+        }
+    }
+
     Box(modifier = modifier) {
         Box(
             modifier = Modifier.graphicsLayer {
                 if (supportsRenderEffectBlur) {
                     val progress = blurProgressState.value.coerceIn(0f, 1f)
                     val radiusPx = FormOverlayBlurSpec.BLUR_RADIUS_DP.dp.toPx() * progress
-                    if (radiusPx > 0.5f) {
+                    val quantizedRadius = kotlin.math.round(radiusPx).toInt()
+                    if (quantizedRadius >= 1) {
                         clip = true
-                        renderEffect = BlurEffect(
-                            radiusX = radiusPx,
-                            radiusY = radiusPx,
-                            edgeTreatment = TileMode.Clamp,
-                        )
+                        if (blurEffectCache.radiusPxInt != quantizedRadius || blurEffectCache.effect == null) {
+                            val r = quantizedRadius.toFloat()
+                            blurEffectCache.radiusPxInt = quantizedRadius
+                            blurEffectCache.effect = BlurEffect(
+                                radiusX = r,
+                                radiusY = r,
+                                edgeTreatment = TileMode.Clamp,
+                            )
+                        }
+                        renderEffect = blurEffectCache.effect
                     } else {
                         clip = false
+                        blurEffectCache.radiusPxInt = 0
+                        blurEffectCache.effect = null
                         renderEffect = null
                     }
                 }

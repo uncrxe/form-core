@@ -43,11 +43,14 @@ object FormTokens {
     val listRowMinHeight: Dp = 54.dp
     val tileMinHeight: Dp = 46.dp
 
-    // Floating bottom navigation capsule
+    // Floating bottom navigation capsule & wide-screen layout caps
     val bottomNavHeight: Dp = 64.dp
     val bottomNavHorizontalMargin: Dp = 16.dp
     val bottomNavBottomMargin: Dp = 12.dp
     val bottomNavShadowElevation: Dp = 6.dp
+    val bottomNavMaxWidth: Dp = 520.dp
+    val navRailWidth: Dp = 84.dp
+    val contentMaxWidth: Dp = 840.dp
 
     // R7 tier height caps
     const val TIER_SMALL_MAX_FRACTION: Float = 0.45f
