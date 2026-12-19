@@ -411,6 +411,44 @@ class ProfileViewModel internal constructor(
         }
     }
 
+    fun onCsvFileSelected(rawCsv: String) {
+        launchGuarded("csv_import") {
+            controls.update { it.copy(isBackupBusy = true) }
+            try {
+                useCases.importWorkoutsFromCsv(rawCsv)
+                    .onSuccess { result ->
+                        val summaryMsg = buildString {
+                            append("Импорт ${result.format.labelRu}: ")
+                            append("тренировок +${result.addedWorkouts}, подходов +${result.addedSets}")
+                            if (result.skippedRows > 0) append(", пропущено строк: ${result.skippedRows}")
+                            if (result.skippedDuplicates > 0) append(", дубликатов: ${result.skippedDuplicates}")
+                        }
+                        notifySuccess(summaryMsg) {
+                            copy(
+                                csvImportSummary = result,
+                                isSettingsSheetOpen = false,
+                            )
+                        }
+                    }
+                    .onFailure { err ->
+                        notifyError(err.message ?: "Не удалось импортировать CSV-файл.") {
+                            copy(isSettingsSheetOpen = false)
+                        }
+                    }
+            } finally {
+                controls.update { it.copy(isBackupBusy = false) }
+            }
+        }
+    }
+
+    fun onCsvIoError(message: String) {
+        notifyError(message) { copy(isBackupBusy = false, isSettingsSheetOpen = false) }
+    }
+
+    fun onDismissCsvImportSummary() {
+        controls.update { it.copy(csvImportSummary = null) }
+    }
+
     fun onRequestResetAllData() {
         controls.update { it.copy(isResetConfirmOpen = true) }
     }

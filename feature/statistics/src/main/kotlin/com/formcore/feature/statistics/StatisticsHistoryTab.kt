@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
@@ -72,6 +73,7 @@ internal fun HistorySubTabContent(
     onInspectSport: (String) -> Unit,
     onEditStrength: (com.formcore.core.model.WorkoutSession) -> Unit,
     onEditSport: (com.formcore.core.model.SportSession) -> Unit,
+    onRepeatStrength: (com.formcore.core.model.WorkoutSession) -> Unit = {},
     onRequestDelete: (HistoryEntryItem) -> Unit,
 ) {
     val colors = FormTheme.colors
@@ -321,6 +323,7 @@ internal fun HistorySubTabContent(
                     is HistoryEntryItem.Strength -> StrengthHistoryCard(
                         entry = entry,
                         onOpenDetails = { onInspectStrength(entry.session.id) },
+                        onRepeat = { onRepeatStrength(entry.session) },
                         onEdit = { onEditStrength(entry.session) },
                         onDelete = { onRequestDelete(entry) },
                     )
@@ -365,6 +368,7 @@ private fun FilterChipPill(
 private fun StrengthHistoryCard(
     entry: HistoryEntryItem.Strength,
     onOpenDetails: () -> Unit,
+    onRepeat: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -526,6 +530,40 @@ private fun StrengthHistoryCard(
                                 bg = colors.surfaceElevated,
                                 border = colors.borderSubtle,
                                 fg = colors.textSecondary,
+                            )
+                        }
+                    }
+                }
+
+                // Repeat past workout action
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    Surface(
+                        onClick = onRepeat,
+                        shape = RoundedCornerShape(10.dp),
+                        color = colors.inspectorCompletedBg,
+                        border = BorderStroke(1.dp, colors.inspectorCompletedBorder),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Replay,
+                                contentDescription = null,
+                                tint = colors.mintPrimary,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = "Повторить",
+                                color = colors.mintPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
                             )
                         }
                     }

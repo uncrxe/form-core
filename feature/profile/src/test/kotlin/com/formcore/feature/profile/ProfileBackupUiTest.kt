@@ -8,6 +8,8 @@ import androidx.compose.ui.test.performClick
 import androidx.lifecycle.viewModelScope
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.domain.BackupInspectionSummary
+import com.formcore.core.domain.CsvImportFormat
+import com.formcore.core.domain.CsvImportResult
 import com.formcore.core.domain.EquipmentPreset
 import com.formcore.core.domain.FormBackupCodec
 import com.formcore.core.domain.FormBackupPayload
@@ -119,6 +121,9 @@ class ProfileBackupUiTest {
             )
             decoded.summary
         }
+
+        override suspend fun importWorkoutsFromCsv(rawCsv: String): Result<CsvImportResult> =
+            Result.success(CsvImportResult(CsvImportFormat.STRONG, 0, 0, 0, 0, 0))
 
         override suspend fun resetAllData(): Result<Unit> = Result.success(Unit)
     }

@@ -52,6 +52,7 @@ import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.DateUtils
 import com.formcore.core.domain.HistoryEntryItem
 import com.formcore.core.model.SportDefinitions
+import com.formcore.core.model.WorkoutSession
 import androidx.compose.runtime.getValue
 
 @Composable
@@ -60,6 +61,7 @@ fun StatisticsScreen(
     modifier: Modifier = Modifier,
     requestedSubTab: StatisticsSubTab? = null,
     onConsumeRequestedSubTab: () -> Unit = {},
+    onRepeatWorkout: (WorkoutSession) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = FormTheme.colors
@@ -256,6 +258,7 @@ fun StatisticsScreen(
                     onInspectSport = viewModel::onInspectSportSession,
                     onEditStrength = viewModel::onOpenEditStrengthSession,
                     onEditSport = viewModel::onOpenEditSportSession,
+                    onRepeatStrength = onRepeatWorkout,
                     onRequestDelete = viewModel::onRequestDeleteEntry,
                 )
             }
@@ -278,6 +281,10 @@ fun StatisticsScreen(
         StrengthSessionDetailsSheetContent(
             entry = entry,
             onInspectExercise = viewModel::onInspectExerciseProgression,
+            onRepeat = {
+                viewModel.onDismissSessionDetails()
+                onRepeatWorkout(entry.session)
+            },
             onEdit = { viewModel.onOpenEditStrengthSession(entry.session) },
             onDelete = { viewModel.onRequestDeleteEntry(entry) },
             onDismiss = viewModel::onDismissSessionDetails,

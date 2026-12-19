@@ -1,0 +1,145 @@
+package com.formcore.core.domain
+
+import com.formcore.core.model.ExerciseSet
+import com.formcore.core.model.MuscleGroup
+import com.formcore.core.model.SetType
+import com.formcore.core.model.WorkoutExercise
+import com.formcore.core.model.WorkoutSession
+import com.formcore.core.model.WorkoutSessionStatus
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.ZoneId
+
+class CsvWorkoutImporterTest {
+
+    private val zone = ZoneId.of("UTC")
+
+    @Test
+    fun `imports Strong CSV with warmup sets, lbs conversion, quoted fields and custom exercise`() {
+        val csv = """
+            Date,Workout Name,Duration,Exercise Name,Set Order,Weight (lbs),Reps,Distance,Seconds,Notes,Workout Notes,RPE
+            2025-02-14 18:30:00,"Upper Body, Heavy",1h 5m,Bench Press (Barbell),W,135,8,0,0,Warmup,"Felt strong",
+            2025-02-14 18:30:00,"Upper Body, Heavy",1h 5m,Bench Press (Barbell),1,225,5,0,0,,,8.5
+            2025-02-14 18:30:00,"Upper Body, Heavy",1h 5m,Mystery Cable Fly XYZ,1,40,12,0,0,,,
+            bad-date,"Upper Body, Heavy",1h 5m,Bench Press (Barbell),2,225,5,0,0,,,
+        """.trimIndent()
+
+        val plan = CsvWorkoutImporter.buildImportPlan(
+            rawCsv = csv,
+            existingSessions = emptyList(),
+            existingCustomExercises = emptyList(),
+            zoneId = zone,
+        ).getOrThrow()
+
+        assertEquals(CsvImportFormat.STRONG, plan.format)
+        assertEquals(1, plan.sessionsToInsert.size)
+        assertEquals(3, plan.addedSets)
+        assertEquals(1, plan.skippedRows)
+        assertEquals(0, plan.skippedDuplicates)
+        assertEquals(1, plan.customExercisesToCreate.size)
+
+        val custom = plan.customExercisesToCreate.first()
+        assertEquals("Mystery Cable Fly XYZ", custom.name)
+        assertEquals("Прочее", custom.categoryNameRu)
+        assertTrue(custom.isCustom)
+
+        val session = plan.sessionsToInsert.first()
+        assertEquals("2025-02-14", session.date)
+        assertEquals("18:30", session.startTime)
+        assertEquals("Upper Body, Heavy", session.name)
+        assertEquals(65, session.durationMinutes)
+        assertEquals(WorkoutSessionStatus.COMPLETED, session.status)
+
+        val firstExSets = session.exercises.first().sets
+        assertEquals(SetType.WARMUP, firstExSets[0].setType)
+        assertEquals(SetType.WORKING, firstExSets[1].setType)
+        // 225 lbs ≈ 102.06 kg
+        assertEquals(102.06, firstExSets[1].weightKg!!, 0.05)
+    }
+
+    @Test
+    fun `imports Hevy CSV with 0-based set_index, warmup flag and MMM date`() {
+        val csv = """
+            title,start_time,end_time,description,exercise_title,superset_id,exercise_notes,set_index,set_type,weight_kg,reps,distance_km,duration_seconds,rpe
+            Push Day,"14 Feb 2025, 09:15","14 Feb 2025, 10:05",Morning session,Barbell Bench Press,,Slow eccentric,0,warmup,40,10,,,
+            Push Day,"14 Feb 2025, 09:15","14 Feb 2025, 10:05",Morning session,Barbell Bench Press,,,1,normal,80,8,,,8
+            Push Day,"14 Feb 2025, 09:15","14 Feb 2025, 10:05",Morning session,Unlisted Machine Press,,,0,normal,55,0,,,
+        """.trimIndent()
+
+        val plan = CsvWorkoutImporter.buildImportPlan(
+            rawCsv = csv,
+            existingSessions = emptyList(),
+            existingCustomExercises = emptyList(),
+            zoneId = zone,
+        ).getOrThrow()
+
+        assertEquals(CsvImportFormat.HEVY, plan.format)
+        assertEquals(1, plan.sessionsToInsert.size)
+        assertEquals(2, plan.addedSets)
+        assertEquals(1, plan.skippedRows) // reps = 0 skipped
+
+        val session = plan.sessionsToInsert.first()
+        assertEquals("2025-02-14", session.date)
+        assertEquals("09:15", session.startTime)
+        val sets = session.exercises.first().sets
+        assertEquals(1, sets[0].setNumber)
+        assertEquals(SetType.WARMUP, sets[0].setType)
+        assertEquals(2, sets[1].setNumber)
+        assertEquals(SetType.WORKING, sets[1].setType)
+        assertEquals(80.0, sets[1].weightKg!!, 0.01)
+    }
+
+    @Test
+    fun `skips duplicate workouts matching date, time and name`() {
+        val existing = WorkoutSession(
+            id = "existing_1",
+            name = "Push Day",
+            date = "2025-02-14",
+            startTime = "09:15",
+            durationMinutes = 50,
+            status = WorkoutSessionStatus.COMPLETED,
+            exercises = listOf(
+                WorkoutExercise(
+                    id = "ex1",
+                    exerciseId = "bench",
+                    name = "Жим лёжа",
+                    targetMuscle = MuscleGroup.CHEST,
+                    sets = listOf(ExerciseSet(setNumber = 1, weightKg = 80.0, reps = 8, completed = true)),
+                ),
+            ),
+        )
+        val csv = """
+            title,start_time,end_time,description,exercise_title,superset_id,exercise_notes,set_index,set_type,weight_kg,reps,distance_km,duration_seconds,rpe
+            Push Day,"14 Feb 2025, 09:15","14 Feb 2025, 10:05",,Barbell Bench Press,,,0,normal,80,8,,,8
+        """.trimIndent()
+
+        val plan = CsvWorkoutImporter.buildImportPlan(
+            rawCsv = csv,
+            existingSessions = listOf(existing),
+            existingCustomExercises = emptyList(),
+            zoneId = zone,
+        ).getOrThrow()
+
+        assertEquals(0, plan.sessionsToInsert.size)
+        assertEquals(0, plan.addedSets)
+        assertEquals(1, plan.skippedDuplicates)
+    }
+
+    @Test
+    fun `fails cleanly on unrecognized CSV headers`() {
+        val csv = """
+            foo,bar,baz
+            1,2,3
+        """.trimIndent()
+
+        val result = CsvWorkoutImporter.buildImportPlan(
+            rawCsv = csv,
+            existingSessions = emptyList(),
+            existingCustomExercises = emptyList(),
+            zoneId = zone,
+        )
+
+        assertTrue(result.isFailure)
+    }
+}

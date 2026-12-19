@@ -708,4 +708,58 @@ object ActiveWorkoutEngine {
         )
         return Result.success(completed)
     }
+
+    fun createRepeatedWorkoutSession(
+        source: WorkoutSession,
+        todayDateIso: String,
+        startTimeHHmm: String,
+        nowMs: Long,
+    ): WorkoutSession {
+        val newSessionId = "sess_${nowMs}_${UUID.randomUUID().toString().take(6)}"
+        val copiedExercises = source.exercises.mapIndexed { exIdx, ex ->
+            val newExId = "ex_${nowMs}_$exIdx"
+            val copiedSets = ex.sets.mapIndexed { setIdx, set ->
+                set.copy(
+                    setNumber = if (set.setNumber > 0) set.setNumber else setIdx + 1,
+                    completed = false,
+                    previousWeightKg = set.weightKg,
+                    previousReps = set.reps.takeIf { it > 0 },
+                    isAutoFilled = false,
+                    setId = "${newExId}_s${setIdx + 1}",
+                )
+            }
+            ex.copy(
+                id = newExId,
+                sets = copiedSets,
+                skipped = false,
+            )
+        }
+        return WorkoutSession(
+            id = newSessionId,
+            programId = source.programId,
+            programName = source.programName,
+            programDayId = source.programDayId,
+            programDayName = source.programDayName,
+            programSnapshot = source.programSnapshot,
+            name = source.name.ifBlank { "Повтор тренировки" },
+            date = todayDateIso,
+            startTime = startTimeHHmm,
+            startTimestamp = nowMs,
+            accumulatedPausedMs = 0L,
+            durationMinutes = 0,
+            exercises = copiedExercises,
+            totalVolumeKg = 0.0,
+            completedSets = 0,
+            totalReps = null,
+            notes = source.notes,
+            status = WorkoutSessionStatus.IN_PROGRESS,
+            personalRecords = emptyList(),
+            completedAt = null,
+            postWorkoutWellbeing = null,
+            postWorkoutWellbeingAt = null,
+            postWorkoutWellbeingStatus = null,
+            sessionRpe = null,
+            occurredAtEpochMs = nowMs,
+        )
+    }
 }

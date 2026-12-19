@@ -865,6 +865,7 @@ class WorkoutsViewModel private constructor(
                 pendingReplaceDraftRequest = null,
                 pendingReplaceDraftOverrideDate = null,
                 pendingReplaceQuickStartDate = null,
+                pendingReplaceRepeatSession = null,
             )
         }
 
@@ -901,6 +902,7 @@ class WorkoutsViewModel private constructor(
                         pendingReplaceDraftRequest = null,
                         pendingReplaceDraftOverrideDate = null,
                         pendingReplaceQuickStartDate = null,
+                        pendingReplaceRepeatSession = null,
                         completedSummarySession = null,
                     )
                 }
@@ -939,6 +941,7 @@ class WorkoutsViewModel private constructor(
                 pendingReplaceDraftRequest = null,
                 pendingReplaceDraftOverrideDate = null,
                 pendingReplaceQuickStartDate = null,
+                pendingReplaceRepeatSession = null,
             )
         }
         onResumeActiveDraft()
@@ -975,6 +978,36 @@ class WorkoutsViewModel private constructor(
 
     fun onDismissReplaceQuickStartDialog() {
         controls.update { it.copy(pendingReplaceQuickStartDate = null) }
+    }
+
+    fun onRepeatWorkout(sourceSession: WorkoutSession, replaceExisting: Boolean = false) {
+        launchDraftInternal(
+            replaceExisting = replaceExisting,
+            onConflictWithExisting = {
+                controls.update {
+                    it.copy(
+                        launchPreviewRequest = null,
+                        launchPreviewOverrideDate = null,
+                        showStalePainDialog = false,
+                        pendingReplaceRepeatSession = sourceSession,
+                    )
+                }
+            },
+            fallbackErrorMessage = "Не удалось повторить тренировку",
+        ) {
+            sessionUseCases.repeatWorkoutSession(sourceSession)
+        }
+    }
+
+    fun onConfirmReplaceDraftAndRepeat() {
+        if (isLaunchingWorkout || isCancellingWorkout) return
+        val source = controls.value.pendingReplaceRepeatSession ?: return
+        controls.update { it.copy(pendingReplaceRepeatSession = null) }
+        onRepeatWorkout(sourceSession = source, replaceExisting = true)
+    }
+
+    fun onDismissReplaceRepeatDialog() {
+        controls.update { it.copy(pendingReplaceRepeatSession = null) }
     }
 
     // Active Workout Player Actions

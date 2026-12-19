@@ -25,7 +25,20 @@ object FormNotificationChannels {
             description = "Напоминания о запланированных спортивных активностях"
         }
 
+        val restTimerChannel = NotificationChannel(
+            CHANNEL_REST_TIMER,
+            "Таймер отдыха",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "Уведомления об окончании отдыха между подходами"
+            enableVibration(false)
+            setSound(null, null)
+        }
+
         manager.createNotificationChannel(workoutChannel)
         manager.createNotificationChannel(activityChannel)
+        manager.createNotificationChannel(restTimerChannel)
     }
+
+    const val CHANNEL_REST_TIMER = "rest_timer"
 }

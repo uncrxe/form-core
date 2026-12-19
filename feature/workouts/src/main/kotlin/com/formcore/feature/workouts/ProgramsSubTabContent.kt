@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -69,10 +70,12 @@ import com.formcore.core.designsystem.formBottomNavContentPadding
 import com.formcore.core.designsystem.pressScale
 import com.formcore.core.designsystem.preventParentHorizontalSwipe
 import com.formcore.core.designsystem.staggeredAppear
+import com.formcore.core.domain.DateUtils
 import com.formcore.core.domain.WorkoutDurationCalculator
 import com.formcore.core.model.ProgramCompletionStats
 import com.formcore.core.model.ProgramWorkoutDay
 import com.formcore.core.model.WorkoutProgram
+import com.formcore.core.model.WorkoutSession
 import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -92,6 +95,7 @@ internal fun ProgramsSubTabContent(
     onOpenWorkoutPreview: (WorkoutProgram, ProgramWorkoutDay) -> Unit,
     onResumeActiveDraft: () -> Unit,
     onDiscardActiveDraft: () -> Unit,
+    onRepeatWorkout: (WorkoutSession) -> Unit = {},
 ) {
     val colors = FormTheme.colors
     var expandedDayId by rememberSaveable(state.selectedProgram?.id) {
@@ -418,6 +422,87 @@ internal fun ProgramsSubTabContent(
                             .animateItem()
                             .staggeredAppear(index = 6 + idx, key = "workouts_day_${selectedProg.id}_${day.id}"),
                     )
+                }
+            }
+        }
+
+        val recentCompleted = state.completedSessions
+            .sortedByDescending { it.completedAt ?: it.occurredAtEpochMs ?: it.startTimestamp ?: 0L }
+            .take(3)
+        if (recentCompleted.isNotEmpty()) {
+            item(key = "recent_completed_header", contentType = "recent_header") {
+                Text(
+                    text = "Недавние тренировки",
+                    color = colors.textPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            items(
+                items = recentCompleted,
+                key = { "recent_${it.id}" },
+                contentType = { "recent_completed_card" },
+            ) { session ->
+                FormSurfaceCard(contentPadding = 14.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = session.name.ifBlank { "Силовая тренировка" },
+                                color = colors.textPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = buildString {
+                                    append(DateUtils.formatRussianFullDate(session.date))
+                                    append(" · ")
+                                    append("${session.exercises.size} упр.")
+                                },
+                                color = colors.textSecondary,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Surface(
+                            onClick = { onRepeatWorkout(session) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = colors.inspectorCompletedBg,
+                            border = BorderStroke(1.dp, colors.inspectorCompletedBorder),
+                            modifier = Modifier.testTag("repeat_recent_workout_${session.id}"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Replay,
+                                    contentDescription = null,
+                                    tint = colors.mintPrimary,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = "Повторить",
+                                    color = colors.mintPrimary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

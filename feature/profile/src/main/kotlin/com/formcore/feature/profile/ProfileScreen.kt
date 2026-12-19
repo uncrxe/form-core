@@ -164,6 +164,26 @@ fun ProfileScreen(
         }
     }
 
+    val openCsvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        ioScope.launch {
+            val readResult = withContext(Dispatchers.IO) {
+                runCatching {
+                    val stream = context.contentResolver.openInputStream(uri)
+                        ?: error("Не удалось открыть выбранный CSV-файл.")
+                    stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                }
+            }
+            readResult
+                .onSuccess(viewModel::onCsvFileSelected)
+                .onFailure { err ->
+                    viewModel.onCsvIoError(err.message ?: "Ошибка чтения CSV-файла.")
+                }
+        }
+    }
+
     val pickAvatarLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
@@ -823,6 +843,9 @@ fun ProfileScreen(
             onImportBackup = {
                 openBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
             },
+            onImportExternalCsv = {
+                openCsvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*"))
+            },
             onRequestReopenOnboarding = viewModel::onRequestReopenOnboarding,
             onRequestReset = viewModel::onRequestResetAllData,
             onDismiss = viewModel::onDismissSettings,
@@ -910,6 +933,59 @@ fun ProfileScreen(
                     fontSize = 11.sp,
                     lineHeight = 16.sp,
                 )
+            }
+        }
+    }
+
+    state.csvImportSummary?.let { summary ->
+        FormCompactDialog(
+            onDismissRequest = viewModel::onDismissCsvImportSummary,
+            title = "Импорт ${summary.format.labelRu} завершён",
+            icon = Icons.Rounded.CheckCircle,
+            iconTint = colors.mintPrimary,
+            buttons = {
+                TextButton(
+                    onClick = viewModel::onDismissCsvImportSummary,
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.mintPrimary),
+                    modifier = Modifier.testTag("csv_import_summary_ok_btn"),
+                ) {
+                    Text(text = "Готово", fontWeight = FontWeight.Bold)
+                }
+            },
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Добавлено тренировок: ${summary.addedWorkouts}",
+                    color = colors.textPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "Добавлено подходов: ${summary.addedSets}",
+                    color = colors.textPrimary,
+                    fontSize = 13.sp,
+                )
+                if (summary.createdExercises > 0) {
+                    Text(
+                        text = "Создано своих упражнений («Прочее»): ${summary.createdExercises}",
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                    )
+                }
+                if (summary.skippedDuplicates > 0) {
+                    Text(
+                        text = "Пропущено дубликатов: ${summary.skippedDuplicates}",
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                    )
+                }
+                if (summary.skippedRows > 0) {
+                    Text(
+                        text = "Пропущено некорректных строк: ${summary.skippedRows}",
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                    )
+                }
             }
         }
     }

@@ -1,6 +1,7 @@
 package com.formcore.feature.profile
 
 import com.formcore.core.domain.BackupInspectionSummary
+import com.formcore.core.domain.CsvImportResult
 import com.formcore.core.domain.EquipmentPreset
 import com.formcore.core.domain.ExerciseProgressKpiStats
 import com.formcore.core.domain.ExerciseProgressMetric
@@ -46,6 +47,7 @@ internal data class ProfileOverlayControls(
     val isAvatarUpdating: Boolean = false,
     val isBackupBusy: Boolean = false,
     val pendingBackupImport: PendingBackupImport? = null,
+    val csvImportSummary: CsvImportResult? = null,
     val statusNotice: ProfileNotice? = null,
 )
 
@@ -182,6 +184,7 @@ class ProfileUseCases @Inject constructor(
             isAvatarUpdating = ctrl.isAvatarUpdating,
             isBackupBusy = ctrl.isBackupBusy,
             pendingBackupImport = ctrl.pendingBackupImport,
+            csvImportSummary = ctrl.csvImportSummary,
             statusNotice = ctrl.statusNotice,
             progressionCalculatorSeed = domain.calculatorSeed,
         )
@@ -231,6 +234,9 @@ class ProfileUseCases @Inject constructor(
 
     suspend fun importBackupJson(rawJson: String): Result<BackupInspectionSummary> =
         repository.importBackupJson(rawJson)
+
+    suspend fun importWorkoutsFromCsv(rawCsv: String): Result<CsvImportResult> =
+        repository.importWorkoutsFromCsv(rawCsv)
 
     suspend fun resetAllData(): Result<Unit> = repository.resetAllData()
 

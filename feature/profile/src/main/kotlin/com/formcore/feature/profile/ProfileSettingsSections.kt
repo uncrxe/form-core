@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
@@ -506,6 +507,18 @@ internal fun SettingsWorkoutSection(
                         onUpdateSettings { it.copy(vibrateOnTimerEnd = checked) }
                     },
                 )
+
+                HorizontalDivider(color = colors.borderSubtle)
+
+                SettingSwitchRow(
+                    icon = Icons.Rounded.VolumeUp,
+                    title = "Звук таймера",
+                    subtitle = "Звуковой сигнал окончания отдыха",
+                    checked = settings.soundOnTimerEnd,
+                    onCheckedChange = { checked ->
+                        onUpdateSettings { it.copy(soundOnTimerEnd = checked) }
+                    },
+                )
             }
         }
     }
@@ -517,6 +530,7 @@ internal fun SettingsDataManagementSection(
     isBackupBusy: Boolean,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
+    onImportExternalCsv: () -> Unit = {},
     onRequestReopenOnboarding: () -> Unit = {},
     onRequestReset: () -> Unit,
 ) {
@@ -648,8 +662,43 @@ internal fun SettingsDataManagementSection(
                     }
                 }
 
+                Surface(
+                    onClick = onImportExternalCsv,
+                    enabled = !isBackupBusy,
+                    shape = RoundedCornerShape(FormTokens.controlCornerRadius),
+                    color = colors.surfaceCard,
+                    border = BorderStroke(1.dp, colors.borderElevated),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_import_csv_btn"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 11.dp, horizontal = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Download,
+                            contentDescription = null,
+                            tint = colors.mintPrimary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Импорт из другого приложения",
+                            color = colors.textPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
                 Text(
-                    text = "Авто-копия БД сохраняется локально. Экспорт в JSON включает SHA-256 контроль целостности.",
+                    text = "Поддерживаются выгрузки CSV из Strong и Hevy. Авто-копия БД сохраняется локально. Экспорт в JSON включает SHA-256 контроль целостности.",
                     color = colors.textMuted,
                     fontSize = 11.sp,
                     lineHeight = 15.sp,

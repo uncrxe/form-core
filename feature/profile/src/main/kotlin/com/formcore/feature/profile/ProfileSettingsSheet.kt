@@ -81,6 +81,7 @@ fun SettingsSheet(
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onExportBackup: () -> Unit = {},
     onImportBackup: () -> Unit = {},
+    onImportExternalCsv: () -> Unit = {},
     onRequestReopenOnboarding: () -> Unit = {},
     onRequestReset: () -> Unit,
     onDismiss: () -> Unit,
@@ -187,7 +188,7 @@ fun SettingsSheet(
             // 2. Workout settings
             if (ProfileEngine.matchesSettingsSearch(
                     searchQuery,
-                    "тренировки", "параметры", "вес", "отдых", "таймер", "подход", "вибрация",
+                    "тренировки", "параметры", "вес", "отдых", "таймер", "подход", "вибрация", "звук",
                     "прогрессия", "шаг", "базовые", "изоляция",
                 )
             ) {
@@ -467,6 +468,7 @@ fun SettingsSheet(
                     searchQuery,
                     "данные", "безопасность", "сброс", "диагностика", "хранилище", "память",
                     "бэкап", "резервная", "копия", "экспорт", "импорт", "json",
+                    "csv", "strong", "hevy", "приложение", "перенос",
                     "онбординг", "настройка", "повторно", "мастер",
                 )
             ) {
@@ -475,6 +477,7 @@ fun SettingsSheet(
                     isBackupBusy = isBackupBusy,
                     onExportBackup = onExportBackup,
                     onImportBackup = onImportBackup,
+                    onImportExternalCsv = onImportExternalCsv,
                     onRequestReopenOnboarding = onRequestReopenOnboarding,
                     onRequestReset = onRequestReset,
                 )

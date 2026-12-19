@@ -179,6 +179,10 @@ fun FormAppRoot(
                                 StatisticsScreen(
                                     requestedSubTab = pendingStatisticsSubTab,
                                     onConsumeRequestedSubTab = { pendingStatisticsSubTab = null },
+                                    onRepeatWorkout = { session ->
+                                        workoutsViewModel.onRepeatWorkout(session)
+                                        navigateToTab(WorkoutsRoute)
+                                    },
                                 )
                             }
 

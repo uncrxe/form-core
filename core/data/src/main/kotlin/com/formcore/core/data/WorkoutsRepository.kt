@@ -171,6 +171,7 @@ class DefaultWorkoutsRepository(
     private val programPlansGateway: ProgramPlansPreferencesGateway? = null,
     private val activeWorkoutDraftDao: ActiveWorkoutDraftDao? = null,
     private val transactionRunner: DatabaseTransactionRunner = NoOpDatabaseTransactionRunner,
+    private val restTimerAlertScheduler: RestTimerAlertScheduler = NoOpRestTimerAlertScheduler,
 ) : WorkoutsRepository {
 
     @Inject
@@ -187,6 +188,7 @@ class DefaultWorkoutsRepository(
         programPlansGateway: ProgramPlansPreferencesGateway,
         activeWorkoutDraftDao: ActiveWorkoutDraftDao,
         transactionRunner: DatabaseTransactionRunner,
+        restTimerAlertScheduler: RestTimerAlertScheduler,
     ) : this(
         workoutProgramDao = workoutProgramDao,
         workoutSessionDao = workoutSessionDao,
@@ -201,6 +203,7 @@ class DefaultWorkoutsRepository(
         programPlansGateway = programPlansGateway,
         activeWorkoutDraftDao = activeWorkoutDraftDao,
         transactionRunner = transactionRunner,
+        restTimerAlertScheduler = restTimerAlertScheduler,
     )
 
     private val persistenceScope = CoroutineScope(SupervisorJob() + persistenceDispatcher)
@@ -1012,6 +1015,27 @@ class DefaultWorkoutsRepository(
         return deferred.await()
     }
 
+    override suspend fun repeatWorkoutSession(sourceSession: WorkoutSession): WorkoutSession {
+        val nowMs = System.currentTimeMillis()
+        val todayStr = DateUtils.formatLocalIsoDate(LocalDate.now())
+        val startTimeStr = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+        val repeatedSession = ActiveWorkoutEngine.createRepeatedWorkoutSession(
+            source = sourceSession,
+            todayDateIso = todayStr,
+            startTimeHHmm = startTimeStr,
+            nowMs = nowMs,
+        )
+        val deferred = CompletableDeferred<WorkoutSession>()
+        val sendResult = persistenceChannel.trySend(
+            PersistenceCommand.StartDraft(session = repeatedSession, result = deferred),
+        )
+        if (sendResult.isFailure) {
+            throw sendResult.exceptionOrNull()
+                ?: IllegalStateException("Не удалось поставить повтор тренировки в очередь сохранения.")
+        }
+        return deferred.await()
+    }
+
     override suspend fun saveActiveDraft(draft: WorkoutSession) {
         val deferred = CompletableDeferred<Unit>()
         val sendResult = persistenceChannel.trySend(PersistenceCommand.SaveDraft(draft = draft, result = deferred))
@@ -1134,6 +1158,7 @@ class DefaultWorkoutsRepository(
                     }
                     replacedRoom = true
                     preferencesDataStore.saveActiveDraftAndClearRestTimer(draftJson)
+                    runCatching { restTimerAlertScheduler.cancelRestTimer() }
                     currentActiveDraftId = command.session.id
                     lastStorageWarning.value = null
                     command.result.complete(command.session)
@@ -1217,6 +1242,21 @@ class DefaultWorkoutsRepository(
                 try {
                     val encoded = command.timer?.let { json.encodeToString(it) }
                     preferencesDataStore.saveActiveRestTimerJson(encoded)
+                    runCatching {
+                        val timer = command.timer
+                        val endMs = timer?.endTimestampMs
+                        if (timer != null && endMs != null && timer.pausedRemainingSeconds == null) {
+                            val settings = preferencesDataStore.settingsFlow.first()
+                            restTimerAlertScheduler.scheduleRestTimer(
+                                endTimestampMs = endMs,
+                                exerciseName = timer.exerciseName,
+                                vibrate = settings.vibrateOnTimerEnd,
+                                sound = settings.soundOnTimerEnd,
+                            )
+                        } else {
+                            restTimerAlertScheduler.cancelRestTimer()
+                        }
+                    }
                     command.result?.complete(Unit)
                 } catch (t: Throwable) {
                     if (command.result != null) {
@@ -1286,6 +1326,7 @@ class DefaultWorkoutsRepository(
                         }
                         try {
                             preferencesDataStore.clearActiveDraftAndRestTimer()
+                            runCatching { restTimerAlertScheduler.cancelRestTimer() }
                             lastStorageWarning.value = null
                         } catch (dsErr: Throwable) {
                             lastStorageWarning.value =
@@ -1448,6 +1489,7 @@ class DefaultWorkoutsRepository(
                         }
                     }
                     lastStorageWarning.value = null
+                    runCatching { restTimerAlertScheduler.cancelRestTimer() }
                     command.result.complete(Unit)
                 } catch (t: Throwable) {
                     command.result.completeExceptionally(t)

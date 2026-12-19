@@ -2,6 +2,7 @@ package com.formcore.feature.profile
 
 import androidx.compose.runtime.Immutable
 import com.formcore.core.domain.BackupInspectionSummary
+import com.formcore.core.domain.CsvImportResult
 import com.formcore.core.domain.EquipmentPreset
 import com.formcore.core.domain.ExerciseProgressKpiStats
 import com.formcore.core.domain.ExerciseProgressMetric
@@ -86,6 +87,7 @@ data class ProfileUiState(
     val isAvatarUpdating: Boolean = false,
     val isBackupBusy: Boolean = false,
     val pendingBackupImport: PendingBackupImport? = null,
+    val csvImportSummary: CsvImportResult? = null,
     val statusNotice: ProfileNotice? = null,
     val progressionCalculatorSeed: ProgressionCalculatorSeed = ProgressionCalculatorSeed(),
 )

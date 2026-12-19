@@ -13,6 +13,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.formcore.app.ui.FormLaunchGate
+import com.formcore.core.data.AppForegroundState
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.FormThemeAccent
 import com.formcore.core.designsystem.applyRefreshRateMode
@@ -85,6 +86,16 @@ class MainActivity : ComponentActivity() {
                 FormLaunchGate(launchState = onboardingState)
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AppForegroundState.isForeground = true
+    }
+
+    override fun onStop() {
+        AppForegroundState.isForeground = false
+        super.onStop()
     }
 
     override fun onResume() {

@@ -133,6 +133,15 @@ class ActiveWorkoutPlayerUiTest {
         ): WorkoutSession = snapshotFlow.value.activeDraft!!
         override suspend fun startQuickWorkoutDraft(overrideDate: String?, customName: String): WorkoutSession =
             snapshotFlow.value.activeDraft!!
+        override suspend fun repeatWorkoutSession(sourceSession: WorkoutSession): WorkoutSession =
+            ActiveWorkoutEngine.createRepeatedWorkoutSession(
+                source = sourceSession,
+                todayDateIso = "2026-11-25",
+                startTimeHHmm = "10:00",
+                nowMs = 2_000_000L,
+            ).also { repeated ->
+                snapshotFlow.value = snapshotFlow.value.copy(activeDraft = repeated, activeRestTimer = null)
+            }
         override suspend fun saveActiveDraft(draft: WorkoutSession) {
             snapshotFlow.value = snapshotFlow.value.copy(activeDraft = draft)
         }

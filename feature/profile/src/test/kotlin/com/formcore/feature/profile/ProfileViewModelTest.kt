@@ -1,6 +1,8 @@
 package com.formcore.feature.profile
 
 import com.formcore.core.domain.BackupInspectionSummary
+import com.formcore.core.domain.CsvImportResult
+import com.formcore.core.domain.CsvWorkoutImporter
 import com.formcore.core.domain.EquipmentPreset
 import com.formcore.core.domain.ExerciseProgressMetric
 import com.formcore.core.domain.FormBackupCodec
@@ -200,6 +202,27 @@ class ProfileViewModelTest {
                 ),
             )
             decoded.summary
+        }
+
+        override suspend fun importWorkoutsFromCsv(rawCsv: String): Result<CsvImportResult> = runCatching {
+            val cur = flow.value
+            val plan = CsvWorkoutImporter.buildImportPlan(
+                rawCsv = rawCsv,
+                existingSessions = cur.workoutSessions,
+                existingCustomExercises = cur.customExercises,
+            ).getOrThrow()
+            flow.value = cur.copy(
+                workoutSessions = cur.workoutSessions + plan.sessionsToInsert,
+                customExercises = cur.customExercises + plan.customExercisesToCreate,
+            )
+            CsvImportResult(
+                format = plan.format,
+                addedWorkouts = plan.sessionsToInsert.size,
+                addedSets = plan.addedSets,
+                createdExercises = plan.customExercisesToCreate.size,
+                skippedRows = plan.skippedRows,
+                skippedDuplicates = plan.skippedDuplicates,
+            )
         }
 
         override suspend fun resetAllData(): Result<Unit> {

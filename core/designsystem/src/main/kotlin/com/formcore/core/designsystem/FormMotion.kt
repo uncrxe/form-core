@@ -232,13 +232,13 @@ object FormMotion {
         if (reducedMotion) {
             return EnterTransition.None togetherWith ExitTransition.None
         }
-        return (
-            fadeIn(animationSpec = SpringStandard) +
-                scaleIn(initialScale = 0.96f, animationSpec = SpringStandard)
-            ) togetherWith (
-            fadeOut(animationSpec = SpringStandard) +
-                scaleOut(targetScale = 1.04f, animationSpec = SpringStandard)
-            ) using SizeTransform(clip = false)
+        return ContentTransform(
+            targetContentEnter = fadeIn(animationSpec = SpringStandard) +
+                scaleIn(initialScale = 0.96f, animationSpec = SpringStandard),
+            initialContentExit = fadeOut(animationSpec = SpringStandard) +
+                scaleOut(targetScale = 1.04f, animationSpec = SpringStandard),
+            sizeTransform = SizeTransform(clip = false),
+        )
     }
 
     /**
@@ -270,29 +270,29 @@ object FormMotion {
             return EnterTransition.None togetherWith ExitTransition.None
         }
         return if (forward) {
-            (
-                slideInHorizontally(
+            ContentTransform(
+                targetContentEnter = slideInHorizontally(
                     animationSpec = SpringNavigationIntOffset,
                     initialOffsetX = { fullWidth -> fullWidth },
-                ) + fadeIn(animationSpec = SpringStandard, initialAlpha = 0.92f)
-                ) togetherWith (
-                slideOutHorizontally(
+                ) + fadeIn(animationSpec = SpringStandard, initialAlpha = 0.92f),
+                initialContentExit = slideOutHorizontally(
                     animationSpec = SpringNavigationIntOffset,
                     targetOffsetX = { fullWidth -> -(fullWidth / 3) },
-                ) + fadeOut(animationSpec = SpringStandard, targetAlpha = 0.65f)
-                ) using SizeTransform(clip = false)
+                ) + fadeOut(animationSpec = SpringStandard, targetAlpha = 0.65f),
+                sizeTransform = SizeTransform(clip = false),
+            )
         } else {
-            (
-                slideInHorizontally(
+            ContentTransform(
+                targetContentEnter = slideInHorizontally(
                     animationSpec = SpringNavigationIntOffset,
                     initialOffsetX = { fullWidth -> -(fullWidth / 3) },
-                ) + fadeIn(animationSpec = SpringStandard, initialAlpha = 0.65f)
-                ) togetherWith (
-                slideOutHorizontally(
+                ) + fadeIn(animationSpec = SpringStandard, initialAlpha = 0.65f),
+                initialContentExit = slideOutHorizontally(
                     animationSpec = SpringNavigationIntOffset,
                     targetOffsetX = { fullWidth -> fullWidth },
-                ) + fadeOut(animationSpec = SpringStandard, targetAlpha = 0.92f)
-                ) using SizeTransform(clip = false)
+                ) + fadeOut(animationSpec = SpringStandard, targetAlpha = 0.92f),
+                sizeTransform = SizeTransform(clip = false),
+            )
         }
     }
 
@@ -307,8 +307,11 @@ object FormMotion {
         if (reducedMotion) {
             return EnterTransition.None togetherWith ExitTransition.None
         }
-        return fadeIn(animationSpec = SpringStandard) togetherWith
-            fadeOut(animationSpec = SpringStandard) using SizeTransform(clip = false)
+        return ContentTransform(
+            targetContentEnter = fadeIn(animationSpec = SpringStandard),
+            initialContentExit = fadeOut(animationSpec = SpringStandard),
+            sizeTransform = SizeTransform(clip = false),
+        )
     }
 }
 

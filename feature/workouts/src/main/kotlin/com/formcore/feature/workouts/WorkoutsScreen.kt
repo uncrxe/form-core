@@ -55,7 +55,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import android.content.Context
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -312,6 +318,7 @@ fun WorkoutsScreen(
                     onOpenWorkoutPreview = viewModel::onOpenWorkoutPreview,
                     onResumeActiveDraft = viewModel::onResumeActiveDraft,
                     onDiscardActiveDraft = viewModel::onConfirmCancelWorkout,
+                    onRepeatWorkout = viewModel::onRepeatWorkout,
                 )
 
                 WorkoutsMainSubTab.CATALOG -> ExerciseCatalogContent(
@@ -513,6 +520,42 @@ fun WorkoutsScreen(
         }
     }
 
+    state.pendingReplaceRepeatSession?.let { source ->
+        FormCompactDialog(
+            onDismissRequest = viewModel::onDismissReplaceRepeatDialog,
+            title = "Есть незавершённая тренировка",
+            icon = Icons.Rounded.WarningAmber,
+            iconTint = colors.warning,
+            buttons = {
+                TextButton(
+                    onClick = viewModel::onDismissReplaceRepeatDialog,
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.textSecondary),
+                ) {
+                    Text("Отмена")
+                }
+                TextButton(
+                    onClick = viewModel::onConfirmReplaceDraftAndRepeat,
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.warning),
+                ) {
+                    Text("Повторить новую", fontWeight = FontWeight.Bold)
+                }
+                TextButton(
+                    onClick = viewModel::onContinueExistingDraftInsteadOfReplace,
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.mintPrimary),
+                ) {
+                    Text("Продолжить", fontWeight = FontWeight.Bold)
+                }
+            },
+        ) {
+            Text(
+                text = "Сейчас активен черновик «${state.activeDraft?.name.orEmpty()}». Продолжить его или начать повтор «${source.name.ifBlank { "Тренировка" }}»?",
+                color = colors.textSecondary,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+            )
+        }
+    }
+
     state.completedSummarySession?.let { completed ->
         WorkoutCompletionDialog(
             session = completed,
@@ -533,9 +576,11 @@ fun ActiveWorkoutPlayerOverlay(
     viewModel: WorkoutsViewModel = hiltViewModel(),
 ) {
     val overlayState by viewModel.rootOverlayState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val vibrateOnTimerEnd by rememberUpdatedState(overlayState.vibrateOnTimerEnd)
-    var restTimerSoundEnabled by rememberSaveable { mutableStateOf(true) }
+    var restTimerSoundOverride by rememberSaveable(overlayState.soundOnTimerEnd) { mutableStateOf<Boolean?>(null) }
+    val restTimerSoundEnabled = restTimerSoundOverride ?: overlayState.soundOnTimerEnd
     val currentSoundEnabled by rememberUpdatedState(restTimerSoundEnabled)
     val restTimerAudioPlayer = rememberRestTimerAudioPlayer()
 
@@ -547,7 +592,10 @@ fun ActiveWorkoutPlayerOverlay(
                 }
                 ActiveWorkoutEffect.RestTimerFinished -> {
                     if (vibrateOnTimerEnd) {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        val vibrated = triggerRestTimerVibration(context)
+                        if (!vibrated) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
                     }
                     if (currentSoundEnabled) {
                         restTimerAudioPlayer.playTimerFinishedChime()
@@ -581,11 +629,30 @@ fun ActiveWorkoutPlayerOverlay(
         ActiveWorkoutPlayerOverlayContent(
             viewModel = viewModel,
             restTimerSoundEnabled = restTimerSoundEnabled,
-            onToggleSound = { restTimerSoundEnabled = !restTimerSoundEnabled },
+            onToggleSound = { restTimerSoundOverride = !restTimerSoundEnabled },
             modifier = modifier,
         )
     }
 }
+
+private fun triggerRestTimerVibration(context: Context): Boolean = runCatching {
+    val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+    } else {
+        @Suppress("DEPRECATION")
+        context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+    } ?: return@runCatching false
+    if (!vibrator.hasVibrator()) return@runCatching false
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        vibrator.vibrate(
+            VibrationEffect.createOneShot(180L, VibrationEffect.DEFAULT_AMPLITUDE),
+        )
+    } else {
+        @Suppress("DEPRECATION")
+        vibrator.vibrate(180L)
+    }
+    true
+}.getOrDefault(false)
 
 @Composable
 private fun ActiveWorkoutPlayerOverlayContent(

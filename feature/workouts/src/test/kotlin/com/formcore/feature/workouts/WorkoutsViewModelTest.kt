@@ -198,6 +198,18 @@ class WorkoutsViewModelTest {
             return created
         }
 
+        override suspend fun repeatWorkoutSession(sourceSession: WorkoutSession): WorkoutSession {
+            startDraftCallCount += 1
+            val created = ActiveWorkoutEngine.createRepeatedWorkoutSession(
+                source = sourceSession,
+                todayDateIso = "2026-11-24",
+                startTimeHHmm = "11:00",
+                nowMs = 2_000_000L + startDraftCallCount,
+            )
+            snapshotFlow.value = snapshotFlow.value.copy(activeDraft = created, activeRestTimer = null)
+            return created
+        }
+
         override suspend fun saveActiveDraft(draft: WorkoutSession) {
             savedDrafts.add(draft)
             snapshotFlow.value = snapshotFlow.value.copy(activeDraft = draft)
@@ -810,6 +822,62 @@ class WorkoutsViewModelTest {
         assertEquals("prog_1", preview?.program?.id)
         assertEquals("day_2", preview?.day?.id)
         assertEquals("2026-11-22", preview?.overrideDate)
+        collector.cancel()
+        vm.viewModelScope.cancel()
+    }
+
+    @Test
+    fun `rootOverlayState exposes default vibrate and sound timer settings`() = runTest {
+        val repo = FakeWorkoutsRepository()
+        val vm = WorkoutsViewModel(repo, SavedStateHandle(), mainDispatcherRule.testDispatcher)
+        val collector = backgroundScope.launch { vm.rootOverlayState.collect {} }
+        runCurrent()
+
+        assertTrue(vm.rootOverlayState.value.vibrateOnTimerEnd)
+        assertTrue(vm.rootOverlayState.value.soundOnTimerEnd)
+        collector.cancel()
+        vm.viewModelScope.cancel()
+    }
+
+    @Test
+    fun `onRepeatWorkout opens player with copied exercises and leaves source untouched`() = runTest {
+        val source = WorkoutSession(
+            id = "past_1",
+            name = "Ноги",
+            date = "2026-11-10",
+            startTime = "18:00",
+            durationMinutes = 55,
+            status = WorkoutSessionStatus.COMPLETED,
+            exercises = listOf(
+                WorkoutExercise(
+                    id = "ex_old_1",
+                    exerciseId = "squat",
+                    name = "Приседания",
+                    targetMuscle = MuscleGroup.QUADS,
+                    sets = listOf(
+                        ExerciseSet(setNumber = 1, weightKg = 100.0, reps = 8, completed = true, setId = "s_old_1"),
+                    ),
+                ),
+            ),
+        )
+        val repo = FakeWorkoutsRepository()
+        val vm = WorkoutsViewModel(repo, SavedStateHandle(), mainDispatcherRule.testDispatcher)
+        val collector = backgroundScope.launch { vm.uiState.collect {} }
+        runCurrent()
+
+        vm.onRepeatWorkout(source)
+        runCurrent()
+
+        val draft = vm.uiState.value.activeDraft
+        assertNotNull(draft)
+        assertTrue(vm.uiState.value.isPlayerOpen)
+        assertEquals("2026-11-24", draft?.date)
+        assertEquals("Ноги", draft?.name)
+        assertEquals(100.0, draft?.exercises?.first()?.sets?.first()?.weightKg)
+        assertEquals(8, draft?.exercises?.first()?.sets?.first()?.reps)
+        assertTrue(draft?.exercises?.first()?.sets?.first()?.completed == false)
+        assertTrue(source.exercises.first().sets.first().completed)
+        assertEquals("2026-11-10", source.date)
         collector.cancel()
         vm.viewModelScope.cancel()
     }

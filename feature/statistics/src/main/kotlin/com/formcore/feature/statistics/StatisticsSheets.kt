@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material3.Icon
@@ -175,6 +176,7 @@ internal fun ExercisePickerSheetContent(
 internal fun StrengthSessionDetailsSheetContent(
     entry: HistoryEntryItem.Strength,
     onInspectExercise: (String) -> Unit,
+    onRepeat: () -> Unit = {},
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
@@ -206,6 +208,13 @@ internal fun StrengthSessionDetailsSheetContent(
         size = FormCardSheetSize.MEDIUM,
         leadingIcon = Icons.Rounded.FitnessCenter,
         trailingActions = {
+            IconButton(onClick = onRepeat) {
+                Icon(
+                    imageVector = Icons.Rounded.Replay,
+                    contentDescription = "Повторить",
+                    tint = colors.mintPrimary,
+                )
+            }
             IconButton(onClick = onEdit) {
                 Icon(
                     imageVector = Icons.Rounded.Edit,

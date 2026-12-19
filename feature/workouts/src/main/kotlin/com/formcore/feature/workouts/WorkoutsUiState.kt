@@ -117,6 +117,7 @@ data class WorkoutsRootOverlayState(
     val isPlayerOpen: Boolean = false,
     val isCompletionDialogOpen: Boolean = false,
     val vibrateOnTimerEnd: Boolean = true,
+    val soundOnTimerEnd: Boolean = true,
 )
 
 @Immutable
@@ -165,6 +166,7 @@ data class WorkoutsUiState(
     val pendingReplaceDraftRequest: Pair<WorkoutProgram, ProgramWorkoutDay>? = null,
     val pendingReplaceDraftOverrideDate: String? = null,
     val pendingReplaceQuickStartDate: String? = null,
+    val pendingReplaceRepeatSession: WorkoutSession? = null,
     val completedSummarySession: WorkoutSession? = null,
 
     // Generator status

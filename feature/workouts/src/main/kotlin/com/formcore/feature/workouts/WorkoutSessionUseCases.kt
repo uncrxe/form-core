@@ -64,6 +64,9 @@ class WorkoutSessionUseCases @Inject constructor(
     suspend fun startQuickWorkoutDraft(overrideDate: String?): WorkoutSession =
         repository.startQuickWorkoutDraft(overrideDate = overrideDate)
 
+    suspend fun repeatWorkoutSession(sourceSession: WorkoutSession): WorkoutSession =
+        repository.repeatWorkoutSession(sourceSession)
+
     suspend fun completeWorkoutSession(
         draft: WorkoutSession,
         notes: String?,

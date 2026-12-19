@@ -24,6 +24,8 @@ import com.formcore.core.database.mapper.toEntity
 import com.formcore.core.datastore.BackupPreferencesSnapshot
 import com.formcore.core.datastore.ProfilePreferencesGateway
 import com.formcore.core.domain.BackupInspectionSummary
+import com.formcore.core.domain.CsvImportResult
+import com.formcore.core.domain.CsvWorkoutImporter
 import com.formcore.core.domain.DateUtils
 import com.formcore.core.domain.EquipmentPreset
 import com.formcore.core.domain.FormBackupCodec
@@ -591,6 +593,46 @@ class DefaultProfileRepository @Inject constructor(
 
             runCatching { reminderCoordinator.syncScheduledReminders() }
             validated.summary
+        }
+    }
+
+    override suspend fun importWorkoutsFromCsv(rawCsv: String): Result<CsvImportResult> = backupMutex.withLock {
+        runCatching {
+            val existingSessions = workoutSessionDao.getCompletedSessionsSnapshot().map { it.toDomain() }
+            val existingCustomExercises = exerciseCatalogDao.observeCustomExercises().firstOrNull()
+                .orEmpty()
+                .map { it.toDomain() }
+
+            val plan = CsvWorkoutImporter.buildImportPlan(
+                rawCsv = rawCsv,
+                existingSessions = existingSessions,
+                existingCustomExercises = existingCustomExercises,
+            ).getOrThrow()
+
+            val nowMs = System.currentTimeMillis()
+            if (plan.customExercisesToCreate.isNotEmpty() || plan.sessionsToInsert.isNotEmpty()) {
+                transactionRunner.runInTransaction {
+                    if (plan.customExercisesToCreate.isNotEmpty()) {
+                        exerciseCatalogDao.upsertCustomExercises(
+                            plan.customExercisesToCreate.map { it.toCustomEntity(createdAt = nowMs) },
+                        )
+                    }
+                    if (plan.sessionsToInsert.isNotEmpty()) {
+                        workoutSessionDao.upsertSessions(
+                            plan.sessionsToInsert.map { it.toEntity() },
+                        )
+                    }
+                }
+            }
+
+            CsvImportResult(
+                format = plan.format,
+                addedWorkouts = plan.sessionsToInsert.size,
+                addedSets = plan.addedSets,
+                createdExercises = plan.customExercisesToCreate.size,
+                skippedRows = plan.skippedRows,
+                skippedDuplicates = plan.skippedDuplicates,
+            )
         }
     }
 

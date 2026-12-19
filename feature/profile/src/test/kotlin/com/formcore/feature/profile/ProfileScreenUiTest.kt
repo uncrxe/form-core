@@ -9,6 +9,7 @@ import androidx.compose.ui.test.performClick
 import androidx.lifecycle.viewModelScope
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.domain.BackupInspectionSummary
+import com.formcore.core.domain.CsvImportResult
 import com.formcore.core.domain.EquipmentPreset
 import com.formcore.core.domain.ProfileEngine
 import com.formcore.core.domain.ProfileRepository
@@ -93,6 +94,8 @@ class ProfileScreenUiTest {
         override suspend fun inspectBackupJson(rawJson: String): Result<BackupInspectionSummary> =
             Result.failure(UnsupportedOperationException())
         override suspend fun importBackupJson(rawJson: String): Result<BackupInspectionSummary> =
+            Result.failure(UnsupportedOperationException())
+        override suspend fun importWorkoutsFromCsv(rawCsv: String): Result<CsvImportResult> =
             Result.failure(UnsupportedOperationException())
         override suspend fun resetAllData(): Result<Unit> = Result.success(Unit)
     }

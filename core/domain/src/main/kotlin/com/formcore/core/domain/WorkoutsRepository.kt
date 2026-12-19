@@ -114,6 +114,8 @@ interface WorkoutsRepository {
         customName: String = "Свободная тренировка",
     ): WorkoutSession
 
+    suspend fun repeatWorkoutSession(sourceSession: WorkoutSession): WorkoutSession
+
     suspend fun saveActiveDraft(draft: WorkoutSession)
 
     fun enqueueSaveActiveDraft(draft: WorkoutSession)

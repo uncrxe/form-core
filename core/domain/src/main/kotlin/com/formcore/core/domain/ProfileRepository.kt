@@ -56,5 +56,6 @@ interface ProfileRepository {
     suspend fun exportBackupJson(): Result<String>
     suspend fun inspectBackupJson(rawJson: String): Result<BackupInspectionSummary>
     suspend fun importBackupJson(rawJson: String): Result<BackupInspectionSummary>
+    suspend fun importWorkoutsFromCsv(rawCsv: String): Result<CsvImportResult>
     suspend fun resetAllData(): Result<Unit>
 }

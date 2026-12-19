@@ -50,6 +50,7 @@ internal data class WorkoutsLocalUiControls(
     val pendingReplaceDraftRequest: Pair<WorkoutProgram, ProgramWorkoutDay>? = null,
     val pendingReplaceDraftOverrideDate: String? = null,
     val pendingReplaceQuickStartDate: String? = null,
+    val pendingReplaceRepeatSession: WorkoutSession? = null,
     val completedSummarySession: WorkoutSession? = null,
     val isGenerating: Boolean = false,
     val generatorErrorMessage: String? = null,
@@ -223,6 +224,7 @@ class WorkoutsStateAssembler @Inject constructor(
                 pendingReplaceDraftRequest = ui.pendingReplaceDraftRequest,
                 pendingReplaceDraftOverrideDate = ui.pendingReplaceDraftOverrideDate,
                 pendingReplaceQuickStartDate = ui.pendingReplaceQuickStartDate,
+                pendingReplaceRepeatSession = ui.pendingReplaceRepeatSession,
                 completedSummarySession = ui.completedSummarySession,
                 isGenerating = ui.isGenerating,
                 generatorErrorMessage = ui.generatorErrorMessage,
@@ -285,6 +287,7 @@ class WorkoutsStateAssembler @Inject constructor(
             isPlayerOpen = playerUi.isPlayerOpen && effectiveDraft != null,
             isCompletionDialogOpen = ui.completedSummarySession != null,
             vibrateOnTimerEnd = snapshot.appSettings.vibrateOnTimerEnd,
+            soundOnTimerEnd = snapshot.appSettings.soundOnTimerEnd,
         )
     }
 
