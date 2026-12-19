@@ -732,7 +732,7 @@ class DefaultWorkoutsRepositoryTest {
                 age = 28,
                 weightKg = 80.0,
                 experienceLevel = "Начинающий",
-            ),
+            ).toEntity(),
         )
         val repo = DefaultWorkoutsRepository(
             workoutProgramDao = FakeWorkoutProgramDao(),
