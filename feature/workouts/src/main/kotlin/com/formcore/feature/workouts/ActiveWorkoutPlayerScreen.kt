@@ -97,19 +97,6 @@ internal sealed interface RestPickerTarget {
     data object ActiveTimer : RestPickerTarget
 }
 
-internal enum class NumericEditField {
-    WEIGHT,
-    REPS,
-}
-
-internal data class NumericEditTarget(
-    val exerciseIndex: Int,
-    val setIndex: Int,
-    val field: NumericEditField,
-    val exerciseName: String,
-    val isTimed: Boolean,
-)
-
 @Suppress("UNUSED_PARAMETER")
 @Composable
 fun ActiveWorkoutPlayerScreen(
@@ -189,7 +176,6 @@ fun ActiveWorkoutPlayerScreen(
     var invalidSetPair by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var restPickerTarget by remember { mutableStateOf<RestPickerTarget?>(null) }
     var anatomyExerciseIndex by remember { mutableStateOf<Int?>(null) }
-    var numericEditTarget by remember { mutableStateOf<NumericEditTarget?>(null) }
     var previousExercisesCount by remember(session.id) { mutableIntStateOf(exercises.size) }
 
     val collapseWithBlur = {
@@ -449,23 +435,22 @@ fun ActiveWorkoutPlayerScreen(
                             focusManager.clearFocus()
                             onToggleSetComplete(idx, setIdx)
                         },
+                        onWeightChanged = { setIdx, newWeightKg ->
+                            onWeightChanged(idx, setIdx, newWeightKg)
+                        },
+                        onCommitWeight = { setIdx ->
+                            onCommitWeight(idx, setIdx)
+                        },
                         onAdjustWeight = { setIdx, deltaKg ->
                             focusManager.clearFocus()
                             onAdjustWeight(idx, setIdx, deltaKg)
                         },
+                        onRepsChanged = { setIdx, newReps ->
+                            onRepsChanged(idx, setIdx, newReps)
+                        },
                         onAdjustReps = { setIdx, deltaReps ->
                             focusManager.clearFocus()
                             onAdjustReps(idx, setIdx, deltaReps)
-                        },
-                        onOpenNumericEdit = { setIdx, field, isTimed ->
-                            focusManager.clearFocus()
-                            numericEditTarget = NumericEditTarget(
-                                exerciseIndex = idx,
-                                setIndex = setIdx,
-                                field = field,
-                                exerciseName = ex.name,
-                                isTimed = isTimed,
-                            )
                         },
                         onAddSet = {
                             focusManager.clearFocus()
@@ -555,32 +540,6 @@ fun ActiveWorkoutPlayerScreen(
             },
             onDismiss = { restPickerTarget = null },
         )
-    }
-
-    // Direct Weight / Reps Input Dialog on tap
-    numericEditTarget?.let { editTarget ->
-        val ex = exercises.getOrNull(editTarget.exerciseIndex)
-        val set = ex?.sets?.getOrNull(editTarget.setIndex)
-        if (ex == null || set == null) {
-            numericEditTarget = null
-        } else {
-            NumericSetValueDialog(
-                target = editTarget,
-                currentWeightKg = set.weightKg,
-                currentReps = set.reps,
-                weightUnit = appSettings.weightUnit,
-                onApplyWeight = { newKg ->
-                    onWeightChanged(editTarget.exerciseIndex, editTarget.setIndex, newKg)
-                    onCommitWeight(editTarget.exerciseIndex, editTarget.setIndex)
-                    numericEditTarget = null
-                },
-                onApplyReps = { newReps ->
-                    onRepsChanged(editTarget.exerciseIndex, editTarget.setIndex, newReps)
-                    numericEditTarget = null
-                },
-                onDismiss = { numericEditTarget = null },
-            )
-        }
     }
 
     // Add Exercise Catalog Bottom Sheet

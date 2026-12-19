@@ -1283,12 +1283,20 @@ class WorkoutsViewModel private constructor(
         }
 
         val customExercises = latestSnapshot.value?.customExercises.orEmpty()
+        val previousSets = latestSnapshot.value?.let { snap ->
+            ActiveWorkoutEngine.findPreviousExerciseSets(
+                exercise = targetEx,
+                historicalSessions = snap.workoutSessions,
+                customExercises = customExercises,
+            )
+        }
         updateDraft(flushImmediately = true) { session ->
             session.copy(
                 exercises = ActiveWorkoutEngine.addSet(
                     exercises = session.exercises,
                     exerciseIndex = exerciseIndex,
                     customExercises = customExercises,
+                    previousWorkoutSets = previousSets,
                 ),
             )
         }
@@ -1406,6 +1414,7 @@ class WorkoutsViewModel private constructor(
             compoundStepKg = snapshot.appSettings.compoundWeightStepKg,
             isolationStepKg = snapshot.appSettings.isolationWeightStepKg,
             nowMs = nowProvider(),
+            prefillFromHistoryOnly = true,
         )
         val newIndex = draft.exercises.size
         updateDraft(flushImmediately = true) { session ->

@@ -273,4 +273,36 @@ class ActiveWorkoutEngineTest {
         )
         assertNull(cleared[0].sets[1].note)
     }
+
+    @Test
+    fun `addSet copies previous set values and leaves fields empty when no history exists`() {
+        val withValues = sampleBenchExercise(
+            sets = listOf(ExerciseSet(setNumber = 1, weightKg = 72.5, reps = 6, completed = false)),
+        )
+        val copied = ActiveWorkoutEngine.addSet(listOf(withValues), 0)
+        assertEquals(2, copied[0].sets.size)
+        assertEquals(72.5, copied[0].sets[1].weightKg!!, 0.01)
+        assertEquals(6, copied[0].sets[1].reps)
+        assertFalse(copied[0].sets[1].completed)
+
+        val emptyCurrent = sampleBenchExercise(
+            sets = listOf(ExerciseSet(setNumber = 1, weightKg = null, reps = 0, completed = false)),
+        )
+        val addedEmpty = ActiveWorkoutEngine.addSet(listOf(emptyCurrent), 0)
+        assertNull(addedEmpty[0].sets[1].weightKg)
+        assertEquals(0, addedEmpty[0].sets[1].reps)
+
+        val noSetsWithHistory = sampleBenchExercise(sets = emptyList())
+        val prevHistory = listOf(
+            ExerciseSet(setNumber = 1, weightKg = 60.0, reps = 8, completed = true),
+            ExerciseSet(setNumber = 2, weightKg = 65.0, reps = 7, completed = true),
+        )
+        val fromHistory = ActiveWorkoutEngine.addSet(
+            exercises = listOf(noSetsWithHistory),
+            exerciseIndex = 0,
+            previousWorkoutSets = prevHistory,
+        )
+        assertEquals(65.0, fromHistory[0].sets[0].weightKg!!, 0.01)
+        assertEquals(7, fromHistory[0].sets[0].reps)
+    }
 }

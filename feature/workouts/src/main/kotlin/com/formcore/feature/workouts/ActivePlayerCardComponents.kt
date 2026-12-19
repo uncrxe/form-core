@@ -11,13 +11,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Remove
@@ -30,14 +35,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.formcore.core.designsystem.ActivePlayerTokens
@@ -221,60 +234,104 @@ internal fun SetStatusCircle(
 
     Box(
         modifier = modifier
-            .size(ActivePlayerTokens.setCircleSize)
-            .pressScale(targetScale = 0.90f)
+            .size(44.dp)
             .clip(CircleShape)
-            .background(fillColor)
-            .border(
-                width = ActivePlayerTokens.setCircleStrokeWidth,
-                color = borderColor,
-                shape = CircleShape,
-            )
             .clickable(
                 onClickLabel = "Отметить подход $setNumber",
                 onClick = onClick,
             ),
         contentAlignment = Alignment.Center,
     ) {
-        when {
-            completed -> {
-                AnimatedCheckmarkIcon(
-                    checked = true,
-                    tint = colors.canvasBg,
-                    modifier = Modifier.size(ActivePlayerTokens.setCheckIconSize),
-                )
-            }
-            current -> {
-                Box(
-                    modifier = Modifier
-                        .size(ActivePlayerTokens.setCurrentDotSize)
-                        .clip(CircleShape)
-                        .background(if (invalid) colors.danger else colors.mintPrimary),
-                )
+        Box(
+            modifier = Modifier
+                .size(ActivePlayerTokens.setCircleSize)
+                .pressScale(targetScale = 0.90f)
+                .clip(CircleShape)
+                .background(fillColor)
+                .border(
+                    width = ActivePlayerTokens.setCircleStrokeWidth,
+                    color = borderColor,
+                    shape = CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                completed -> {
+                    AnimatedCheckmarkIcon(
+                        checked = true,
+                        tint = colors.canvasBg,
+                        modifier = Modifier.size(ActivePlayerTokens.setCheckIconSize),
+                    )
+                }
+                current -> {
+                    Box(
+                        modifier = Modifier
+                            .size(ActivePlayerTokens.setCurrentDotSize)
+                            .clip(CircleShape)
+                            .background(if (invalid) colors.danger else colors.mintPrimary),
+                    )
+                }
             }
         }
     }
 }
 
+internal fun sanitizeDecimalInput(raw: String, maxLength: Int = 6): String {
+    val normalized = raw.replace(',', '.')
+    val result = StringBuilder()
+    var hasDot = false
+    for (ch in normalized) {
+        when {
+            ch.isDigit() -> result.append(ch)
+            ch == '.' && !hasDot -> {
+                result.append(ch)
+                hasDot = true
+            }
+        }
+        if (result.length >= maxLength) break
+    }
+    return result.toString()
+}
+
+internal fun sanitizeIntegerInput(raw: String, maxLength: Int = 3): String =
+    raw.filter { it.isDigit() }.take(maxLength)
+
 @Composable
-internal fun CompactStepperGroup(
-    label: String,
+internal fun InlineNumericStepperField(
     valueText: String,
+    placeholder: String,
     controlsEnabled: Boolean,
+    keyboardType: KeyboardType,
+    imeAction: ImeAction,
+    onValueChange: (String) -> Unit,
+    onFocusChanged: (Boolean) -> Unit,
+    onKeyboardAction: () -> Unit,
     onDecrement: () -> Unit,
     onIncrement: () -> Unit,
-    onValueClick: () -> Unit,
     modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null,
+    stepperButtonSize: Dp = 44.dp,
+    fieldHeight: Dp = 52.dp,
     decrementTag: String = "",
     incrementTag: String = "",
     valueTag: String = "",
+    decrementDescription: String = "Уменьшить",
+    incrementDescription: String = "Увеличить",
 ) {
     val colors = FormTheme.colors
     val containerShape = RoundedCornerShape(ActivePlayerTokens.stepperGroupCornerRadius)
-    val buttonShape = RoundedCornerShape(ActivePlayerTokens.stepperButtonCornerRadius)
+    val buttonShape = RoundedCornerShape(ActivePlayerTokens.stepperButtonCornerRadius + 3.dp)
+    val inputFocusRequester = focusRequester ?: remember { FocusRequester() }
+    val textStyle = TabularMetricStyle.copy(
+        fontFamily = FontFamily.Monospace,
+        fontSize = 18.sp,
+        fontWeight = FontWeight.Bold,
+        color = colors.textPrimary,
+        textAlign = TextAlign.Center,
+    )
 
     Surface(
-        modifier = modifier.height(ActivePlayerTokens.stepperGroupHeight),
+        modifier = modifier.height(fieldHeight),
         shape = containerShape,
         color = colors.activeInsetBg,
         border = BorderStroke(ActivePlayerTokens.borderThickness, colors.activeInsetBorder),
@@ -282,25 +339,16 @@ internal fun CompactStepperGroup(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = ActivePlayerTokens.stepperGroupHorizontalPadding),
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(
-                text = label,
-                color = colors.textSecondary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Normal,
-                maxLines = 1,
-                softWrap = false,
-            )
-
             Box(
                 modifier = Modifier
-                    .size(ActivePlayerTokens.stepperButtonSize)
+                    .size(stepperButtonSize)
                     .then(if (decrementTag.isNotEmpty()) Modifier.testTag(decrementTag) else Modifier)
-                    .graphicsLayer { alpha = if (controlsEnabled) 1f else 0.4f }
-                    .pressScale(enabled = controlsEnabled, targetScale = 0.90f)
+                    .graphicsLayer { alpha = if (controlsEnabled) 1f else 0.35f }
+                    .pressScale(enabled = controlsEnabled, targetScale = 0.92f)
                     .clip(buttonShape)
                     .background(colors.activeControlBg)
                     .clickable(enabled = controlsEnabled, onClick = onDecrement),
@@ -308,50 +356,80 @@ internal fun CompactStepperGroup(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Remove,
-                    contentDescription = "Уменьшить",
+                    contentDescription = decrementDescription,
                     tint = colors.textPrimary,
-                    modifier = Modifier.size(13.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
 
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .then(if (valueTag.isNotEmpty()) Modifier.testTag(valueTag) else Modifier)
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable(enabled = controlsEnabled, onClick = onValueClick),
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(enabled = controlsEnabled) {
+                        inputFocusRequester.requestFocus()
+                    },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = valueText,
-                    color = colors.textPrimary,
-                    style = TabularMetricStyle.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
+                BasicTextField(
+                    value = valueText,
+                    onValueChange = onValueChange,
+                    enabled = controlsEnabled,
+                    singleLine = true,
+                    textStyle = textStyle,
+                    cursorBrush = SolidColor(colors.mintPrimary),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = keyboardType,
+                        imeAction = imeAction,
                     ),
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    softWrap = false,
+                    keyboardActions = KeyboardActions(
+                        onDone = { onKeyboardAction() },
+                        onNext = { onKeyboardAction() },
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(inputFocusRequester)
+                        .onFocusChanged { onFocusChanged(it.isFocused) }
+                        .then(if (valueTag.isNotEmpty()) Modifier.testTag(valueTag) else Modifier),
+                    decorationBox = { innerTextField ->
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (valueText.isEmpty()) {
+                                Text(
+                                    text = placeholder,
+                                    color = colors.textSecondary.copy(alpha = 0.6f),
+                                    style = textStyle.copy(color = colors.textSecondary.copy(alpha = 0.6f)),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.clearAndSetSemantics {},
+                                )
+                            }
+                            innerTextField()
+                        }
+                    },
                 )
             }
 
             Box(
                 modifier = Modifier
-                    .size(ActivePlayerTokens.stepperButtonSize)
+                    .size(stepperButtonSize)
                     .then(if (incrementTag.isNotEmpty()) Modifier.testTag(incrementTag) else Modifier)
-                    .graphicsLayer { alpha = if (controlsEnabled) 1f else 0.4f }
-                    .pressScale(enabled = controlsEnabled, targetScale = 0.90f)
+                    .graphicsLayer { alpha = if (controlsEnabled) 1f else 0.35f }
+                    .pressScale(enabled = controlsEnabled, targetScale = 0.92f)
                     .clip(buttonShape)
                     .background(colors.activeMintPillBg)
+                    .border(ActivePlayerTokens.borderThickness, colors.mintGlowBorder, buttonShape)
                     .clickable(enabled = controlsEnabled, onClick = onIncrement),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Add,
-                    contentDescription = "Увеличить",
+                    contentDescription = incrementDescription,
                     tint = colors.mintPrimary,
-                    modifier = Modifier.size(13.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }

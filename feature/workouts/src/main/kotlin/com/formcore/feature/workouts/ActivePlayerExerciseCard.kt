@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Timer
@@ -28,14 +29,22 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -70,13 +79,16 @@ internal fun ActiveWorkoutExerciseCard(
     onRemoveExercise: () -> Unit,
     onToggleSkip: () -> Unit,
     onToggleSetComplete: (Int) -> Unit,
+    onWeightChanged: (Int, Double?) -> Unit,
+    onCommitWeight: (Int) -> Unit,
     onAdjustWeight: (Int, Double) -> Unit,
+    onRepsChanged: (Int, Int) -> Unit,
     onAdjustReps: (Int, Int) -> Unit,
-    onOpenNumericEdit: (Int, NumericEditField, Boolean) -> Unit,
     onAddSet: () -> Unit,
     onOpenRestPicker: () -> Unit,
 ) {
     val colors = FormTheme.colors
+    val focusManager = LocalFocusManager.current
 
     val bwOnly = remember(exercise, customExercises) {
         ActiveWorkoutEngine.isExerciseBodyweightOnly(exercise, customExercises)
@@ -157,19 +169,52 @@ internal fun ActiveWorkoutExerciseCard(
 
     val activeWeightKg = activeSet?.weightKg
     val isBodyweightZero = bwOnly || (exercise.isBodyweight && (activeWeightKg == null || activeWeightKg <= 0.0))
+    val hasWeightValue = activeWeightKg != null && activeWeightKg > 0.0
     val weightValueText = when {
+        bwOnly -> "0"
         isBodyweightZero -> "0"
-        activeWeightKg == null || activeWeightKg <= 0.0 -> "0"
-        else -> ProfileEngine.formatWeight(activeWeightKg, appSettings.weightUnit)
+        !hasWeightValue -> "—"
+        else -> ProfileEngine.formatWeight(activeWeightKg!!, appSettings.weightUnit)
+    }
+    val weightInputInitial = when {
+        bwOnly -> "0"
+        !hasWeightValue -> ""
+        else -> ProfileEngine.formatWeight(activeWeightKg!!, appSettings.weightUnit)
     }
     val weightUnitSublabel = if (isBodyweightZero) {
         "свой вес"
     } else {
         ProfileEngine.weightUnitLabelRu(appSettings.weightUnit)
     }
-    val plannedRepsValue = activeSet?.reps?.takeIf { it > 0 }
+    val activeRepsValue = activeSet?.reps?.takeIf { it > 0 }
+    val repsInputInitial = activeRepsValue?.toString().orEmpty()
+    val plannedRepsValue = activeRepsValue
         ?: exercise.sets.firstOrNull()?.reps?.takeIf { it > 0 }
-        ?: 0
+    val repsSummaryText = plannedRepsValue?.toString() ?: "—"
+    val stepLabelText = ProfileEngine.formatWeight(
+        if (appSettings.weightUnit == WeightUnit.LBS) stepDeltaKg else exerciseStepKg,
+        appSettings.weightUnit,
+    )
+
+    val weightFocusRequester = remember(exercise.id) { FocusRequester() }
+    val repsFocusRequester = remember(exercise.id) { FocusRequester() }
+    var weightFocused by remember(exercise.id, activeSetIdx) { mutableStateOf(false) }
+    var weightDirtySinceFocus by remember(exercise.id, activeSetIdx) { mutableStateOf(false) }
+    var weightInputText by remember(exercise.id, activeSetIdx) { mutableStateOf(weightInputInitial) }
+    LaunchedEffect(weightInputInitial, weightFocused, activeSetIdx) {
+        if (!weightFocused && weightInputText != weightInputInitial) {
+            weightInputText = weightInputInitial
+        }
+    }
+
+    var repsFocused by remember(exercise.id, activeSetIdx) { mutableStateOf(false) }
+    var repsInputText by remember(exercise.id, activeSetIdx) { mutableStateOf(repsInputInitial) }
+    LaunchedEffect(repsInputInitial, repsFocused, activeSetIdx) {
+        if (!repsFocused && repsInputText != repsInputInitial) {
+            repsInputText = repsInputInitial
+        }
+    }
+
     val primaryMuscleName = remember(exercise.targetMuscle) {
         MuscleNormalizer.displayNameRu(exercise.targetMuscle.rawKey)
     }
@@ -177,6 +222,7 @@ internal fun ActiveWorkoutExerciseCard(
         catalogMatch?.difficulty?.takeIf { it.isNotBlank() } ?: "Средний"
     }
     val isSkipped = exercise.skipped == true
+    val allSetsCompleted = totalSetsCount > 0 && completedSetsCount == totalSetsCount
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -373,7 +419,7 @@ internal fun ActiveWorkoutExerciseCard(
                         clickable = !bwOnly && activeSetIdx >= 0,
                         onClick = {
                             if (activeSetIdx >= 0) {
-                                onOpenNumericEdit(activeSetIdx, NumericEditField.WEIGHT, isTimed)
+                                weightFocusRequester.requestFocus()
                             }
                         },
                     )
@@ -424,7 +470,7 @@ internal fun ActiveWorkoutExerciseCard(
                         }
 
                         Text(
-                            text = "$totalSetsCount  x  $plannedRepsValue",
+                            text = "$totalSetsCount  x  $repsSummaryText",
                             color = colors.textPrimary,
                             style = TabularMetricStyle.copy(
                                 fontSize = 24.sp,
@@ -439,9 +485,9 @@ internal fun ActiveWorkoutExerciseCard(
 
                     // Right Column: Vertical Set Circles
                     Column(
-                        modifier = Modifier.width(ActivePlayerTokens.setColumnWidth),
+                        modifier = Modifier.width(44.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(ActivePlayerTokens.setCircleSpacing),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         exercise.sets.forEachIndexed { setIdx, set ->
                             val isDone = set.completed
@@ -467,85 +513,231 @@ internal fun ActiveWorkoutExerciseCard(
                         .background(colors.borderSubtle),
                 )
 
-                // 3. Controls Row: Вес | Повт | + Сет
-                Row(
+                // 3. Large Inline Controls: Weight (+/- step) | Reps + Add Set (+) | 1-Tap Complete
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(ActivePlayerTokens.controlsRowSpacing),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    CompactStepperGroup(
-                        label = "Вес:",
-                        valueText = weightValueText,
-                        controlsEnabled = !bwOnly && activeSetIdx >= 0,
-                        onDecrement = {
-                            if (activeSetIdx >= 0) onAdjustWeight(activeSetIdx, -stepDeltaKg)
-                        },
-                        onIncrement = {
-                            if (activeSetIdx >= 0) onAdjustWeight(activeSetIdx, stepDeltaKg)
-                        },
-                        onValueClick = {
-                            if (!bwOnly && activeSetIdx >= 0) {
-                                onOpenNumericEdit(activeSetIdx, NumericEditField.WEIGHT, isTimed)
-                            }
-                        },
-                        decrementTag = "workout_ex_${exerciseIndex}_weight_minus",
-                        incrementTag = "workout_ex_${exerciseIndex}_weight_plus",
-                        valueTag = "workout_ex_${exerciseIndex}_weight_value",
-                        modifier = Modifier.weight(1f),
-                    )
-
-                    CompactStepperGroup(
-                        label = if (isTimed) "Сек:" else "Повт:",
-                        valueText = "${activeSet?.reps ?: 0}",
-                        controlsEnabled = activeSetIdx >= 0,
-                        onDecrement = {
-                            if (activeSetIdx >= 0) onAdjustReps(activeSetIdx, -repDelta)
-                        },
-                        onIncrement = {
-                            if (activeSetIdx >= 0) onAdjustReps(activeSetIdx, repDelta)
-                        },
-                        onValueClick = {
-                            if (activeSetIdx >= 0) {
-                                onOpenNumericEdit(activeSetIdx, NumericEditField.REPS, isTimed)
-                            }
-                        },
-                        decrementTag = "workout_ex_${exerciseIndex}_reps_minus",
-                        incrementTag = "workout_ex_${exerciseIndex}_reps_plus",
-                        valueTag = "workout_ex_${exerciseIndex}_reps_value",
-                        modifier = Modifier.weight(1f),
-                    )
-
-                    Surface(
-                        modifier = Modifier
-                            .height(ActivePlayerTokens.addSetButtonHeight)
-                            .pressScale(targetScale = 0.95f)
-                            .clip(RoundedCornerShape(ActivePlayerTokens.addSetButtonCornerRadius))
-                            .clickable(onClick = onAddSet),
-                        shape = RoundedCornerShape(ActivePlayerTokens.addSetButtonCornerRadius),
-                        color = colors.activeMintPillBg,
-                        border = BorderStroke(ActivePlayerTokens.borderThickness, colors.mintGlowBorder),
-                    ) {
+                    // Weight inline numeric input + configured step +/- buttons
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(
-                            modifier = Modifier.padding(
-                                horizontal = ActivePlayerTokens.addSetButtonHorizontalPadding,
-                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = null,
-                                tint = colors.mintPrimary,
-                                modifier = Modifier.size(14.dp),
-                            )
                             Text(
-                                text = "Сет",
-                                color = colors.mintPrimary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                text = if (activeSetIdx >= 0) {
+                                    "Вес · Подход ${activeSetIdx + 1} ($weightUnitSublabel)"
+                                } else {
+                                    "Вес ($weightUnitSublabel)"
+                                },
+                                color = colors.textSecondary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
                                 maxLines = 1,
-                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
                             )
+                            if (!bwOnly && stepDisplay > 0.0) {
+                                Text(
+                                    text = "шаг $stepLabelText ${ProfileEngine.weightUnitLabelRu(appSettings.weightUnit)}",
+                                    color = colors.textSecondary,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+
+                        InlineNumericStepperField(
+                            valueText = weightInputText,
+                            placeholder = "—",
+                            controlsEnabled = !bwOnly && activeSetIdx >= 0,
+                            keyboardType = KeyboardType.Decimal,
+                            imeAction = ImeAction.Next,
+                            focusRequester = weightFocusRequester,
+                            stepperButtonSize = 46.dp,
+                            fieldHeight = 52.dp,
+                            onValueChange = { raw ->
+                                if (activeSetIdx < 0 || bwOnly) return@InlineNumericStepperField
+                                val sanitized = sanitizeDecimalInput(raw)
+                                weightInputText = sanitized
+                                weightDirtySinceFocus = true
+                                val parsedKg = when {
+                                    sanitized.isEmpty() -> null
+                                    sanitized == "." -> return@InlineNumericStepperField
+                                    else -> {
+                                        val num = sanitized.toDoubleOrNull() ?: return@InlineNumericStepperField
+                                        val kg = if (appSettings.weightUnit == WeightUnit.LBS) {
+                                            num / KG_TO_LBS
+                                        } else {
+                                            num
+                                        }
+                                        kg.coerceIn(0.0, 999.0)
+                                    }
+                                }
+                                onWeightChanged(activeSetIdx, parsedKg)
+                            },
+                            onFocusChanged = { focused ->
+                                if (!focused && weightFocused && weightDirtySinceFocus && activeSetIdx >= 0 && !bwOnly) {
+                                    weightDirtySinceFocus = false
+                                    onCommitWeight(activeSetIdx)
+                                }
+                                weightFocused = focused
+                            },
+                            onKeyboardAction = {
+                                repsFocusRequester.requestFocus()
+                            },
+                            onDecrement = {
+                                if (activeSetIdx >= 0 && !bwOnly) {
+                                    focusManager.clearFocus()
+                                    onAdjustWeight(activeSetIdx, -stepDeltaKg)
+                                }
+                            },
+                            onIncrement = {
+                                if (activeSetIdx >= 0 && !bwOnly) {
+                                    focusManager.clearFocus()
+                                    onAdjustWeight(activeSetIdx, stepDeltaKg)
+                                }
+                            },
+                            decrementTag = "workout_ex_${exerciseIndex}_weight_minus",
+                            incrementTag = "workout_ex_${exerciseIndex}_weight_plus",
+                            valueTag = "workout_ex_${exerciseIndex}_weight_value",
+                            decrementDescription = "Уменьшить вес",
+                            incrementDescription = "Увеличить вес",
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
+                    // Reps inline numeric input + direct "+" add set button
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = if (isTimed) "Время (сек)" else "Повторения",
+                            color = colors.textSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            InlineNumericStepperField(
+                                valueText = repsInputText,
+                                placeholder = "—",
+                                controlsEnabled = activeSetIdx >= 0,
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Done,
+                                focusRequester = repsFocusRequester,
+                                stepperButtonSize = 44.dp,
+                                fieldHeight = 52.dp,
+                                onValueChange = { raw ->
+                                    if (activeSetIdx < 0) return@InlineNumericStepperField
+                                    val sanitized = sanitizeIntegerInput(raw)
+                                    repsInputText = sanitized
+                                    val parsed = sanitized.toIntOrNull()?.coerceIn(0, 999) ?: 0
+                                    onRepsChanged(activeSetIdx, parsed)
+                                },
+                                onFocusChanged = { focused ->
+                                    repsFocused = focused
+                                },
+                                onKeyboardAction = {
+                                    focusManager.clearFocus()
+                                },
+                                onDecrement = {
+                                    if (activeSetIdx >= 0) {
+                                        focusManager.clearFocus()
+                                        onAdjustReps(activeSetIdx, -repDelta)
+                                    }
+                                },
+                                onIncrement = {
+                                    if (activeSetIdx >= 0) {
+                                        focusManager.clearFocus()
+                                        onAdjustReps(activeSetIdx, repDelta)
+                                    }
+                                },
+                                decrementTag = "workout_ex_${exerciseIndex}_reps_minus",
+                                incrementTag = "workout_ex_${exerciseIndex}_reps_plus",
+                                valueTag = "workout_ex_${exerciseIndex}_reps_value",
+                                decrementDescription = "Уменьшить повторения",
+                                incrementDescription = "Увеличить повторения",
+                                modifier = Modifier.weight(1f),
+                            )
+
+                            Surface(
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .testTag("workout_ex_${exerciseIndex}_add_set")
+                                    .pressScale(targetScale = 0.94f)
+                                    .clip(RoundedCornerShape(ActivePlayerTokens.addSetButtonCornerRadius))
+                                    .clickable(
+                                        onClickLabel = "Добавить подход",
+                                        onClick = {
+                                            focusManager.clearFocus()
+                                            onAddSet()
+                                        },
+                                    ),
+                                shape = RoundedCornerShape(ActivePlayerTokens.addSetButtonCornerRadius),
+                                color = colors.activeMintPillBg,
+                                border = BorderStroke(ActivePlayerTokens.borderThickness, colors.mintGlowBorder),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = "Добавить подход",
+                                        tint = colors.mintPrimary,
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // 1-Tap Complete Set + Auto-start Rest Timer button
+                    if (activeSetIdx >= 0 && !allSetsCompleted) {
+                        val isInvalidActive = invalidSetIndex == activeSetIdx
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("workout_ex_${exerciseIndex}_complete_active_set")
+                                .pressScale(targetScale = 0.97f)
+                                .clip(RoundedCornerShape(ActivePlayerTokens.addSetButtonCornerRadius))
+                                .clickable(
+                                    onClickLabel = "Отметить подход ${activeSetIdx + 1}",
+                                    onClick = {
+                                        focusManager.clearFocus()
+                                        onToggleSetComplete(activeSetIdx)
+                                    },
+                                ),
+                            shape = RoundedCornerShape(ActivePlayerTokens.addSetButtonCornerRadius),
+                            color = colors.mintPrimary,
+                            border = if (isInvalidActive) {
+                                BorderStroke(ActivePlayerTokens.setCircleStrokeWidth, colors.danger)
+                            } else {
+                                null
+                            },
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = colors.canvasBg,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Text(
+                                    text = "Отметить подход ${activeSetIdx + 1}",
+                                    color = colors.canvasBg,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
                         }
                     }
                 }

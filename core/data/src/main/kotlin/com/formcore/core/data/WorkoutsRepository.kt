@@ -881,16 +881,35 @@ class DefaultWorkoutsRepository(
             )
             val repMin = ex.repsMin ?: if (isTimed) (ex.reps - 15).coerceAtLeast(15) else (ex.reps - 2).coerceAtLeast(1)
             val repMax = ex.repsMax ?: if (isTimed) (ex.reps + 15).coerceAtLeast(repMin) else (ex.reps + 2).coerceAtLeast(repMin)
-            val setWeight = if (rec.isBodyweightOnly) 0.0 else rec.recommendedWeightKg.takeIf { it > 0.0 }
-            val prevWeight = rec.lastWorkingWeightKg?.takeIf { it > 0.0 }
-            val prevReps = rec.lastAvgReps?.roundToInt()?.takeIf { it > 0 }
+            val lookupExercise = WorkoutExercise(
+                id = "lookup_$idx",
+                exerciseId = ex.exerciseId ?: resolvedEntry?.id.orEmpty(),
+                name = ex.name,
+                targetMuscle = ex.targetMuscle,
+                secondaryMuscles = ex.secondaryMuscles,
+                isBodyweight = ex.isBodyweight,
+                requiredEquipment = ex.requiredEquipment ?: resolvedEntry?.requiredEquipment,
+            )
+            val lastHistSet = ActiveWorkoutEngine.findPreviousExerciseSets(
+                exercise = lookupExercise,
+                historicalSessions = snapshot.workoutSessions,
+                customExercises = snapshot.customExercises,
+            )?.lastOrNull()
+            val setWeight = when {
+                rec.isBodyweightOnly -> 0.0
+                lastHistSet != null -> lastHistSet.weightKg?.takeIf { it > 0.0 }
+                else -> null
+            }
+            val setReps = lastHistSet?.reps?.takeIf { it > 0 } ?: 0
+            val prevWeight = lastHistSet?.weightKg?.takeIf { it > 0.0 }
+            val prevReps = lastHistSet?.reps?.takeIf { it > 0 }
             val plannedSets = List(rec.recommendedSets.coerceAtLeast(1)) { sIdx ->
                 ExerciseSet(
                     setNumber = sIdx + 1,
                     weightKg = setWeight,
-                    reps = rec.recommendedReps.coerceAtLeast(1),
+                    reps = setReps,
                     completed = false,
-                    isAutoFilled = true,
+                    isAutoFilled = lastHistSet != null,
                     setType = SetType.WORKING,
                     previousWeightKg = prevWeight,
                     previousReps = prevReps,
@@ -906,7 +925,7 @@ class DefaultWorkoutsRepository(
                 isBodyweight = ex.isBodyweight,
                 requiredEquipment = ex.requiredEquipment ?: resolvedEntry?.requiredEquipment,
                 sets = plannedSets,
-                restSeconds = ex.restSeconds,
+                restSeconds = ex.restSeconds.takeIf { it > 0 } ?: snapshot.appSettings.defaultRestSeconds,
                 notes = ex.notes,
                 technique = ex.technique ?: resolvedEntry?.technique,
                 skipped = false,

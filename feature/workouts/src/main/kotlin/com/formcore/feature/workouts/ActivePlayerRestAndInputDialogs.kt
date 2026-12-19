@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Timer
@@ -64,115 +63,15 @@ import com.formcore.core.designsystem.RollingCounterText
 import com.formcore.core.designsystem.TabularMetricStyle
 import com.formcore.core.designsystem.isOff
 import com.formcore.core.designsystem.pressScale
-import com.formcore.core.domain.KG_TO_LBS
-import com.formcore.core.domain.ProfileEngine
 import com.formcore.core.domain.RestTimerEngine
 import com.formcore.core.domain.WorkoutDurationCalculator
 import com.formcore.core.model.RestTimerState
-import com.formcore.core.model.WeightUnit
 import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 internal val REST_DURATION_PRESETS_SECONDS = listOf(30, 60, 90, 120, 180, 240)
 
-
-@Composable
-internal fun NumericSetValueDialog(
-    target: NumericEditTarget,
-    currentWeightKg: Double?,
-    currentReps: Int,
-    weightUnit: WeightUnit,
-    onApplyWeight: (Double?) -> Unit,
-    onApplyReps: (Int) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val colors = FormTheme.colors
-    val unitLabel = ProfileEngine.weightUnitLabelRu(weightUnit)
-    val initialText = remember(target, currentWeightKg, currentReps, weightUnit) {
-        when (target.field) {
-            NumericEditField.WEIGHT -> {
-                currentWeightKg?.takeIf { it > 0.0 }?.let {
-                    ProfileEngine.formatWeight(it, weightUnit)
-                }.orEmpty()
-            }
-            NumericEditField.REPS -> {
-                if (currentReps > 0) currentReps.toString() else ""
-            }
-        }
-    }
-    var inputText by remember(target, initialText) { mutableStateOf(initialText) }
-
-    FormCompactDialog(
-        onDismissRequest = onDismiss,
-        title = when (target.field) {
-            NumericEditField.WEIGHT -> "Рабочий вес ($unitLabel)"
-            NumericEditField.REPS -> if (target.isTimed) "Время (сек)" else "Повторения"
-        },
-        icon = Icons.Rounded.FitnessCenter,
-        iconTint = colors.mintPrimary,
-        buttons = {
-            TextButton(
-                onClick = onDismiss,
-                colors = ButtonDefaults.textButtonColors(contentColor = colors.textSecondary),
-            ) {
-                Text("Отмена")
-            }
-            TextButton(
-                onClick = {
-                    when (target.field) {
-                        NumericEditField.WEIGHT -> {
-                            val parsed = inputText.replace(',', '.').toDoubleOrNull()
-                            val weightKg = parsed?.let {
-                                if (weightUnit == WeightUnit.LBS) it / KG_TO_LBS else it
-                            }
-                            onApplyWeight(weightKg)
-                        }
-                        NumericEditField.REPS -> {
-                            val parsed = (inputText.toIntOrNull() ?: 0).coerceIn(0, 999)
-                            onApplyReps(parsed)
-                        }
-                    }
-                },
-                colors = ButtonDefaults.textButtonColors(contentColor = colors.mintPrimary),
-            ) {
-                Text("Применить", fontWeight = FontWeight.Bold)
-            }
-        },
-    ) {
-        Text(
-            text = "${target.exerciseName} · Подход ${target.setIndex + 1}",
-            color = colors.textSecondary,
-            fontSize = 12.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        FormSheetTextField(
-            value = inputText,
-            onValueChange = { raw ->
-                inputText = when (target.field) {
-                    NumericEditField.WEIGHT -> {
-                        val normalized = raw.replace(',', '.')
-                        normalized.filterIndexed { idx, ch ->
-                            ch.isDigit() || (ch == '.' && normalized.indexOf('.') == idx)
-                        }.take(6)
-                    }
-                    NumericEditField.REPS -> raw.filter { it.isDigit() }.take(3)
-                }
-            },
-            label = when (target.field) {
-                NumericEditField.WEIGHT -> "Вес ($unitLabel)"
-                NumericEditField.REPS -> if (target.isTimed) "Секунды" else "Количество повторений"
-            },
-            placeholder = "0",
-            keyboardType = if (target.field == NumericEditField.WEIGHT) {
-                KeyboardType.Decimal
-            } else {
-                KeyboardType.Number
-            },
-        )
-    }
-}
 
 @Composable
 internal fun ActiveRestTimerCard(

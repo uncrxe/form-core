@@ -285,17 +285,19 @@ object ActiveWorkoutEngine {
         exercises: List<WorkoutExercise>,
         exerciseIndex: Int,
         customExercises: List<ExerciseLibraryItem> = emptyList(),
+        previousWorkoutSets: List<ExerciseSet>? = null,
     ): List<WorkoutExercise> {
         val targetEx = exercises.getOrNull(exerciseIndex) ?: return exercises
         val bwOnly = isExerciseBodyweightOnly(targetEx, customExercises)
-        val lastSet = targetEx.sets.lastOrNull()
+        val sourceSet = targetEx.sets.lastOrNull() ?: previousWorkoutSets?.lastOrNull()
+        val copiedReps = sourceSet?.reps?.takeIf { it > 0 } ?: 0
         val newSet = ExerciseSet(
             setNumber = targetEx.sets.size + 1,
-            weightKg = if (bwOnly) 0.0 else lastSet?.weightKg,
-            reps = lastSet?.reps?.takeIf { it > 0 } ?: 10,
+            weightKg = if (bwOnly) 0.0 else sourceSet?.weightKg,
+            reps = copiedReps,
             completed = false,
-            previousWeightKg = lastSet?.weightKg,
-            previousReps = lastSet?.reps,
+            previousWeightKg = sourceSet?.weightKg,
+            previousReps = sourceSet?.reps?.takeIf { it > 0 },
             isAutoFilled = false,
             setId = newSetId(),
         )
@@ -381,6 +383,7 @@ object ActiveWorkoutEngine {
         compoundStepKg: Double = 2.5,
         isolationStepKg: Double = 1.25,
         nowMs: Long = System.currentTimeMillis(),
+        prefillFromHistoryOnly: Boolean = false,
     ): WorkoutExercise {
         val normPrimary = MuscleNormalizer.normalizeMuscleKeyPure(item.primaryMuscle) ?: MuscleGroup.QUADS_RECTUS
         val normSecondary = MuscleNormalizer.normalizeMuscleListPure(item.secondaryMuscles)
@@ -416,17 +419,55 @@ object ActiveWorkoutEngine {
             snapshot = snapshot,
         )
         val setsCount = rec.recommendedSets.coerceAtLeast(1)
-        val setWeight = if (rec.isBodyweightOnly) 0.0 else rec.recommendedWeightKg.takeIf { it > 0.0 }
-        val builtSets = List(setsCount) { idx ->
-            ExerciseSet(
-                setNumber = idx + 1,
-                weightKg = setWeight,
-                reps = rec.recommendedReps.coerceAtLeast(1),
-                completed = false,
-                isAutoFilled = true,
-                setType = SetType.WORKING,
-                setId = newSetId(),
+        val builtSets = if (prefillFromHistoryOnly) {
+            val lookupExercise = WorkoutExercise(
+                id = "lookup",
+                exerciseId = item.id,
+                name = item.name,
+                targetMuscle = normPrimary,
+                secondaryMuscles = normSecondary,
+                isBodyweight = item.isBodyweight,
+                requiredEquipment = item.requiredEquipment,
             )
+            val lastHistSet = findPreviousExerciseSets(
+                exercise = lookupExercise,
+                historicalSessions = snapshot.sessions,
+                customExercises = snapshot.customExercises,
+            )?.lastOrNull()
+            val setWeight = when {
+                rec.isBodyweightOnly -> 0.0
+                lastHistSet != null -> lastHistSet.weightKg?.takeIf { it > 0.0 }
+                else -> null
+            }
+            val setReps = lastHistSet?.reps?.takeIf { it > 0 } ?: 0
+            val prevWeight = lastHistSet?.weightKg?.takeIf { it > 0.0 }
+            val prevReps = lastHistSet?.reps?.takeIf { it > 0 }
+            List(setsCount) { idx ->
+                ExerciseSet(
+                    setNumber = idx + 1,
+                    weightKg = setWeight,
+                    reps = setReps,
+                    completed = false,
+                    previousWeightKg = prevWeight,
+                    previousReps = prevReps,
+                    isAutoFilled = lastHistSet != null,
+                    setType = SetType.WORKING,
+                    setId = newSetId(),
+                )
+            }
+        } else {
+            val setWeight = if (rec.isBodyweightOnly) 0.0 else rec.recommendedWeightKg.takeIf { it > 0.0 }
+            List(setsCount) { idx ->
+                ExerciseSet(
+                    setNumber = idx + 1,
+                    weightKg = setWeight,
+                    reps = rec.recommendedReps.coerceAtLeast(1),
+                    completed = false,
+                    isAutoFilled = true,
+                    setType = SetType.WORKING,
+                    setId = newSetId(),
+                )
+            }
         }
 
         return WorkoutExercise(

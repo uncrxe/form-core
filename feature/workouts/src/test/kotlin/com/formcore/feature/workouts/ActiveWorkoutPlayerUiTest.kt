@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.formcore.core.designsystem.FormTheme
@@ -242,5 +243,83 @@ class ActiveWorkoutPlayerUiTest {
 
         assertNull(vm.uiState.value.activePlayerState?.restTimer)
         composeRule.onNodeWithTag("active_rest_timer_card").assertDoesNotExist()
+    }
+
+    @Test
+    fun emptyHistoryInlineEntry_addSetCopiesPrevious_andPrimaryCompleteStartsRestTimer() {
+        val initialDraft = WorkoutSession(
+            id = "draft_ui_2",
+            name = "Свободная",
+            date = "2026-11-24",
+            startTime = "10:00",
+            startTimestamp = 1_000_000L,
+            pausedAtTimestamp = 1_060_000L,
+            durationMinutes = 0,
+            exercises = listOf(
+                WorkoutExercise(
+                    id = "ex_0",
+                    exerciseId = "barbell_bench_press_flat",
+                    name = "Жим штанги лёжа",
+                    targetMuscle = MuscleGroup.CHEST,
+                    requiredEquipment = EquipmentCategory.BARBELL,
+                    restSeconds = 90,
+                    sets = listOf(
+                        ExerciseSet(setNumber = 1, weightKg = null, reps = 0, completed = false, setId = "s1"),
+                    ),
+                ),
+            ),
+            status = WorkoutSessionStatus.IN_PROGRESS,
+        )
+        val repo = FakePlayerRepository(initialDraft)
+        val vm = WorkoutsViewModel(
+            repository = repo,
+            savedStateHandle = SavedStateHandle(mapOf("active_player_open" to true)),
+            computeDispatcher = Dispatchers.Unconfined,
+        )
+        activeVm = vm
+
+        composeRule.setContent {
+            FormTheme {
+                ActiveWorkoutPlayerOverlay(
+                    viewModel = vm,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            vm.uiState.value.activePlayerState != null
+        }
+
+        // No history -> fields stay empty (no invented defaults)
+        composeRule.onNodeWithTag("workout_ex_0_weight_value").assertTextEquals("")
+        composeRule.onNodeWithTag("workout_ex_0_reps_value").assertTextEquals("")
+
+        // Direct inline input without opening any dialog
+        composeRule.onNodeWithTag("workout_ex_0_weight_value").performTextInput("52,5")
+        composeRule.onNodeWithTag("workout_ex_0_reps_value").performTextInput("8")
+        composeRule.waitForIdle()
+
+        val editedSet = vm.uiState.value.activePlayerState?.session?.exercises?.first()?.sets?.first()
+        assertEquals(52.5, editedSet?.weightKg ?: 0.0, 0.01)
+        assertEquals(8, editedSet?.reps)
+
+        // "+" adds a new set copying weight and reps of the previous set
+        composeRule.onNodeWithTag("workout_ex_0_add_set").performClick()
+        composeRule.waitForIdle()
+
+        val setsAfterAdd = vm.uiState.value.activePlayerState?.session?.exercises?.first()?.sets.orEmpty()
+        assertEquals(2, setsAfterAdd.size)
+        assertEquals(52.5, setsAfterAdd[1].weightKg ?: 0.0, 0.01)
+        assertEquals(8, setsAfterAdd[1].reps)
+
+        // Primary 1-tap complete button saves set and starts rest timer
+        composeRule.onNodeWithTag("workout_ex_0_complete_active_set").performClick()
+        composeRule.waitForIdle()
+
+        val firstSetAfterDone = vm.uiState.value.activePlayerState?.session?.exercises?.first()?.sets?.first()
+        assertTrue(firstSetAfterDone?.completed == true)
+        assertEquals(90, vm.uiState.value.activePlayerState?.restTimer?.totalSeconds)
+        composeRule.onNodeWithTag("active_rest_timer_card").assertIsDisplayed()
     }
 }
