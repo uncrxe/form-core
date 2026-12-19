@@ -72,6 +72,7 @@ import com.formcore.core.designsystem.ShimmerBox
 import com.formcore.core.designsystem.allowsFullMotion
 import com.formcore.core.designsystem.rememberEffectiveReducedMotion
 import com.formcore.core.designsystem.rememberIsLifecycleStarted
+import com.formcore.core.domain.MuscleLoadEngine
 import com.formcore.core.model.MuscleRecoveryStage
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -456,7 +457,7 @@ fun AnatomyMapCanvas(
                             val subText = when (selected.recoveryStage) {
                                 MuscleRecoveryStage.FATIGUED,
                                 MuscleRecoveryStage.RECOVERING -> "${selected.recoveryTime} • ${selected.displayStatus}"
-                                MuscleRecoveryStage.RECOVERED -> "${selected.percent}% • ${selected.displayStatus}"
+                                MuscleRecoveryStage.RECOVERED -> "${MuscleLoadEngine.formatLoadPercent(selected.rawPercent)} • ${selected.displayStatus}"
                                 MuscleRecoveryStage.UNTRAINED -> selected.displayStatus
                             }
 

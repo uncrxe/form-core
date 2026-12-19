@@ -46,6 +46,7 @@ import com.formcore.core.designsystem.TabularMetricStyle
 import com.formcore.core.domain.AdaptiveLoadAnalysis
 import com.formcore.core.domain.AdaptiveLoadOverallStatus
 import com.formcore.core.domain.MuscleCategorySummary
+import com.formcore.core.domain.MuscleLoadEngine
 import com.formcore.core.domain.StatisticsPeriod
 import com.formcore.core.model.AdaptiveRecommendation
 import com.formcore.core.model.AdaptiveRecommendationDecisionStatus
@@ -210,7 +211,7 @@ internal fun MuscleDistributionCard(
                                 )
                             }
                             Text(
-                                text = "${stat.percent}% · ${formatVolumeHuman(stat.weeklyTonnageKg)}",
+                                text = "${MuscleLoadEngine.formatLoadPercent(stat.rawPercent)} · ${formatVolumeHuman(stat.weeklyTonnageKg)}",
                                 color = colors.mintPrimary,
                                 fontSize = 11.sp,
                                 style = TabularMetricStyle.copy(fontWeight = FontWeight.Bold),

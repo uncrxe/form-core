@@ -151,6 +151,7 @@ class AnatomyUseCases @Inject constructor(
                 locationRu = info.locationRu,
                 functionRu = info.functionRu,
                 percent = stat.percent,
+                rawPercent = stat.rawPercent,
                 status = stat.status,
                 recoveryStage = stat.recoveryStage,
                 recoveryProgress = stat.recoveryProgress,

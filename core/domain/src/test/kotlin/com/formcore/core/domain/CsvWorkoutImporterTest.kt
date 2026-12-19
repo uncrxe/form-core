@@ -51,11 +51,17 @@ class CsvWorkoutImporterTest {
         assertEquals(65, session.durationMinutes)
         assertEquals(WorkoutSessionStatus.COMPLETED, session.status)
 
-        val firstExSets = session.exercises.first().sets
+        val firstEx = session.exercises.first()
+        assertEquals("barbell_bench_press_flat", firstEx.exerciseId)
+        assertEquals("Жим штанги лёжа", firstEx.name)
+
+        val firstExSets = firstEx.sets
         assertEquals(SetType.WARMUP, firstExSets[0].setType)
+        // 135 lbs * 0.45359237 = 61.23496995 -> 61.23 kg (HALF_UP, 2 decimals)
+        assertEquals(61.23, firstExSets[0].weightKg!!, 0.0001)
         assertEquals(SetType.WORKING, firstExSets[1].setType)
-        // 225 lbs ≈ 102.06 kg
-        assertEquals(102.06, firstExSets[1].weightKg!!, 0.05)
+        // 225 lbs * 0.45359237 = 102.05828325 -> 102.06 kg (HALF_UP, 2 decimals)
+        assertEquals(102.06, firstExSets[1].weightKg!!, 0.0001)
     }
 
     @Test
@@ -141,5 +147,15 @@ class CsvWorkoutImporterTest {
         )
 
         assertTrue(result.isFailure)
+    }
+
+    @Test
+    fun `converts lbs to kg using explicit HALF_UP rounding to 2 decimals`() {
+        assertEquals(102.06, CsvWorkoutImporter.convertLbsToKg(225.0), 0.0)
+        assertEquals(61.23, CsvWorkoutImporter.convertLbsToKg(135.0), 0.0)
+        assertEquals(45.36, CsvWorkoutImporter.convertLbsToKg(100.0), 0.0)
+        assertEquals(18.14, CsvWorkoutImporter.convertLbsToKg(40.0), 0.0)
+        assertEquals(4.54, CsvWorkoutImporter.convertLbsToKg(10.0), 0.0)
+        assertEquals(10.01, CsvWorkoutImporter.roundWeightKg(10.005), 0.0)
     }
 }

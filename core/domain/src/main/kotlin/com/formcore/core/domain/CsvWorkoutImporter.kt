@@ -10,6 +10,8 @@ import com.formcore.core.model.SetType
 import com.formcore.core.model.WorkoutExercise
 import com.formcore.core.model.WorkoutSession
 import com.formcore.core.model.WorkoutSessionStatus
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.time.LocalDate
@@ -49,7 +51,16 @@ data class CsvImportPlan(
 object CsvWorkoutImporter {
     const val MAX_CSV_CHARS = 10 * 1024 * 1024
     const val OTHER_CATEGORY_NAME_RU = "Прочее"
-    private const val LBS_TO_KG = 0.45359237
+    const val LBS_TO_KG: Double = 0.45359237
+    const val WEIGHT_DECIMAL_SCALE: Int = 2
+
+    /** Rounds parsed or converted weights to 2 decimal places using HALF_UP. */
+    internal fun roundWeightKg(value: Double): Double =
+        BigDecimal.valueOf(value).setScale(WEIGHT_DECIMAL_SCALE, RoundingMode.HALF_UP).toDouble()
+
+    /** Converts pounds to kilograms and rounds to 2 decimal places using HALF_UP. */
+    internal fun convertLbsToKg(lbs: Double): Double =
+        roundWeightKg(lbs * LBS_TO_KG)
 
     /**
      * MuscleGroup enum has no dedicated OTHER/GENERAL entry. To avoid altering anatomy rendering,
@@ -184,11 +195,10 @@ object CsvWorkoutImporter {
             for (row in workoutRows.sortedBy { it.rowOrder }) {
                 val exKey = normalizeKey(row.exerciseName)
                 val acc = exerciseMap.getOrPut(exKey) {
-                    val lookup = UnifiedExerciseCatalog.resolveExerciseInUnifiedCatalog(
-                        exerciseName = row.exerciseName,
-                        customExercises = customPool,
+                    val matchedEntry = resolveCatalogEntry(
+                        rawName = row.exerciseName,
+                        customPool = customPool,
                     )
-                    val matchedEntry = lookup.entry ?: lookup.matches.firstOrNull()
                     if (matchedEntry != null) {
                         ExerciseAccumulator(
                             resolvedItem = null,
@@ -421,8 +431,8 @@ object CsvWorkoutImporter {
             parsedWeightRaw == null -> null
             parsedWeightRaw < 0.0 || !parsedWeightRaw.isFinite() -> return null
             parsedWeightRaw == 0.0 -> 0.0
-            columns.weightInLbs -> round(parsedWeightRaw * LBS_TO_KG * 100.0) / 100.0
-            else -> round(parsedWeightRaw * 100.0) / 100.0
+            columns.weightInLbs -> convertLbsToKg(parsedWeightRaw)
+            else -> roundWeightKg(parsedWeightRaw)
         }
 
         val reps = parseReps(rawReps) ?: return null
@@ -458,6 +468,38 @@ object CsvWorkoutImporter {
         val normalizedTime = startTimeHHmm.trim().take(5).ifBlank { "00:00" }
         val normalizedName = normalizeKey(workoutName)
         return "$normalizedDate|$normalizedTime|$normalizedName"
+    }
+
+    internal fun resolveCatalogEntry(
+        rawName: String,
+        customPool: List<ExerciseLibraryItem>,
+    ): UnifiedExerciseEntry? {
+        val trimmed = rawName.trim()
+        if (trimmed.isEmpty()) return null
+
+        val direct = UnifiedExerciseCatalog.resolveExerciseInUnifiedCatalog(
+            exerciseName = trimmed,
+            customExercises = customPool,
+        )
+        (direct.entry ?: direct.matches.firstOrNull())?.let { return it }
+
+        // Strong exports names as "Exercise Name (Equipment)", e.g. "Bench Press (Barbell)",
+        // whereas the built-in English catalog stores "Barbell Bench Press".
+        val parenMatch = STRONG_PAREN_NAME_REGEX.matchEntire(trimmed)
+        if (parenMatch != null) {
+            val baseName = parenMatch.groupValues[1].trim()
+            val equipment = parenMatch.groupValues[2].trim()
+            if (baseName.isNotEmpty() && equipment.isNotEmpty()) {
+                val reordered = "$equipment $baseName"
+                val reorderedLookup = UnifiedExerciseCatalog.resolveExerciseInUnifiedCatalog(
+                    exerciseName = reordered,
+                    customExercises = customPool,
+                )
+                (reorderedLookup.entry ?: reorderedLookup.matches.firstOrNull())?.let { return it }
+            }
+        }
+
+        return null
     }
 
     private fun buildCustomExerciseItem(rawName: String, normalizedKey: String): ExerciseLibraryItem {
@@ -656,6 +698,7 @@ object CsvWorkoutImporter {
     }
 
     private const val HEX_CHARS = "0123456789abcdef"
+    private val STRONG_PAREN_NAME_REGEX = Regex("""^(.+?)\s*\(([^()]+)\)\s*$""")
     private val TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
     private val DATE_TIME_FORMATTERS: List<DateTimeFormatter> = listOf(

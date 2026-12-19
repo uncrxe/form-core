@@ -57,6 +57,7 @@ import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.TabularMetricStyle
 import com.formcore.core.designsystem.rememberEffectiveReducedMotion
+import com.formcore.core.domain.MuscleLoadEngine
 import kotlin.math.roundToInt
 
 @Composable
@@ -392,34 +393,57 @@ internal fun TopMuscleCard(
                         ),
                 ) {
                     Text(
-                        text = "${muscle.percent}%",
+                        text = MuscleLoadEngine.formatLoadPercent(muscle.rawPercent),
                         color = animatedBadgeText,
                         style = TabularMetricStyle.copy(
                             fontSize = if (isCompactSideBySide) 12.sp else 13.sp,
                             fontWeight = FontWeight.Black,
                         ),
+                        maxLines = 1,
                     )
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(colors.surfaceElevated),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .fillMaxHeight()
-                        .graphicsLayer {
-                            scaleX = progress
-                            transformOrigin = TransformOrigin(0f, 0.5f)
-                        }
+                        .weight(1f)
+                        .height(6.dp)
                         .clip(RoundedCornerShape(999.dp))
-                        .background(loadColors.barBrush),
-                )
+                        .background(colors.surfaceElevated),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight()
+                            .graphicsLayer {
+                                scaleX = progress
+                                transformOrigin = TransformOrigin(0f, 0.5f)
+                            }
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(loadColors.barBrush),
+                    )
+                }
+                if (muscle.rawPercent > 100.0) {
+                    Text(
+                        text = ">100%",
+                        color = animatedBadgeText,
+                        style = TabularMetricStyle.copy(
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(animatedBadgeBg)
+                            .border(1.dp, animatedBadgeBorder, RoundedCornerShape(5.dp))
+                            .padding(horizontal = 4.dp, vertical = 1.dp),
+                    )
+                }
             }
 
             HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)

@@ -68,6 +68,7 @@ data class MuscleLoadStats(
     val lastLoadTimestampMs: Long? = null,
     val recoveryDurationMs: Long = 0L,
     val remainingRecoveryMs: Long = 0L,
+    val rawPercent: Double = percent.toDouble(),
 )
 
 object MuscleDefinitions {

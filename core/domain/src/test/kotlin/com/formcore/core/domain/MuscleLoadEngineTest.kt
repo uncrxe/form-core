@@ -91,11 +91,13 @@ class MuscleLoadEngineTest {
         assertEquals(2, chestMid.setsCount)
         assertEquals(1, chestMid.exerciseCount)
         assertEquals(15, chestMid.percent) // round(1600/8000*75) = 15
+        assertEquals(15.0, chestMid.rawPercent, 0.0001)
 
         val triceps = stats.getValue(MuscleGroup.TRICEPS)
         assertTrue(triceps.hasData)
         assertEquals(720, triceps.weeklyTonnageKg) // 1600 * 0.45 = 720
-        assertEquals(10, triceps.percent) // max(10, round(720/8000*75)=7) = 10
+        assertEquals(7, triceps.percent) // unclamped: round(720/8000*75 = 6.75) = 7
+        assertEquals(6.75, triceps.rawPercent, 0.0001)
     }
 
     @Test
@@ -325,26 +327,110 @@ class MuscleLoadEngineTest {
     }
 
     @Test
-    fun `hyper mint color scale stays unbounded above 100 percent and null at zero`() {
+    fun `hyper mint color scale ramps smoothly and saturates at top threshold without jumps`() {
         assertNull(MuscleLoadEngine.getMuscleColorRgbAlpha(0))
         assertNull(MuscleLoadEngine.getMuscleColorPackedArgb(0))
 
         val low = MuscleLoadEngine.getMuscleColorRgbAlpha(15)!!
         val mid = MuscleLoadEngine.getMuscleColorRgbAlpha(50)!!
         val high = MuscleLoadEngine.getMuscleColorRgbAlpha(90)!!
-        val overload150 = MuscleLoadEngine.getMuscleColorRgbAlpha(150)!!
+        val sat = MuscleLoadEngine.getMuscleColorRgbAlpha(MuscleLoadEngine.MUSCLE_COLOR_SATURATION_PERCENT)!!
+        val overload240 = MuscleLoadEngine.getMuscleColorRgbAlpha(240)!!
         val overload300 = MuscleLoadEngine.getMuscleColorRgbAlpha(300)!!
 
         // Uses FORM Core mint tokens only (#10B981 -> #00FFA3): G > B > R and smooth ramp
-        listOf(low, mid, high, overload150, overload300).forEach { c ->
+        listOf(low, mid, high, sat, overload240, overload300).forEach { c ->
             assertTrue("Expected mint-dominant channels in $c", c.g > c.b && c.b >= c.r)
         }
-        assertTrue(low.alpha < mid.alpha && mid.alpha < high.alpha && high.alpha < overload150.alpha)
-        assertTrue(high.g >= mid.g && overload150.g >= high.g)
-        assertTrue(overload300.b >= overload150.b)
-        assertTrue(overload300.alpha >= overload150.alpha)
-        assertTrue(overload300.alpha <= 0.96f)
+        assertTrue(low.alpha < mid.alpha && mid.alpha < high.alpha && high.alpha < sat.alpha)
+        assertTrue(high.g >= mid.g && sat.g >= high.g)
+        assertEquals(sat, overload240)
+        assertEquals(sat, overload300)
+        assertEquals(0.96f, sat.alpha, 0.0001f)
         assertNotNull(MuscleLoadEngine.getMuscleColorPackedArgb(50))
+    }
+
+    @Test
+    fun `load percent formula is unclamped with zero when no data and formatted cleanly`() {
+        assertEquals(0.0, MuscleLoadEngine.calculateLoadPercent(0.0, hasData = true), 0.0)
+        assertEquals(0.0, MuscleLoadEngine.calculateLoadPercent(4000.0, hasData = false), 0.0)
+        assertEquals(37.5, MuscleLoadEngine.calculateLoadPercent(4000.0, hasData = true), 0.0001)
+        assertEquals(150.0, MuscleLoadEngine.calculateLoadPercent(16000.0, hasData = true), 0.0001)
+        assertEquals(240.0, MuscleLoadEngine.calculateLoadPercent(25600.0, hasData = true), 0.0001)
+        assertEquals(8000.0, MuscleLoadEngine.MUSCLE_LOAD_SATURATION_KG, 0.0)
+
+        assertEquals("0%", MuscleLoadEngine.formatLoadPercent(0.0))
+        assertEquals("37,5%", MuscleLoadEngine.formatLoadPercent(37.5))
+        assertEquals("150%", MuscleLoadEngine.formatLoadPercent(150.0))
+        assertEquals("240%", MuscleLoadEngine.formatLoadPercent(240.0))
+        assertEquals("6,8%", MuscleLoadEngine.formatLoadPercent(6.75))
+    }
+
+    @Test
+    fun `unclamped load percent uses identical formula across session 7d and 30d`() {
+        val chest4000 = WorkoutExercise(
+            id = "e_chest_4k",
+            exerciseId = "bench",
+            name = "Жим лёжа",
+            targetMuscle = MuscleGroup.CHEST_MID,
+            sets = listOf(ExerciseSet(setNumber = 1, weightKg = 100.0, reps = 40, completed = true)), // 4000 kg -> 37.5%
+        )
+        val quads16000 = WorkoutExercise(
+            id = "e_quads_16k",
+            exerciseId = "squat",
+            name = "Приседания",
+            targetMuscle = MuscleGroup.QUADS_RECTUS,
+            sets = listOf(ExerciseSet(setNumber = 1, weightKg = 200.0, reps = 80, completed = true)), // 16000 kg -> 150%
+        )
+        val chestToday = makeSession(id = "s_today", date = "2026-11-25", exercises = listOf(chest4000, quads16000))
+        val chest15d = makeSession(id = "s_15d", date = "2026-11-10", exercises = listOf(chest4000))
+
+        val sessionStats = MuscleLoadEngine.calculateMuscleStats(
+            workoutSessions = listOf(chestToday, chest15d),
+            sportSessions = emptyList(),
+            userProfile = null,
+            period = MusclePeriod.SESSION,
+            today = today,
+            nowMs = nowMs,
+            zoneId = zone,
+        )
+        val stats7d = MuscleLoadEngine.calculateMuscleStats(
+            workoutSessions = listOf(chestToday, chest15d),
+            sportSessions = emptyList(),
+            userProfile = null,
+            period = MusclePeriod.DAYS_7,
+            today = today,
+            nowMs = nowMs,
+            zoneId = zone,
+        )
+        val stats30d = MuscleLoadEngine.calculateMuscleStats(
+            workoutSessions = listOf(chestToday, chest15d),
+            sportSessions = emptyList(),
+            userProfile = null,
+            period = MusclePeriod.DAYS_30,
+            today = today,
+            nowMs = nowMs,
+            zoneId = zone,
+        )
+
+        // SESSION & 7d: 4000 kg -> 37.5%, 16000 kg -> 150%, untouched muscle -> 0%
+        for (st in listOf(sessionStats, stats7d)) {
+            assertEquals(37.5, st.getValue(MuscleGroup.CHEST_MID).rawPercent, 0.0001)
+            assertEquals(38, st.getValue(MuscleGroup.CHEST_MID).percent)
+            assertEquals(150.0, st.getValue(MuscleGroup.QUADS_RECTUS).rawPercent, 0.0001)
+            assertEquals(150, st.getValue(MuscleGroup.QUADS_RECTUS).percent)
+            assertFalse(st.getValue(MuscleGroup.BICEPS).hasData)
+            assertEquals(0.0, st.getValue(MuscleGroup.BICEPS).rawPercent, 0.0)
+            assertEquals(0, st.getValue(MuscleGroup.BICEPS).percent)
+        }
+
+        // 30d: 8000 kg chest -> 75.0%, 16000 kg quads -> 150.0%, untouched muscle -> 0%
+        assertEquals(75.0, stats30d.getValue(MuscleGroup.CHEST_MID).rawPercent, 0.0001)
+        assertEquals(75, stats30d.getValue(MuscleGroup.CHEST_MID).percent)
+        assertEquals(150.0, stats30d.getValue(MuscleGroup.QUADS_RECTUS).rawPercent, 0.0001)
+        assertEquals(150, stats30d.getValue(MuscleGroup.QUADS_RECTUS).percent)
+        assertFalse(stats30d.getValue(MuscleGroup.BICEPS).hasData)
+        assertEquals(0, stats30d.getValue(MuscleGroup.BICEPS).percent)
     }
 
     @Test

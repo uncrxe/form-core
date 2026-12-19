@@ -15,6 +15,8 @@ import com.formcore.core.model.UserProfile
 import com.formcore.core.model.WorkoutExercise
 import com.formcore.core.model.WorkoutSession
 import com.formcore.core.model.WorkoutSessionStatus
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -80,6 +82,48 @@ data class EffectiveMuscleRecovery(
 )
 
 object MuscleLoadEngine {
+
+    /**
+     * Effective tonnage (kg) corresponding to 75% muscle load on the anatomy scale.
+     * Adjust this single constant to tune load percentage sensitivity globally.
+     */
+    const val MUSCLE_LOAD_SATURATION_KG: Double = 8000.0
+
+    /** Multiplier applied to (effectiveTonnageKg / MUSCLE_LOAD_SATURATION_KG). */
+    const val MUSCLE_LOAD_SCALE_FACTOR: Double = 75.0
+
+    /**
+     * Upper load threshold (%) at which the atlas mint tint saturates.
+     * Values above this threshold render identically to the threshold to avoid sharp jumps.
+     */
+    const val MUSCLE_COLOR_SATURATION_PERCENT: Int = 150
+
+    /**
+     * Computes unclamped muscle load percentage:
+     *   effectiveTonnageKg / MUSCLE_LOAD_SATURATION_KG * MUSCLE_LOAD_SCALE_FACTOR
+     * Returns 0.0 when hasData is false or effectiveTonnageKg <= 0.
+     */
+    fun calculateLoadPercent(effectiveTonnageKg: Double, hasData: Boolean = true): Double {
+        if (!hasData || !effectiveTonnageKg.isFinite() || effectiveTonnageKg <= 0.0) return 0.0
+        return (effectiveTonnageKg / MUSCLE_LOAD_SATURATION_KG) * MUSCLE_LOAD_SCALE_FACTOR
+    }
+
+    /**
+     * Formats an unclamped muscle load percentage using comma decimal separator,
+     * trimming trailing ".0" (e.g. 37.5 -> "37,5%", 150.0 -> "150%", 0.0 -> "0%").
+     */
+    fun formatLoadPercent(percent: Double): String {
+        if (!percent.isFinite() || percent <= 0.0) return "0%"
+        val rounded = BigDecimal.valueOf(percent)
+            .setScale(1, RoundingMode.HALF_UP)
+            .stripTrailingZeros()
+        val text = if (rounded.scale() <= 0) {
+            rounded.toBigInteger().toString()
+        } else {
+            rounded.toPlainString().replace('.', ',')
+        }
+        return "$text%"
+    }
 
     private val EMBEDDED_ID_TS_REGEX = Regex("""(?:session|sport)[_-](\d{12,14})""")
     private val TIME_HH_MM_REGEX = Regex("""^\d{1,2}:\d{2}""")
@@ -610,6 +654,7 @@ object MuscleLoadEngine {
                 )
                 .map { it.second }
 
+            val rawPercent: Double
             val effectivePercent: Int
             val recoveryDays: Int?
             val recoveryTime: String?
@@ -622,11 +667,11 @@ object MuscleLoadEngine {
             val remainingRecoveryMs: Long
 
             if (hasRealData) {
-                effectivePercent = if (totalEffectiveKg > 0) {
-                    max(10, ((totalEffectiveKg / 8000.0) * 75.0).roundToInt())
-                } else {
-                    0
-                }
+                rawPercent = calculateLoadPercent(
+                    effectiveTonnageKg = totalEffectiveKg.toDouble(),
+                    hasData = true,
+                )
+                effectivePercent = rawPercent.roundToInt()
                 finalTonnage = totalEffectiveKg
                 finalHits = totalHits
 
@@ -666,6 +711,7 @@ object MuscleLoadEngine {
                 status = MuscleRecoveryCalculator.toLegacyStatus(recoveryState.stage)
                 latestLoadTimestampMs = effectiveLastLoadMs
             } else {
+                rawPercent = 0.0
                 effectivePercent = 0
                 finalTonnage = 0
                 finalHits = 0
@@ -697,6 +743,7 @@ object MuscleLoadEngine {
                 lastLoadTimestampMs = latestLoadTimestampMs,
                 recoveryDurationMs = recoveryDurationMs,
                 remainingRecoveryMs = remainingRecoveryMs,
+                rawPercent = rawPercent,
             )
         }
 
@@ -844,11 +891,13 @@ object MuscleLoadEngine {
      * - 0%: null (renders neutral gray from atlas_master.png)
      * - 1..60%: mintPrimary (#10B981) ramping alpha 0.22..0.66 (light muted mint -> saturated mint)
      * - 61..100%: smooth blend mintPrimary (#10B981) -> Mint Accent (#00FFA3), alpha 0.66..0.90
-     * - >100%: Mint Accent (#00FFA3), alpha smoothly approaching 0.96 so contours stay crisp
+     * - 101..MUSCLE_COLOR_SATURATION_PERCENT: Mint Accent (#00FFA3), alpha linearly ramping 0.90..0.96
+     * - >MUSCLE_COLOR_SATURATION_PERCENT: saturated identically to the threshold so there are no jumps
      */
     fun getMuscleColorRgbAlpha(percent: Int): MuscleTintRgba? {
         if (percent <= 0) return null
-        val t = percent / 100f
+        val cappedPercent = min(percent, MUSCLE_COLOR_SATURATION_PERCENT)
+        val t = cappedPercent / 100f
 
         val tintR: Int
         val tintG: Int
@@ -872,11 +921,12 @@ object MuscleLoadEngine {
             }
 
             else -> {
-                val excess = t - 1.0f
+                val maxExcess = ((MUSCLE_COLOR_SATURATION_PERCENT - 100) / 100f).coerceAtLeast(0.01f)
+                val k = ((t - 1.00f) / maxExcess).coerceIn(0f, 1f)
                 tintR = 0
                 tintG = 255
                 tintB = 163
-                alpha = min(0.96f, 0.90f + 0.06f * (1f - 1f / (1f + excess * 1.2f)))
+                alpha = 0.90f + (0.96f - 0.90f) * k
             }
         }
 

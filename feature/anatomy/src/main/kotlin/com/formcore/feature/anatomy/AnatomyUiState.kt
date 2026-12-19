@@ -27,6 +27,7 @@ data class AnatomyMuscleItemUi(
     val locationRu: String,
     val functionRu: String,
     val percent: Int,
+    val rawPercent: Double = percent.toDouble(),
     val status: MuscleRecoveryStatus,
     val recoveryStage: MuscleRecoveryStage = MuscleRecoveryStage.UNTRAINED,
     val recoveryProgress: Float = 1f,
