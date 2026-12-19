@@ -311,13 +311,13 @@ internal fun ProgramDayCard(
             visible = expanded,
             enter = when {
                 animationMode.isOff -> EnterTransition.None
-                !animationMode.allowsFullMotion -> fadeIn(FormMotion.enterTween(140))
-                else -> fadeIn(FormMotion.enterTween(FormMotion.DURATION_FAST_MS)) + expandVertically()
+                !animationMode.allowsFullMotion -> fadeIn(FormMotion.SpringStandard)
+                else -> fadeIn(FormMotion.SpringStandard) + expandVertically(FormMotion.SpringStandardIntSize)
             },
             exit = when {
                 animationMode.isOff -> ExitTransition.None
-                !animationMode.allowsFullMotion -> fadeOut(FormMotion.exitTween(110))
-                else -> fadeOut(FormMotion.exitTween(120)) + shrinkVertically()
+                !animationMode.allowsFullMotion -> fadeOut(FormMotion.SpringStandard)
+                else -> fadeOut(FormMotion.SpringStandard) + shrinkVertically(FormMotion.SpringStandardIntSize)
             },
         ) {
             Column(

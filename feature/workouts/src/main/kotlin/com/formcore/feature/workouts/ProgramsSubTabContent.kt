@@ -21,9 +21,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -61,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.formcore.core.designsystem.FormCompactDialog
+import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
@@ -69,7 +72,6 @@ import com.formcore.core.designsystem.TabularMetricStyle
 import com.formcore.core.designsystem.formBottomNavContentPadding
 import com.formcore.core.designsystem.pressScale
 import com.formcore.core.designsystem.preventParentHorizontalSwipe
-import com.formcore.core.designsystem.staggeredAppear
 import com.formcore.core.domain.DateUtils
 import com.formcore.core.domain.WorkoutDurationCalculator
 import com.formcore.core.model.ProgramCompletionStats
@@ -96,10 +98,17 @@ internal fun ProgramsSubTabContent(
     onResumeActiveDraft: () -> Unit,
     onDiscardActiveDraft: () -> Unit,
     onRepeatWorkout: (WorkoutSession) -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
+    expandedDayId: String? = null,
+    onToggleExpandDay: ((String) -> Unit)? = null,
 ) {
     val colors = FormTheme.colors
-    var expandedDayId by rememberSaveable(state.selectedProgram?.id) {
+    var localExpandedDayId by rememberSaveable(state.selectedProgram?.id) {
         mutableStateOf(state.selectedProgram?.workouts?.firstOrNull()?.id)
+    }
+    val resolvedExpandedDayId = if (onToggleExpandDay != null) expandedDayId else localExpandedDayId
+    val handleToggleExpandDay: (String) -> Unit = onToggleExpandDay ?: { dayId ->
+        localExpandedDayId = if (localExpandedDayId == dayId) null else dayId
     }
     var showDiscardDraftDialog by remember { mutableStateOf(false) }
 
@@ -137,6 +146,7 @@ internal fun ProgramsSubTabContent(
     }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = formBottomNavContentPadding()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -147,9 +157,6 @@ internal fun ProgramsSubTabContent(
                 onOpenDirections = onOpenDirections,
                 onOpenGenerator = onOpenGenerator,
                 onOpenCreateProgram = onOpenCreateProgram,
-                modifier = Modifier
-                    .animateItem()
-                    .staggeredAppear(index = 0, key = "workouts_tools"),
             )
         }
 
@@ -158,8 +165,7 @@ internal fun ProgramsSubTabContent(
                 ShimmerBox(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(if (idx == 0) 130.dp else 96.dp)
-                        .animateItem(),
+                        .height(if (idx == 0) 130.dp else 96.dp),
                     shape = RoundedCornerShape(20.dp),
                 )
             }
@@ -175,8 +181,11 @@ internal fun ProgramsSubTabContent(
                     contentPadding = 14.dp,
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier
-                        .animateItem()
-                        .staggeredAppear(index = 1, key = "workouts_draft")
+                        .animateItem(
+                            fadeInSpec = FormMotion.SpringStandard,
+                            placementSpec = FormMotion.SpringStandardIntOffset,
+                            fadeOutSpec = FormMotion.SpringStandard,
+                        )
                         .pressScale(targetScale = 0.985f)
                         .clickable(onClick = onResumeActiveDraft),
                 ) {
@@ -259,9 +268,6 @@ internal fun ProgramsSubTabContent(
                             onStartPreview = {
                                 onOpenWorkoutPreview(activeProg, today.matchingWorkoutDay)
                             },
-                            modifier = Modifier
-                                .animateItem()
-                                .staggeredAppear(index = 2, key = "workouts_today"),
                         )
                     }
                 }
@@ -271,10 +277,7 @@ internal fun ProgramsSubTabContent(
         // Status filter pills
         item(key = "program_status_filters", contentType = "status_filters") {
             LazyRow(
-                modifier = Modifier
-                    .animateItem()
-                    .staggeredAppear(index = 3, key = "workouts_filters")
-                    .preventParentHorizontalSwipe(),
+                modifier = Modifier.preventParentHorizontalSwipe(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(ProgramFilterStatus.entries, key = { it.name }) { filterStatus ->
@@ -294,9 +297,6 @@ internal fun ProgramsSubTabContent(
             item(key = "programs_empty", contentType = "programs_empty") {
                 FormSurfaceCard(
                     contentPadding = 20.dp,
-                    modifier = Modifier
-                        .animateItem()
-                        .staggeredAppear(index = 4, key = "workouts_empty"),
                 ) {
                     Text(
                         text = if (state.programs.isEmpty()) "Программ пока нет" else "Нет программ в этом статусе",
@@ -325,10 +325,7 @@ internal fun ProgramsSubTabContent(
             // Horizontal selector if multiple programs
             item(key = "program_selector_carousel", contentType = "program_carousel") {
                 LazyRow(
-                    modifier = Modifier
-                        .animateItem()
-                        .staggeredAppear(index = 4, key = "workouts_carousel")
-                        .preventParentHorizontalSwipe(),
+                    modifier = Modifier.preventParentHorizontalSwipe(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(state.filteredPrograms, key = { it.id }) { prog ->
@@ -337,7 +334,11 @@ internal fun ProgramsSubTabContent(
                         Surface(
                             modifier = Modifier
                                 .widthIn(min = 200.dp, max = 260.dp)
-                                .animateItem()
+                                .animateItem(
+                                    fadeInSpec = FormMotion.SpringStandard,
+                                    placementSpec = FormMotion.SpringStandardIntOffset,
+                                    fadeOutSpec = FormMotion.SpringStandard,
+                                )
                                 .pressScale(targetScale = 0.97f)
                                 .clip(RoundedCornerShape(18.dp))
                                 .clickable { onSelectProgram(prog.id) },
@@ -399,9 +400,6 @@ internal fun ProgramsSubTabContent(
                         stats = liveStats,
                         onEdit = { onEditProgram(selectedProg) },
                         onManage = { onManageProgram(selectedProg.id) },
-                        modifier = Modifier
-                            .animateItem()
-                            .staggeredAppear(index = 5, key = "workouts_prog_${selectedProg.id}"),
                     )
                 }
 
@@ -409,18 +407,20 @@ internal fun ProgramsSubTabContent(
                     items = selectedProg.workouts,
                     key = { _, it -> "${selectedProg.id}_${it.id}" },
                     contentType = { _, _ -> "program_day" },
-                ) { idx, day ->
-                    val expanded = expandedDayId == day.id
+                ) { _, day ->
+                    val expanded = resolvedExpandedDayId == day.id
                     ProgramDayCard(
                         day = day,
                         expanded = expanded,
                         onToggleExpand = {
-                            expandedDayId = if (expanded) null else day.id
+                            handleToggleExpandDay(day.id)
                         },
                         onStartPreview = { onOpenWorkoutPreview(selectedProg, day) },
-                        modifier = Modifier
-                            .animateItem()
-                            .staggeredAppear(index = 6 + idx, key = "workouts_day_${selectedProg.id}_${day.id}"),
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = FormMotion.SpringStandard,
+                            placementSpec = FormMotion.SpringStandardIntOffset,
+                            fadeOutSpec = FormMotion.SpringStandard,
+                        ),
                     )
                 }
             }

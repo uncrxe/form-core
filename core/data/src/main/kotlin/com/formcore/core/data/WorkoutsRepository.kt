@@ -898,12 +898,23 @@ class DefaultWorkoutsRepository(
                 historicalSessions = snapshot.workoutSessions,
                 customExercises = snapshot.customExercises,
             )?.lastOrNull()
+            val isDeload = currentWeekPrescription?.isDeload == true
+            val programReps = ex.reps.takeIf { it > 0 } ?: repMin
+            val recWeight = rec.recommendedWeightKg.takeIf { it > 0.0 }
+            val recReps = rec.recommendedReps.takeIf { it > 0 } ?: programReps
+
             val setWeight = when {
                 rec.isBodyweightOnly -> 0.0
+                isDeload -> recWeight
                 lastHistSet != null -> lastHistSet.weightKg?.takeIf { it > 0.0 }
-                else -> null
+                else -> recWeight
             }
-            val setReps = lastHistSet?.reps?.takeIf { it > 0 } ?: 0
+            val setReps = when {
+                isDeload -> recReps
+                lastHistSet != null -> lastHistSet.reps.takeIf { it > 0 } ?: recReps
+                else -> recReps
+            }
+            val hasPrefilledValues = rec.isBodyweightOnly || setWeight != null || setReps > 0
             val prevWeight = lastHistSet?.weightKg?.takeIf { it > 0.0 }
             val prevReps = lastHistSet?.reps?.takeIf { it > 0 }
             val plannedSets = List(rec.recommendedSets.coerceAtLeast(1)) { sIdx ->
@@ -912,7 +923,7 @@ class DefaultWorkoutsRepository(
                     weightKg = setWeight,
                     reps = setReps,
                     completed = false,
-                    isAutoFilled = lastHistSet != null,
+                    isAutoFilled = hasPrefilledValues,
                     setType = SetType.WORKING,
                     previousWeightKg = prevWeight,
                     previousReps = prevReps,

@@ -8,6 +8,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -86,6 +88,7 @@ import com.formcore.core.domain.ProfileEngine
 import com.formcore.core.model.AppSettings
 import com.formcore.core.model.ExerciseLibraryItem
 import com.formcore.core.model.MuscleDefinitions
+import com.formcore.core.model.RestTimerState
 import com.formcore.core.model.WorkoutExercise
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -474,31 +477,56 @@ fun ActiveWorkoutPlayerScreen(
             }
         }
 
+        var lastRestTimer by remember { mutableStateOf<RestTimerState?>(playerState.restTimer) }
         if (playerState.restTimer != null) {
-            Surface(
-                color = colors.surfaceCard,
-                border = BorderStroke(ActivePlayerTokens.borderThickness, colors.borderSubtle),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(
-                            horizontal = ActivePlayerTokens.screenHorizontalPadding,
-                            vertical = 10.dp,
-                        ),
+            lastRestTimer = playerState.restTimer
+        }
+        val activeTimerAnimationMode = LocalAnimationMode.current
+        AnimatedVisibility(
+            visible = playerState.restTimer != null,
+            enter = if (activeTimerAnimationMode.isOff) {
+                EnterTransition.None
+            } else {
+                slideInVertically(
+                    animationSpec = FormMotion.SpringSheetOffset,
+                    initialOffsetY = { it },
+                ) + fadeIn(animationSpec = FormMotion.SpringStandard)
+            },
+            exit = if (activeTimerAnimationMode.isOff) {
+                ExitTransition.None
+            } else {
+                slideOutVertically(
+                    animationSpec = FormMotion.SpringSheetOffset,
+                    targetOffsetY = { it },
+                ) + fadeOut(animationSpec = FormMotion.SpringStandard)
+            },
+        ) {
+            lastRestTimer?.let { restTimer ->
+                Surface(
+                    color = colors.surfaceCard,
+                    border = BorderStroke(ActivePlayerTokens.borderThickness, colors.borderSubtle),
                 ) {
-                    ActiveRestTimerCard(
-                        timer = playerState.restTimer,
-                        timersState = timersState,
-                        isRestTimerPaused = playerState.isRestTimerPaused,
-                        soundEnabled = soundEnabled,
-                        onToggleSound = onToggleSound,
-                        onToggleRestTimerPause = onToggleRestTimerPause,
-                        onAdjustRestTimer = onAdjustRestTimer,
-                        onOpenTimePicker = { restPickerTarget = RestPickerTarget.ActiveTimer },
-                        onSkipRestTimer = onSkipRestTimer,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(
+                                horizontal = ActivePlayerTokens.screenHorizontalPadding,
+                                vertical = 10.dp,
+                            ),
+                    ) {
+                        ActiveRestTimerCard(
+                            timer = restTimer,
+                            timersState = timersState,
+                            isRestTimerPaused = playerState.isRestTimerPaused,
+                            soundEnabled = soundEnabled,
+                            onToggleSound = onToggleSound,
+                            onToggleRestTimerPause = onToggleRestTimerPause,
+                            onAdjustRestTimer = onAdjustRestTimer,
+                            onOpenTimePicker = { restPickerTarget = RestPickerTarget.ActiveTimer },
+                            onSkipRestTimer = onSkipRestTimer,
+                        )
+                    }
                 }
             }
         }

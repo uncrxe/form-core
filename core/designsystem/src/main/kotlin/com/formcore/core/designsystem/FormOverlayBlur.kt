@@ -2,16 +2,19 @@ package com.formcore.core.designsystem
 
 import android.os.Build
 import android.view.WindowManager
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -112,6 +115,7 @@ object FormOverlayBlurSpec {
 @Stable
 class FormOverlayBlurController internal constructor() {
     private var activeCountState by mutableIntStateOf(0)
+    private val progressProviders = mutableStateListOf<() -> Float>()
     private val tracker = FormOverlayCountTracker { nextCount ->
         activeCountState = nextCount
     }
@@ -122,13 +126,34 @@ class FormOverlayBlurController internal constructor() {
     val isBlurred: Boolean
         get() = activeCountState > 0
 
+    internal val hasProgressDrivers: Boolean
+        get() = progressProviders.isNotEmpty()
+
     fun acquire(): () -> Unit {
         val token = tracker.acquire()
         return token::release
     }
 
+    internal fun registerProgressProvider(provider: () -> Float): () -> Unit {
+        progressProviders.add(provider)
+        return {
+            progressProviders.remove(provider)
+        }
+    }
+
+    internal fun maxDrivenProgressOrNull(): Float? {
+        if (progressProviders.isEmpty()) return null
+        var maxProgress = 0f
+        for (i in 0 until progressProviders.size) {
+            val v = progressProviders[i]().coerceIn(0f, 1f)
+            if (v > maxProgress) maxProgress = v
+        }
+        return maxProgress
+    }
+
     fun reset() {
         tracker.reset()
+        progressProviders.clear()
     }
 }
 
@@ -185,17 +210,39 @@ fun FormOverlayBlurHost(
     val colors = FormTheme.colors
     val effectiveReduced = rememberEffectiveReducedMotion()
     val isBlurred = controller.isBlurred
+    val hasProgressDrivers = controller.hasProgressDrivers
     val supportsRenderEffectBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val maxVeilAlpha = FormOverlayBlurSpec.resolveContrastVeilAlpha(
         supportsRenderEffectBlur = supportsRenderEffectBlur,
         darkTheme = darkTheme,
     )
 
-    val blurProgressState = animateFloatAsState(
-        targetValue = if (isBlurred) 1f else 0f,
-        animationSpec = FormMotion.springOrSnap(effectiveReduced, FormMotion.SpringSheet),
-        label = "formOverlayBlurProgress",
-    )
+    val blurProgressAnimatable = remember {
+        Animatable(if (isBlurred && !hasProgressDrivers) 1f else 0f)
+    }
+
+    LaunchedEffect(controller, isBlurred, hasProgressDrivers, effectiveReduced) {
+        if (hasProgressDrivers) {
+            if (effectiveReduced) {
+                blurProgressAnimatable.snapTo(if (isBlurred) 1f else 0f)
+            } else {
+                snapshotFlow { controller.maxDrivenProgressOrNull() ?: 0f }
+                    .collect { driven ->
+                        blurProgressAnimatable.snapTo(driven.coerceIn(0f, 1f))
+                    }
+            }
+        } else {
+            val target = if (isBlurred) 1f else 0f
+            if (effectiveReduced) {
+                blurProgressAnimatable.snapTo(target)
+            } else if (blurProgressAnimatable.value != target) {
+                blurProgressAnimatable.animateTo(
+                    targetValue = target,
+                    animationSpec = FormMotion.SpringSheet,
+                )
+            }
+        }
+    }
 
     val blurEffectCache = remember {
         object {
@@ -208,7 +255,7 @@ fun FormOverlayBlurHost(
         Box(
             modifier = Modifier.graphicsLayer {
                 if (supportsRenderEffectBlur) {
-                    val progress = blurProgressState.value.coerceIn(0f, 1f)
+                    val progress = blurProgressAnimatable.value.coerceIn(0f, 1f)
                     val radiusPx = FormOverlayBlurSpec.BLUR_RADIUS_DP.dp.toPx() * progress
                     val quantizedRadius = kotlin.math.round(radiusPx).toInt()
                     if (quantizedRadius >= 1) {
@@ -239,7 +286,7 @@ fun FormOverlayBlurHost(
             modifier = Modifier
                 .matchParentSize()
                 .drawBehind {
-                    val progress = blurProgressState.value.coerceIn(0f, 1f)
+                    val progress = blurProgressAnimatable.value.coerceIn(0f, 1f)
                     val alpha = maxVeilAlpha * progress
                     if (alpha > 0.002f) {
                         drawRect(color = colors.canvasBg.copy(alpha = alpha))

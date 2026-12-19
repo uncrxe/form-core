@@ -2,8 +2,12 @@ package com.formcore.feature.workouts
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -30,6 +34,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -49,6 +54,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -89,6 +95,7 @@ import com.formcore.core.designsystem.rememberEffectiveReducedMotion
 import com.formcore.core.model.ActiveDirection
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.flow.first
 
 @Composable
 fun WorkoutsScreen(
@@ -292,18 +299,62 @@ fun WorkoutsScreen(
             }
         }
 
+        val programsListState = rememberLazyListState()
+        val catalogListState = rememberLazyListState()
+        var expandedProgramDayId by rememberSaveable(state.selectedProgram?.id) {
+            mutableStateOf(state.selectedProgram?.workouts?.firstOrNull()?.id)
+        }
         val effectiveReduced = rememberEffectiveReducedMotion()
-        AnimatedContent(
-            targetState = state.activeSubTab,
+        var displayedSubTab by remember { mutableStateOf<WorkoutsMainSubTab?>(state.activeSubTab) }
+        val subTabTransition = updateTransition(targetState = displayedSubTab, label = "workoutsSubTab")
+
+        LaunchedEffect(state.activeSubTab, effectiveReduced) {
+            if (displayedSubTab == state.activeSubTab) return@LaunchedEffect
+            if (effectiveReduced) {
+                displayedSubTab = state.activeSubTab
+                return@LaunchedEffect
+            }
+            if (displayedSubTab != null) {
+                displayedSubTab = null
+            }
+            snapshotFlow {
+                subTabTransition.currentState == null && !subTabTransition.isRunning
+            }.first { it }
+            displayedSubTab = state.activeSubTab
+        }
+
+        subTabTransition.AnimatedContent(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
             transitionSpec = {
-                FormMotion.sharedAxisContentTransform(
-                    reducedMotion = effectiveReduced,
-                    forward = targetState.ordinal >= initialState.ordinal,
-                )
+                when {
+                    effectiveReduced -> ContentTransform(
+                        targetContentEnter = EnterTransition.None,
+                        initialContentExit = ExitTransition.None,
+                        sizeTransform = SizeTransform(clip = true),
+                    )
+                    targetState == null -> ContentTransform(
+                        targetContentEnter = EnterTransition.None,
+                        initialContentExit = fadeOut(
+                            animationSpec = tween(
+                                durationMillis = 100,
+                                easing = FormMotion.ExitEase,
+                            ),
+                        ),
+                        sizeTransform = SizeTransform(clip = true),
+                    )
+                    else -> ContentTransform(
+                        targetContentEnter = fadeIn(animationSpec = FormMotion.SpringStandard),
+                        initialContentExit = ExitTransition.None,
+                        sizeTransform = SizeTransform(clip = true),
+                    )
+                }
             },
-            label = "workoutsSubTab",
+            contentKey = { it?.name ?: "empty_subtab_slot" },
         ) { activeSubTab ->
             when (activeSubTab) {
+                null -> Box(modifier = Modifier.fillMaxSize())
                 WorkoutsMainSubTab.PROGRAMS -> ProgramsSubTabContent(
                     state = state,
                     timersState = viewModel.timersState,
@@ -319,6 +370,11 @@ fun WorkoutsScreen(
                     onResumeActiveDraft = viewModel::onResumeActiveDraft,
                     onDiscardActiveDraft = viewModel::onConfirmCancelWorkout,
                     onRepeatWorkout = viewModel::onRepeatWorkout,
+                    listState = programsListState,
+                    expandedDayId = expandedProgramDayId,
+                    onToggleExpandDay = { dayId ->
+                        expandedProgramDayId = if (expandedProgramDayId == dayId) null else dayId
+                    },
                 )
 
                 WorkoutsMainSubTab.CATALOG -> ExerciseCatalogContent(
@@ -337,6 +393,7 @@ fun WorkoutsScreen(
                     onOpenCreateCustom = { viewModel.onOpenCustomExerciseSheet(null) },
                     onEditCustomExercise = { viewModel.onOpenCustomExerciseSheet(it) },
                     onDeleteCustomExercise = viewModel::onDeleteCustomExercise,
+                    listState = catalogListState,
                 )
             }
         }

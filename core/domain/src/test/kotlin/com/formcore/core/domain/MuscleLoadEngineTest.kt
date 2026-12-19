@@ -338,15 +338,18 @@ class MuscleLoadEngineTest {
         val overload240 = MuscleLoadEngine.getMuscleColorRgbAlpha(240)!!
         val overload300 = MuscleLoadEngine.getMuscleColorRgbAlpha(300)!!
 
-        // Uses FORM Core mint tokens only (#10B981 -> #00FFA3): G > B > R and smooth ramp
+        // Muted Mint Accent derived from #00FFA3 + neutral gray: G > B >= R, smooth non-neon ramp
         listOf(low, mid, high, sat, overload240, overload300).forEach { c ->
             assertTrue("Expected mint-dominant channels in $c", c.g > c.b && c.b >= c.r)
         }
+        assertTrue(low.alpha in 0.25f..0.35f)
+        assertTrue(mid.alpha in 0.45f..0.65f)
         assertTrue(low.alpha < mid.alpha && mid.alpha < high.alpha && high.alpha < sat.alpha)
         assertTrue(high.g >= mid.g && sat.g >= high.g)
         assertEquals(sat, overload240)
         assertEquals(sat, overload300)
-        assertEquals(0.96f, sat.alpha, 0.0001f)
+        assertEquals(0.80f, sat.alpha, 0.0001f)
+        assertTrue("Top-level mint must stay muted (non-neon g<200), got ${sat.g}", sat.g < 200)
         assertNotNull(MuscleLoadEngine.getMuscleColorPackedArgb(50))
     }
 

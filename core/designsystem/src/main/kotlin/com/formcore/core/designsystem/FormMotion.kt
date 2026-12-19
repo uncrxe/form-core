@@ -97,7 +97,7 @@ object FormMotion {
     const val PRESS_STIFFNESS = 700f
     const val PAGER_DAMPING = 0.82f
     const val PAGER_STIFFNESS = 420f
-    const val SHEET_DAMPING = 0.82f
+    const val SHEET_DAMPING = 0.8f
     const val SHEET_STIFFNESS = 400f
     const val NAV_DAMPING = 0.82f
     const val NAV_STIFFNESS = 420f
@@ -145,6 +145,11 @@ object FormMotion {
     val SpringSheet: SpringSpec<Float> = spring(
         dampingRatio = SHEET_DAMPING,
         stiffness = SHEET_STIFFNESS,
+    )
+
+    val SpringSheetDismiss: SpringSpec<Float> = spring(
+        dampingRatio = 0.9f,
+        stiffness = 500f,
     )
 
     val SpringNavigationIntOffset: SpringSpec<IntOffset> = spring(

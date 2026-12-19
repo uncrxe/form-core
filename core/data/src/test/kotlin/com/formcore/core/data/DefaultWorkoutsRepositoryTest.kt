@@ -22,15 +22,23 @@ import com.formcore.core.database.entity.WellbeingCheckinEntity
 import com.formcore.core.database.entity.WorkoutProgramEntity
 import com.formcore.core.database.entity.WorkoutSessionEntity
 import com.formcore.core.database.mapper.toEntity
+import com.formcore.core.datastore.ProgramPlansPreferencesGateway
 import com.formcore.core.datastore.WorkoutsPreferencesGateway
+import com.formcore.core.domain.ProgressionEngine
+import com.formcore.core.domain.StartingWeightSnapshot
 import com.formcore.core.model.ActiveDirection
 import com.formcore.core.model.AppSettings
 import com.formcore.core.model.EquipmentCategory
 import com.formcore.core.model.ExerciseSet
 import com.formcore.core.model.MuscleGroup
+import com.formcore.core.model.PeriodizationConfig
+import com.formcore.core.model.PeriodizationType
+import com.formcore.core.model.ProgramEnginePlan
 import com.formcore.core.model.ProgramExerciseTemplate
 import com.formcore.core.model.ProgramStatus
+import com.formcore.core.model.ProgramType
 import com.formcore.core.model.ProgramWorkoutDay
+import com.formcore.core.model.UserProfile
 import com.formcore.core.model.WorkoutExercise
 import com.formcore.core.model.WorkoutProgram
 import com.formcore.core.model.WorkoutSession
@@ -274,6 +282,18 @@ class DefaultWorkoutsRepositoryTest {
 
         override suspend fun unmarkDraftCancelled(draftId: String) {
             this.cancelledDraftIds.value = this.cancelledDraftIds.value - draftId
+        }
+    }
+
+    private class FakeProgramPlansGateway : ProgramPlansPreferencesGateway {
+        val plans = MutableStateFlow<Map<String, ProgramEnginePlan>>(emptyMap())
+        override val programPlansFlow: Flow<Map<String, ProgramEnginePlan>> = plans
+        override suspend fun getProgramPlanSnapshot(programId: String): ProgramEnginePlan? = plans.value[programId]
+        override suspend fun upsertProgramPlan(plan: ProgramEnginePlan) {
+            plans.value = plans.value + (plan.programId to plan)
+        }
+        override suspend fun deleteProgramPlan(programId: String) {
+            plans.value = plans.value - programId
         }
     }
 
@@ -634,5 +654,261 @@ class DefaultWorkoutsRepositoryTest {
         val warning = repo.observeWorkoutsSnapshot().first().storageWarning
         assertNotNull(warning)
         assertTrue(warning!!.contains("io failure"))
+    }
+
+    @Test
+    fun `startProgramWorkoutDraftForDate uses history weight and reps with isAutoFilled when history exists`() = runTest {
+        val sessionDao = FakeWorkoutSessionDao()
+        val prefs = FakePreferencesGateway()
+        sessionDao.upsertSession(
+            WorkoutSession(
+                id = "hist_1",
+                name = "Прошлая",
+                date = "2026-11-20",
+                startTime = "10:00",
+                durationMinutes = 40,
+                exercises = listOf(
+                    WorkoutExercise(
+                        id = "ex_hist",
+                        exerciseId = "barbell_bench_press_flat",
+                        name = "Жим штанги лёжа",
+                        targetMuscle = MuscleGroup.CHEST,
+                        requiredEquipment = EquipmentCategory.BARBELL,
+                        sets = listOf(
+                            ExerciseSet(setNumber = 1, weightKg = 70.0, reps = 8, completed = true),
+                            ExerciseSet(setNumber = 2, weightKg = 75.0, reps = 6, completed = true),
+                        ),
+                    ),
+                ),
+                status = WorkoutSessionStatus.COMPLETED,
+            ).toEntity(),
+        )
+        val repo = DefaultWorkoutsRepository(
+            workoutProgramDao = FakeWorkoutProgramDao(),
+            workoutSessionDao = sessionDao,
+            sportSessionDao = FakeSportSessionDao(),
+            weeklyScheduleDao = FakeWeeklyScheduleDao(),
+            userProfileDao = FakeUserProfileDao(),
+            profileDetailsDao = FakeProfileDetailsDao(),
+            exerciseCatalogDao = FakeExerciseCatalogDao(),
+            preferencesDataStore = prefs,
+            persistenceDispatcher = StandardTestDispatcher(testScheduler),
+        )
+
+        val day = ProgramWorkoutDay(
+            id = "day_hist",
+            dayName = "Грудь",
+            targetMuscleGroups = listOf(MuscleGroup.CHEST),
+            exercises = listOf(
+                ProgramExerciseTemplate(
+                    exerciseId = "barbell_bench_press_flat",
+                    name = "Жим штанги лёжа",
+                    targetMuscle = MuscleGroup.CHEST,
+                    requiredEquipment = EquipmentCategory.BARBELL,
+                    sets = 3,
+                    reps = 10,
+                    targetWeight = 0.0,
+                ),
+            ),
+        )
+        val prog = sampleProgram().copy(workouts = listOf(day))
+
+        val draft = repo.startProgramWorkoutDraftForDate(prog, day, overrideDate = "2026-11-24")
+        val sets = draft.exercises.single().sets
+        assertEquals(3, sets.size)
+        sets.forEach { set ->
+            assertEquals(75.0, set.weightKg!!, 0.01)
+            assertEquals(6, set.reps)
+            assertEquals(true, set.isAutoFilled)
+        }
+    }
+
+    @Test
+    fun `startProgramWorkoutDraftForDate uses ProgressionEngine recommendation when history is absent`() = runTest {
+        val profileDao = FakeUserProfileDao()
+        profileDao.upsertProfile(
+            UserProfile(
+                name = "Атлет",
+                age = 28,
+                weightKg = 80.0,
+                experienceLevel = "Начинающий",
+            ),
+        )
+        val repo = DefaultWorkoutsRepository(
+            workoutProgramDao = FakeWorkoutProgramDao(),
+            workoutSessionDao = FakeWorkoutSessionDao(),
+            sportSessionDao = FakeSportSessionDao(),
+            weeklyScheduleDao = FakeWeeklyScheduleDao(),
+            userProfileDao = profileDao,
+            profileDetailsDao = FakeProfileDetailsDao(),
+            exerciseCatalogDao = FakeExerciseCatalogDao(),
+            preferencesDataStore = FakePreferencesGateway(),
+            persistenceDispatcher = StandardTestDispatcher(testScheduler),
+        )
+
+        val exTemplate = ProgramExerciseTemplate(
+            exerciseId = "barbell_bench_press_flat",
+            name = "Жим штанги лёжа",
+            targetMuscle = MuscleGroup.CHEST,
+            requiredEquipment = EquipmentCategory.BARBELL,
+            sets = 3,
+            reps = 10,
+            targetWeight = 0.0,
+        )
+        val day = ProgramWorkoutDay(
+            id = "day_rec",
+            dayName = "Грудь",
+            targetMuscleGroups = listOf(MuscleGroup.CHEST),
+            exercises = listOf(exTemplate),
+        )
+        val prog = sampleProgram().copy(workouts = listOf(day))
+        val expectedRec = ProgressionEngine.recommendExercise(
+            dayId = day.id,
+            dayName = day.dayName,
+            exerciseIndex = 0,
+            exercise = exTemplate,
+            programType = ProgramType.HYPERTROPHY,
+            snapshot = StartingWeightSnapshot(
+                profile = UserProfile(
+                    name = "Атлет",
+                    age = 28,
+                    weightKg = 80.0,
+                    experienceLevel = "Начинающий",
+                ),
+            ),
+        )
+        assertTrue(expectedRec.recommendedWeightKg > 0.0)
+
+        val draft = repo.startProgramWorkoutDraftForDate(prog, day, overrideDate = "2026-11-24")
+        val sets = draft.exercises.single().sets
+        assertEquals(expectedRec.recommendedSets, sets.size)
+        sets.forEach { set ->
+            assertEquals(expectedRec.recommendedWeightKg, set.weightKg!!, 0.01)
+            assertEquals(expectedRec.recommendedReps, set.reps)
+            assertEquals(true, set.isAutoFilled)
+        }
+    }
+
+    @Test
+    fun `startProgramWorkoutDraftForDate leaves weight empty without inventing numbers when recommendation requires weight selection`() = runTest {
+        val repo = DefaultWorkoutsRepository(
+            workoutProgramDao = FakeWorkoutProgramDao(),
+            workoutSessionDao = FakeWorkoutSessionDao(),
+            sportSessionDao = FakeSportSessionDao(),
+            weeklyScheduleDao = FakeWeeklyScheduleDao(),
+            userProfileDao = FakeUserProfileDao(),
+            profileDetailsDao = FakeProfileDetailsDao(),
+            exerciseCatalogDao = FakeExerciseCatalogDao(),
+            preferencesDataStore = FakePreferencesGateway(),
+            persistenceDispatcher = StandardTestDispatcher(testScheduler),
+        )
+
+        val day = ProgramWorkoutDay(
+            id = "day_empty",
+            dayName = "Грудь",
+            targetMuscleGroups = listOf(MuscleGroup.CHEST),
+            exercises = listOf(
+                ProgramExerciseTemplate(
+                    exerciseId = "barbell_bench_press_flat",
+                    name = "Жим штанги лёжа",
+                    targetMuscle = MuscleGroup.CHEST,
+                    requiredEquipment = EquipmentCategory.BARBELL,
+                    sets = 3,
+                    reps = 10,
+                    targetWeight = 0.0,
+                ),
+            ),
+        )
+        val prog = sampleProgram().copy(workouts = listOf(day))
+
+        val draft = repo.startProgramWorkoutDraftForDate(prog, day, overrideDate = "2026-11-24")
+        val sets = draft.exercises.single().sets
+        assertEquals(3, sets.size)
+        sets.forEach { set ->
+            assertNull(set.weightKg)
+            assertEquals(10, set.reps)
+            assertEquals(true, set.isAutoFilled)
+        }
+    }
+
+    @Test
+    fun `startProgramWorkoutDraftForDate uses deload recommendation directly without recalculating`() = runTest {
+        val sessionDao = FakeWorkoutSessionDao()
+        sessionDao.upsertSession(
+            WorkoutSession(
+                id = "hist_deload",
+                name = "Прошлая",
+                date = "2026-11-20",
+                startTime = "10:00",
+                durationMinutes = 45,
+                exercises = listOf(
+                    WorkoutExercise(
+                        id = "ex_hist",
+                        exerciseId = "barbell_bench_press_flat",
+                        name = "Жим штанги лёжа",
+                        targetMuscle = MuscleGroup.CHEST,
+                        requiredEquipment = EquipmentCategory.BARBELL,
+                        sets = listOf(
+                            ExerciseSet(setNumber = 1, weightKg = 100.0, reps = 10, completed = true),
+                        ),
+                    ),
+                ),
+                status = WorkoutSessionStatus.COMPLETED,
+            ).toEntity(),
+        )
+        val plansGateway = FakeProgramPlansGateway()
+        val deloadPlan = ProgramEnginePlan(
+            programId = "prog_1",
+            programType = ProgramType.HYPERTROPHY,
+            periodization = PeriodizationConfig(
+                type = PeriodizationType.LINEAR,
+                cycleWeeks = 4,
+                currentWeek = 4,
+                deloadEveryWeeks = 4,
+                startDateIso = "2026-11-01",
+            ),
+        )
+        plansGateway.upsertProgramPlan(deloadPlan)
+
+        val repo = DefaultWorkoutsRepository(
+            workoutProgramDao = FakeWorkoutProgramDao(),
+            workoutSessionDao = sessionDao,
+            sportSessionDao = FakeSportSessionDao(),
+            weeklyScheduleDao = FakeWeeklyScheduleDao(),
+            userProfileDao = FakeUserProfileDao(),
+            profileDetailsDao = FakeProfileDetailsDao(),
+            exerciseCatalogDao = FakeExerciseCatalogDao(),
+            preferencesDataStore = FakePreferencesGateway(),
+            persistenceDispatcher = StandardTestDispatcher(testScheduler),
+            programPlansGateway = plansGateway,
+        )
+
+        val day = ProgramWorkoutDay(
+            id = "day_deload",
+            dayName = "Грудь",
+            targetMuscleGroups = listOf(MuscleGroup.CHEST),
+            exercises = listOf(
+                ProgramExerciseTemplate(
+                    exerciseId = "barbell_bench_press_flat",
+                    name = "Жим штанги лёжа",
+                    targetMuscle = MuscleGroup.CHEST,
+                    requiredEquipment = EquipmentCategory.BARBELL,
+                    sets = 4,
+                    reps = 8,
+                    targetWeight = 100.0,
+                ),
+            ),
+        )
+        val prog = sampleProgram().copy(workouts = listOf(day))
+
+        val draft = repo.startProgramWorkoutDraftForDate(prog, day, overrideDate = "2026-11-24")
+        val sets = draft.exercises.single().sets
+        // Deload week reduces sets & intensity directly from ProgressionEngine (less than history 100kg and 4 sets)
+        assertTrue(sets.size < 4)
+        sets.forEach { set ->
+            assertTrue((set.weightKg ?: 0.0) in 1.0..99.0)
+            assertEquals(8, set.reps)
+            assertEquals(true, set.isAutoFilled)
+        }
     }
 }

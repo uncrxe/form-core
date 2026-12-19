@@ -887,48 +887,54 @@ object MuscleLoadEngine {
     }
 
     /**
-     * FORM Core load-based mint scale reusing existing design-system tokens only:
+     * FORM Core muted load-based Mint Accent scale derived strictly from existing design-system tokens:
+     *   - Mint Accent (MintDarkPrimary): #00FFA3 (0, 255, 163)
+     *   - Neutral Gray (textSecondary):  #9CA3AF (156, 163, 175)
+     * Attenuates saturation and lightness so active muscles stay calm and never look neon on #000,
+     * preserving contour contrast and shading across both front and back projections:
      * - 0%: null (renders neutral gray from atlas_master.png)
-     * - 1..60%: mintPrimary (#10B981) ramping alpha 0.22..0.66 (light muted mint -> saturated mint)
-     * - 61..100%: smooth blend mintPrimary (#10B981) -> Mint Accent (#00FFA3), alpha 0.66..0.90
-     * - 101..MUSCLE_COLOR_SATURATION_PERCENT: Mint Accent (#00FFA3), alpha linearly ramping 0.90..0.96
-     * - >MUSCLE_COLOR_SATURATION_PERCENT: saturated identically to the threshold so there are no jumps
+     * - 1..25% (low): alpha 0.25..0.35, low saturation muted mint
+     * - 26..75% (mid): alpha 0.35..0.65, medium saturation muted mint
+     * - 76..MUSCLE_COLOR_SATURATION_PERCENT (high): alpha 0.65..0.80, calm Mint Accent cap
+     * - >MUSCLE_COLOR_SATURATION_PERCENT: identical to threshold (no jumps)
      */
     fun getMuscleColorRgbAlpha(percent: Int): MuscleTintRgba? {
         if (percent <= 0) return null
-        val cappedPercent = min(percent, MUSCLE_COLOR_SATURATION_PERCENT)
-        val t = cappedPercent / 100f
+        val p = min(percent, MUSCLE_COLOR_SATURATION_PERCENT).toFloat()
 
-        val tintR: Int
-        val tintG: Int
-        val tintB: Int
+        val mintWeight: Float
+        val brightness: Float
         val alpha: Float
 
         when {
-            t <= 0.60f -> {
-                tintR = 16
-                tintG = 185
-                tintB = 129
-                alpha = 0.22f + (0.66f - 0.22f) * (t / 0.60f)
+            p <= 25f -> {
+                val k = p / 25f
+                mintWeight = 0.32f + (0.44f - 0.32f) * k
+                brightness = 0.56f + (0.60f - 0.56f) * k
+                alpha = 0.25f + (0.35f - 0.25f) * k
             }
 
-            t <= 1.00f -> {
-                val k = (t - 0.60f) / 0.40f
-                tintR = (16f + (0f - 16f) * k).roundToInt().coerceIn(0, 255)
-                tintG = (185f + (255f - 185f) * k).roundToInt().coerceIn(0, 255)
-                tintB = (129f + (163f - 129f) * k).roundToInt().coerceIn(0, 255)
-                alpha = 0.66f + (0.90f - 0.66f) * k
+            p <= 75f -> {
+                val k = (p - 25f) / 50f
+                mintWeight = 0.44f + (0.64f - 0.44f) * k
+                brightness = 0.60f + (0.68f - 0.60f) * k
+                alpha = 0.35f + (0.65f - 0.35f) * k
             }
 
             else -> {
-                val maxExcess = ((MUSCLE_COLOR_SATURATION_PERCENT - 100) / 100f).coerceAtLeast(0.01f)
-                val k = ((t - 1.00f) / maxExcess).coerceIn(0f, 1f)
-                tintR = 0
-                tintG = 255
-                tintB = 163
-                alpha = 0.90f + (0.96f - 0.90f) * k
+                val span = (MUSCLE_COLOR_SATURATION_PERCENT - 75f).coerceAtLeast(1f)
+                val k = ((p - 75f) / span).coerceIn(0f, 1f)
+                mintWeight = 0.64f + (0.74f - 0.64f) * k
+                brightness = 0.68f + (0.72f - 0.68f) * k
+                alpha = 0.65f + (0.80f - 0.65f) * k
             }
         }
+
+        // Mix Mint Accent (#00FFA3) with neutral gray (#9CA3AF) and reduce lightness to avoid neon glare
+        val neutralWeight = 1f - mintWeight
+        val tintR = ((0f * mintWeight + 156f * neutralWeight) * brightness).roundToInt().coerceIn(0, 255)
+        val tintG = ((255f * mintWeight + 163f * neutralWeight) * brightness).roundToInt().coerceIn(0, 255)
+        val tintB = ((163f * mintWeight + 175f * neutralWeight) * brightness).roundToInt().coerceIn(0, 255)
 
         return MuscleTintRgba(r = tintR, g = tintG, b = tintB, alpha = alpha)
     }

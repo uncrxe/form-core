@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -330,5 +331,138 @@ class ActiveWorkoutPlayerUiTest {
         assertTrue(firstSetAfterDone?.completed == true)
         assertEquals(90, vm.uiState.value.activePlayerState?.restTimer?.totalSeconds)
         composeRule.onNodeWithTag("active_rest_timer_card").assertIsDisplayed()
+    }
+
+    @Test
+    fun pickWeightRecommendation_showsHintAndEmptyWeight_andClearsAutoFillOnInput() {
+        val initialDraft = WorkoutSession(
+            id = "draft_ui_pick",
+            name = "Силовая",
+            date = "2026-11-24",
+            startTime = "10:00",
+            startTimestamp = 1_000_000L,
+            pausedAtTimestamp = 1_060_000L,
+            durationMinutes = 0,
+            exercises = listOf(
+                WorkoutExercise(
+                    id = "ex_pick",
+                    exerciseId = "barbell_bench_press_flat",
+                    name = "Жим штанги лёжа",
+                    targetMuscle = MuscleGroup.CHEST,
+                    requiredEquipment = EquipmentCategory.BARBELL,
+                    restSeconds = 90,
+                    sets = listOf(
+                        ExerciseSet(
+                            setNumber = 1,
+                            weightKg = null,
+                            reps = 10,
+                            completed = false,
+                            isAutoFilled = true,
+                            setId = "s_pick",
+                        ),
+                    ),
+                ),
+            ),
+            status = WorkoutSessionStatus.IN_PROGRESS,
+        )
+        val repo = FakePlayerRepository(initialDraft)
+        val vm = WorkoutsViewModel(
+            repository = repo,
+            savedStateHandle = SavedStateHandle(mapOf("active_player_open" to true)),
+            computeDispatcher = Dispatchers.Unconfined,
+        )
+        activeVm = vm
+
+        composeRule.setContent {
+            FormTheme {
+                ActiveWorkoutPlayerOverlay(
+                    viewModel = vm,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            vm.uiState.value.activePlayerState != null
+        }
+
+        composeRule.onNodeWithTag("workout_ex_0_weight_value").assertTextEquals("")
+        composeRule.onNodeWithTag("workout_ex_0_reps_value").assertTextEquals("10")
+        composeRule.onNodeWithTag("workout_ex_0_weight_hint")
+            .assertIsDisplayed()
+            .assertTextEquals("Подберите вес один раз, он запомнится")
+
+        composeRule.onNodeWithTag("workout_ex_0_weight_value").performTextInput("50")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("workout_ex_0_weight_hint").assertDoesNotExist()
+        val editedPickSet = vm.uiState.value.activePlayerState?.session?.exercises?.first()?.sets?.first()
+        assertEquals(50.0, editedPickSet?.weightKg ?: 0.0, 0.01)
+        assertFalse(editedPickSet?.isAutoFilled == true)
+    }
+
+    @Test
+    fun recommendedValues_clearAutoFillFlagOnOneTapComplete() {
+        val initialDraft = WorkoutSession(
+            id = "draft_ui_rec",
+            name = "Силовая",
+            date = "2026-11-24",
+            startTime = "10:00",
+            startTimestamp = 1_000_000L,
+            pausedAtTimestamp = 1_060_000L,
+            durationMinutes = 0,
+            exercises = listOf(
+                WorkoutExercise(
+                    id = "ex_rec",
+                    exerciseId = "barbell_row_bent_over",
+                    name = "Тяга штанги в наклоне",
+                    targetMuscle = MuscleGroup.LATS,
+                    requiredEquipment = EquipmentCategory.BARBELL,
+                    restSeconds = 90,
+                    sets = listOf(
+                        ExerciseSet(
+                            setNumber = 1,
+                            weightKg = 55.0,
+                            reps = 10,
+                            completed = false,
+                            isAutoFilled = true,
+                            setId = "s_rec",
+                        ),
+                    ),
+                ),
+            ),
+            status = WorkoutSessionStatus.IN_PROGRESS,
+        )
+        val repo = FakePlayerRepository(initialDraft)
+        val vm = WorkoutsViewModel(
+            repository = repo,
+            savedStateHandle = SavedStateHandle(mapOf("active_player_open" to true)),
+            computeDispatcher = Dispatchers.Unconfined,
+        )
+        activeVm = vm
+
+        composeRule.setContent {
+            FormTheme {
+                ActiveWorkoutPlayerOverlay(
+                    viewModel = vm,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            vm.uiState.value.activePlayerState != null
+        }
+
+        composeRule.onNodeWithTag("workout_ex_0_weight_value").assertTextEquals("55")
+        composeRule.onNodeWithTag("workout_ex_0_reps_value").assertTextEquals("10")
+        composeRule.onNodeWithTag("workout_ex_0_weight_hint").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("workout_ex_0_complete_active_set").performClick()
+        composeRule.waitForIdle()
+
+        val confirmedRecSet = vm.uiState.value.activePlayerState?.session?.exercises?.first()?.sets?.first()
+        assertTrue(confirmedRecSet?.completed == true)
+        assertFalse(confirmedRecSet?.isAutoFilled == true)
     }
 }

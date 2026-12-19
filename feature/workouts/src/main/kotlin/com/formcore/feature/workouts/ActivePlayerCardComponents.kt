@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -68,6 +69,7 @@ internal fun WeightProgressTile(
     progressFraction: Float,
     clickable: Boolean,
     onClick: () -> Unit,
+    valueColor: Color = FormTheme.colors.textPrimary,
 ) {
     val colors = FormTheme.colors
     val effectiveReduced = rememberEffectiveReducedMotion()
@@ -123,7 +125,7 @@ internal fun WeightProgressTile(
             ) {
                 Text(
                     text = weightText,
-                    color = colors.textPrimary,
+                    color = valueColor,
                     style = TabularMetricStyle.copy(
                         fontSize = if (weightText.length >= 4) 16.sp else 20.sp,
                         fontWeight = FontWeight.Black,
@@ -315,6 +317,7 @@ internal fun InlineNumericStepperField(
     valueTag: String = "",
     decrementDescription: String = "Уменьшить",
     incrementDescription: String = "Увеличить",
+    valueColor: Color = FormTheme.colors.textPrimary,
 ) {
     val colors = FormTheme.colors
     val containerShape = RoundedCornerShape(ActivePlayerTokens.stepperGroupCornerRadius)
@@ -324,7 +327,7 @@ internal fun InlineNumericStepperField(
         fontFamily = FontFamily.Monospace,
         fontSize = 18.sp,
         fontWeight = FontWeight.Bold,
-        color = colors.textPrimary,
+        color = valueColor,
         textAlign = TextAlign.Center,
     )
 

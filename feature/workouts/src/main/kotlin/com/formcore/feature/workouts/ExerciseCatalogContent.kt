@@ -23,9 +23,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -61,7 +63,6 @@ import com.formcore.core.designsystem.formBottomNavContentPadding
 import com.formcore.core.designsystem.isOff
 import com.formcore.core.designsystem.pressScale
 import com.formcore.core.designsystem.preventParentHorizontalSwipe
-import com.formcore.core.designsystem.staggeredAppear
 import com.formcore.core.domain.MuscleNormalizer
 import com.formcore.core.model.EQUIPMENT_OPTIONS_CONFIG
 import com.formcore.core.model.ExerciseCategoryKey
@@ -85,19 +86,20 @@ internal fun ExerciseCatalogContent(
     onOpenCreateCustom: () -> Unit,
     onEditCustomExercise: (ExerciseLibraryItem) -> Unit,
     onDeleteCustomExercise: (String) -> Unit,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val colors = FormTheme.colors
     val animationMode = LocalAnimationMode.current
     val filter = state.catalogFilter
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = formBottomNavContentPadding()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(key = "catalog_controls", contentType = "catalog_controls") {
             Column(
-                modifier = Modifier.animateItem(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 OutlinedTextField(
@@ -253,13 +255,13 @@ internal fun ExerciseCatalogContent(
                     visible = filter.showAdvancedFilters,
                     enter = when {
                         animationMode.isOff -> EnterTransition.None
-                        !animationMode.allowsFullMotion -> fadeIn(FormMotion.enterTween(140))
-                        else -> fadeIn(FormMotion.enterTween(FormMotion.DURATION_FAST_MS)) + expandVertically()
+                        !animationMode.allowsFullMotion -> fadeIn(FormMotion.SpringStandard)
+                        else -> fadeIn(FormMotion.SpringStandard) + expandVertically(FormMotion.SpringStandardIntSize)
                     },
                     exit = when {
                         animationMode.isOff -> ExitTransition.None
-                        !animationMode.allowsFullMotion -> fadeOut(FormMotion.exitTween(110))
-                        else -> fadeOut(FormMotion.exitTween(120)) + shrinkVertically()
+                        !animationMode.allowsFullMotion -> fadeOut(FormMotion.SpringStandard)
+                        else -> fadeOut(FormMotion.SpringStandard) + shrinkVertically(FormMotion.SpringStandardIntSize)
                     },
                 ) {
                     CatalogAdvancedFiltersPanel(
@@ -284,7 +286,6 @@ internal fun ExerciseCatalogContent(
             item(key = "catalog_empty", contentType = "catalog_empty") {
                 FormSurfaceCard(
                     contentPadding = 20.dp,
-                    modifier = Modifier.animateItem(),
                 ) {
                     Text(
                         text = "Ничего не найдено",
@@ -313,7 +314,7 @@ internal fun ExerciseCatalogContent(
                 items = state.filteredCatalogExercises,
                 key = { _, it -> it.id },
                 contentType = { _, _ -> "catalog_exercise" },
-            ) { index, item ->
+            ) { _, item ->
                 val isFavorite = item.id in state.favoriteExerciseIds
                 val isExpanded = item.id == state.expandedExerciseId
                 CatalogExerciseCard(
@@ -324,9 +325,11 @@ internal fun ExerciseCatalogContent(
                     onToggleFavorite = { onToggleFavorite(item.id) },
                     onEditCustom = { onEditCustomExercise(item) },
                     onDeleteCustom = { onDeleteCustomExercise(item.id) },
-                    modifier = Modifier
-                        .animateItem()
-                        .staggeredAppear(index = index, key = "cat_${item.id}"),
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = FormMotion.SpringStandard,
+                        placementSpec = FormMotion.SpringStandardIntOffset,
+                        fadeOutSpec = FormMotion.SpringStandard,
+                    ),
                 )
             }
         }
@@ -554,13 +557,13 @@ private fun CatalogExerciseCard(
             visible = isExpanded,
             enter = when {
                 animationMode.isOff -> EnterTransition.None
-                !animationMode.allowsFullMotion -> fadeIn(FormMotion.enterTween(140))
-                else -> fadeIn(FormMotion.enterTween(FormMotion.DURATION_FAST_MS)) + expandVertically()
+                !animationMode.allowsFullMotion -> fadeIn(FormMotion.SpringStandard)
+                else -> fadeIn(FormMotion.SpringStandard) + expandVertically(FormMotion.SpringStandardIntSize)
             },
             exit = when {
                 animationMode.isOff -> ExitTransition.None
-                !animationMode.allowsFullMotion -> fadeOut(FormMotion.exitTween(110))
-                else -> fadeOut(FormMotion.exitTween(120)) + shrinkVertically()
+                !animationMode.allowsFullMotion -> fadeOut(FormMotion.SpringStandard)
+                else -> fadeOut(FormMotion.SpringStandard) + shrinkVertically(FormMotion.SpringStandardIntSize)
             },
         ) {
             Column(

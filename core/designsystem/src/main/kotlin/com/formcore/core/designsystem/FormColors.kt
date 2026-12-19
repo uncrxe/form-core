@@ -86,23 +86,28 @@ private fun formAnatomyColors(
     emeraldActionBg: Color,
     emeraldActionBorder: Color,
 ): FormAnatomyColors {
-    val emeraldPrimary = if (darkTheme) EmeraldDarkPrimary else EmeraldLightPrimary
     val mintAccent = if (darkTheme) MintDarkPrimary else MintLightPrimary
     val maxBarBrush = Brush.horizontalGradient(
-        colors = listOf(emeraldPrimary, if (darkTheme) EmeraldSoft else mintAccent, mintAccent),
+        colors = listOf(
+            mintAccent.copy(alpha = 0.56f),
+            mintAccent.copy(alpha = 0.68f),
+            mintAccent.copy(alpha = 0.80f),
+        ),
     )
 
     return if (darkTheme) {
-        // Reuses existing FORM Core dark tokens only:
+        // Reuses existing FORM Core dark tokens only — Mint Accent (#00FFA3) with muted alpha:
         // REST/NEUTRAL -> textSecondary (#9CA3AF), inspectorNeutralBg, inspectorNeutralBorder, borderElevated
-        // LIGHT -> mintPrimary (#10B981) / mintSoft (#34D399) at softer opacity
-        // MODERATE/OPTIMAL -> mintPrimary (#10B981) / mintSoft (#34D399), inspectorCompleted*/sportAction*/activeMintPillBg
-        // HIGH/MAX/OVERLOAD -> Mint Accent (#00FFA3), navActivePill (#2200FFA3), mintAccent glow border
-        val lightMintText = EmeraldSoft.copy(alpha = 0.72f)
-        val mediumPillBg = emeraldPrimary.copy(alpha = 0.14f)
-        val mediumGlowBorder = emeraldPrimary.copy(alpha = 0.36f)
+        // LIGHT -> Mint Accent at soft alpha (0.30f bar / 0.62f text)
+        // MODERATE/OPTIMAL -> Mint Accent at medium alpha (0.50f..0.62f bar / 0.72f..0.80f text)
+        // HIGH/MAX/OVERLOAD -> Mint Accent capped at calm ~0.80f opacity (zero neon glare on #000)
+        val lightMintText = mintAccent.copy(alpha = 0.62f)
+        val medMintText = mintAccent.copy(alpha = 0.76f)
+        val highMintText = mintAccent.copy(alpha = 0.85f)
+        val mediumPillBg = mintAccent.copy(alpha = 0.12f)
+        val mediumGlowBorder = mintAccent.copy(alpha = 0.28f)
         val highPillBg = mintAccent.copy(alpha = 0.15f)
-        val highGlowBorder = mintAccent.copy(alpha = 0.36f)
+        val highGlowBorder = mintAccent.copy(alpha = 0.34f)
 
         FormAnatomyColors(
             loadByLevel = mapOf(
@@ -114,36 +119,36 @@ private fun formAnatomyColors(
                 ),
                 MuscleLoadLevel.LIGHT to AnatomyLoadColorSpec(
                     textColor = lightMintText,
-                    barBrush = SolidColor(emeraldPrimary.copy(alpha = 0.55f)),
+                    barBrush = SolidColor(mintAccent.copy(alpha = 0.30f)),
                     badgeBorder = emeraldCompletedBorder,
                     badgeBg = emeraldCompletedBg,
                 ),
                 MuscleLoadLevel.MODERATE to AnatomyLoadColorSpec(
-                    textColor = emeraldPrimary,
-                    barBrush = SolidColor(emeraldPrimary),
+                    textColor = medMintText,
+                    barBrush = SolidColor(mintAccent.copy(alpha = 0.52f)),
                     badgeBorder = emeraldActionBorder,
                     badgeBg = emeraldActionBg,
                 ),
                 MuscleLoadLevel.OPTIMAL to AnatomyLoadColorSpec(
-                    textColor = EmeraldSoft,
-                    barBrush = SolidColor(EmeraldSoft),
+                    textColor = medMintText,
+                    barBrush = SolidColor(mintAccent.copy(alpha = 0.62f)),
                     badgeBorder = mediumGlowBorder,
                     badgeBg = mediumPillBg,
                 ),
                 MuscleLoadLevel.HIGH to AnatomyLoadColorSpec(
-                    textColor = mintAccent,
-                    barBrush = SolidColor(mintAccent.copy(alpha = 0.88f)),
+                    textColor = highMintText,
+                    barBrush = SolidColor(mintAccent.copy(alpha = 0.72f)),
                     badgeBorder = highGlowBorder,
                     badgeBg = highPillBg,
                 ),
                 MuscleLoadLevel.MAXIMUM to AnatomyLoadColorSpec(
-                    textColor = mintAccent,
+                    textColor = highMintText,
                     barBrush = maxBarBrush,
                     badgeBorder = highGlowBorder,
                     badgeBg = highPillBg,
                 ),
                 MuscleLoadLevel.OVERLOAD to AnatomyLoadColorSpec(
-                    textColor = mintAccent,
+                    textColor = highMintText,
                     barBrush = maxBarBrush,
                     badgeBorder = highGlowBorder,
                     badgeBg = highPillBg,
@@ -156,22 +161,22 @@ private fun formAnatomyColors(
                     borderColor = inspectorNeutralBorder,
                 ),
                 MuscleStateTone.MINT to AnatomyToneBadgeColors(
-                    textColor = emeraldPrimary,
+                    textColor = medMintText,
                     bgColor = emeraldActionBg,
                     borderColor = emeraldActionBorder,
                 ),
                 MuscleStateTone.POSITIVE to AnatomyToneBadgeColors(
-                    textColor = mintAccent,
+                    textColor = highMintText,
                     bgColor = highPillBg,
                     borderColor = highGlowBorder,
                 ),
                 MuscleStateTone.AMBER to AnatomyToneBadgeColors(
-                    textColor = EmeraldSoft,
+                    textColor = medMintText,
                     bgColor = mediumPillBg,
                     borderColor = mediumGlowBorder,
                 ),
                 MuscleStateTone.ORANGE to AnatomyToneBadgeColors(
-                    textColor = emeraldPrimary,
+                    textColor = lightMintText,
                     bgColor = emeraldActionBg,
                     borderColor = emeraldActionBorder,
                 ),
@@ -183,26 +188,23 @@ private fun formAnatomyColors(
             ),
             legendGradientColors = listOf(
                 textSecondary,
-                emeraldPrimary,
-                EmeraldSoft,
-                mintAccent,
+                mintAccent.copy(alpha = 0.30f),
+                mintAccent.copy(alpha = 0.56f),
+                mintAccent.copy(alpha = 0.80f),
             ),
             legendMinLabelColor = textSecondary,
-            legendMaxLabelColor = mintAccent,
+            legendMaxLabelColor = highMintText,
             untrainedColor = textSecondary,
             isDarkTheme = true,
         )
     } else {
-        // Reuses existing FORM Core light tokens only:
-        // REST/NEUTRAL -> textSecondary (#475569), textMuted (#64748B), inspectorNeutralBg, inspectorNeutralBorder, borderSubtle
-        // LIGHT/MOD/OPTIMAL -> emeraldPrimary (#059669) with existing alpha formulas (0.12f bg / 0.35f border)
-        // HIGH/MAX/OVERLOAD -> Mint Accent (#00A86B) with existing alpha formulas (0.14f bg / 0.45f border)
-        val lightMintBg = emeraldPrimary.copy(alpha = 0.08f)
-        val lightMintBorder = emeraldPrimary.copy(alpha = 0.25f)
-        val medMintBg = emeraldPrimary.copy(alpha = 0.12f)
-        val medMintBorder = emeraldPrimary.copy(alpha = 0.35f)
-        val highMintBg = mintAccent.copy(alpha = 0.14f)
-        val highMintBorder = mintAccent.copy(alpha = 0.45f)
+        // Reuses existing FORM Core light tokens only — Mint Accent (#00A86B) with calm alpha:
+        val lightMintBg = mintAccent.copy(alpha = 0.08f)
+        val lightMintBorder = mintAccent.copy(alpha = 0.22f)
+        val medMintBg = mintAccent.copy(alpha = 0.12f)
+        val medMintBorder = mintAccent.copy(alpha = 0.30f)
+        val highMintBg = mintAccent.copy(alpha = 0.15f)
+        val highMintBorder = mintAccent.copy(alpha = 0.38f)
 
         FormAnatomyColors(
             loadByLevel = mapOf(
@@ -214,36 +216,36 @@ private fun formAnatomyColors(
                 ),
                 MuscleLoadLevel.LIGHT to AnatomyLoadColorSpec(
                     textColor = textMuted,
-                    barBrush = SolidColor(emeraldPrimary.copy(alpha = 0.45f)),
+                    barBrush = SolidColor(mintAccent.copy(alpha = 0.30f)),
                     badgeBorder = lightMintBorder,
                     badgeBg = lightMintBg,
                 ),
                 MuscleLoadLevel.MODERATE to AnatomyLoadColorSpec(
-                    textColor = emeraldPrimary,
-                    barBrush = SolidColor(emeraldPrimary.copy(alpha = 0.78f)),
+                    textColor = mintAccent.copy(alpha = 0.80f),
+                    barBrush = SolidColor(mintAccent.copy(alpha = 0.52f)),
                     badgeBorder = medMintBorder,
                     badgeBg = medMintBg,
                 ),
                 MuscleLoadLevel.OPTIMAL to AnatomyLoadColorSpec(
-                    textColor = emeraldPrimary,
-                    barBrush = SolidColor(emeraldPrimary),
+                    textColor = mintAccent.copy(alpha = 0.86f),
+                    barBrush = SolidColor(mintAccent.copy(alpha = 0.62f)),
                     badgeBorder = medMintBorder,
                     badgeBg = medMintBg,
                 ),
                 MuscleLoadLevel.HIGH to AnatomyLoadColorSpec(
-                    textColor = mintAccent,
-                    barBrush = SolidColor(mintAccent),
+                    textColor = mintAccent.copy(alpha = 0.90f),
+                    barBrush = SolidColor(mintAccent.copy(alpha = 0.72f)),
                     badgeBorder = highMintBorder,
                     badgeBg = highMintBg,
                 ),
                 MuscleLoadLevel.MAXIMUM to AnatomyLoadColorSpec(
-                    textColor = mintAccent,
+                    textColor = mintAccent.copy(alpha = 0.90f),
                     barBrush = maxBarBrush,
                     badgeBorder = highMintBorder,
                     badgeBg = highMintBg,
                 ),
                 MuscleLoadLevel.OVERLOAD to AnatomyLoadColorSpec(
-                    textColor = mintAccent,
+                    textColor = mintAccent.copy(alpha = 0.90f),
                     barBrush = maxBarBrush,
                     badgeBorder = highMintBorder,
                     badgeBg = highMintBg,
@@ -256,22 +258,22 @@ private fun formAnatomyColors(
                     borderColor = inspectorNeutralBorder,
                 ),
                 MuscleStateTone.MINT to AnatomyToneBadgeColors(
-                    textColor = emeraldPrimary,
+                    textColor = mintAccent.copy(alpha = 0.85f),
                     bgColor = medMintBg,
                     borderColor = medMintBorder,
                 ),
                 MuscleStateTone.POSITIVE to AnatomyToneBadgeColors(
-                    textColor = mintAccent,
+                    textColor = mintAccent.copy(alpha = 0.90f),
                     bgColor = highMintBg,
                     borderColor = highMintBorder,
                 ),
                 MuscleStateTone.AMBER to AnatomyToneBadgeColors(
-                    textColor = emeraldPrimary,
+                    textColor = mintAccent.copy(alpha = 0.82f),
                     bgColor = medMintBg,
                     borderColor = medMintBorder,
                 ),
                 MuscleStateTone.ORANGE to AnatomyToneBadgeColors(
-                    textColor = emeraldPrimary,
+                    textColor = mintAccent.copy(alpha = 0.78f),
                     bgColor = lightMintBg,
                     borderColor = lightMintBorder,
                 ),
@@ -283,12 +285,12 @@ private fun formAnatomyColors(
             ),
             legendGradientColors = listOf(
                 textMuted,
-                emeraldPrimary.copy(alpha = 0.60f),
-                emeraldPrimary,
-                mintAccent,
+                mintAccent.copy(alpha = 0.30f),
+                mintAccent.copy(alpha = 0.56f),
+                mintAccent.copy(alpha = 0.80f),
             ),
             legendMinLabelColor = textSecondary,
-            legendMaxLabelColor = mintAccent,
+            legendMaxLabelColor = mintAccent.copy(alpha = 0.88f),
             untrainedColor = textSecondary,
             isDarkTheme = false,
         )
@@ -303,10 +305,10 @@ private val DefaultDarkAnatomyColors: FormAnatomyColors = formAnatomyColors(
     borderElevated = Color(0xFF26353A),
     inspectorNeutralBg = Color(0xFF141D20),
     inspectorNeutralBorder = Color(0xFF253236),
-    emeraldCompletedBg = Color(0xFF13201C),
-    emeraldCompletedBorder = Color(0xFF243D32),
-    emeraldActionBg = Color(0xFF132820),
-    emeraldActionBorder = Color(0xFF234D3B),
+    emeraldCompletedBg = MintDarkPrimary.copy(alpha = 0.08f),
+    emeraldCompletedBorder = MintDarkPrimary.copy(alpha = 0.20f),
+    emeraldActionBg = MintDarkPrimary.copy(alpha = 0.11f),
+    emeraldActionBorder = MintDarkPrimary.copy(alpha = 0.25f),
 )
 
 private val DefaultLightAnatomyColors: FormAnatomyColors = formAnatomyColors(
@@ -317,10 +319,10 @@ private val DefaultLightAnatomyColors: FormAnatomyColors = formAnatomyColors(
     borderElevated = Color(0xFFC2D4CE),
     inspectorNeutralBg = Color(0xFFEFF4F2),
     inspectorNeutralBorder = Color(0xFFCBD8D3),
-    emeraldCompletedBg = EmeraldLightPrimary.copy(alpha = 0.12f),
-    emeraldCompletedBorder = EmeraldLightPrimary.copy(alpha = 0.35f),
-    emeraldActionBg = EmeraldLightPrimary.copy(alpha = 0.12f),
-    emeraldActionBorder = EmeraldLightPrimary.copy(alpha = 0.35f),
+    emeraldCompletedBg = MintLightPrimary.copy(alpha = 0.10f),
+    emeraldCompletedBorder = MintLightPrimary.copy(alpha = 0.26f),
+    emeraldActionBg = MintLightPrimary.copy(alpha = 0.10f),
+    emeraldActionBorder = MintLightPrimary.copy(alpha = 0.26f),
 )
 
 private fun formAnatomyColors(darkTheme: Boolean): FormAnatomyColors =

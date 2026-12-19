@@ -223,6 +223,8 @@ internal fun ActiveWorkoutExerciseCard(
     }
     val isSkipped = exercise.skipped == true
     val allSetsCompleted = totalSetsCount > 0 && completedSetsCount == totalSetsCount
+    val isAutoFilled = activeSet?.isAutoFilled == true
+    val activeValueColor = if (isAutoFilled) colors.textSecondary else colors.textPrimary
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -422,6 +424,7 @@ internal fun ActiveWorkoutExerciseCard(
                                 weightFocusRequester.requestFocus()
                             }
                         },
+                        valueColor = activeValueColor,
                     )
 
                     // Middle Column: Title, Muscle Chip, Sets x Reps, Difficulty
@@ -471,7 +474,7 @@ internal fun ActiveWorkoutExerciseCard(
 
                         Text(
                             text = "$totalSetsCount  x  $repsSummaryText",
-                            color = colors.textPrimary,
+                            color = activeValueColor,
                             style = TabularMetricStyle.copy(
                                 fontSize = 24.sp,
                                 fontWeight = FontWeight.Black,
@@ -604,8 +607,18 @@ internal fun ActiveWorkoutExerciseCard(
                             valueTag = "workout_ex_${exerciseIndex}_weight_value",
                             decrementDescription = "Уменьшить вес",
                             incrementDescription = "Увеличить вес",
+                            valueColor = activeValueColor,
                             modifier = Modifier.fillMaxWidth(),
                         )
+                        if (!bwOnly && !exercise.isBodyweight && activeSetIdx >= 0 && !hasWeightValue && weightInputText.isEmpty()) {
+                            Text(
+                                text = "Подберите вес один раз, он запомнится",
+                                color = colors.textSecondary,
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                                modifier = Modifier.testTag("workout_ex_${exerciseIndex}_weight_hint"),
+                            )
+                        }
                     }
 
                     // Reps inline numeric input + direct "+" add set button
@@ -661,6 +674,7 @@ internal fun ActiveWorkoutExerciseCard(
                                 valueTag = "workout_ex_${exerciseIndex}_reps_value",
                                 decrementDescription = "Уменьшить повторения",
                                 incrementDescription = "Увеличить повторения",
+                                valueColor = activeValueColor,
                                 modifier = Modifier.weight(1f),
                             )
 
