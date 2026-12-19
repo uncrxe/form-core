@@ -3,7 +3,7 @@ package com.formcore.feature.anatomy
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -71,12 +71,14 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.formcore.core.designsystem.FormCompactDialog
+import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.formBottomNavContentPadding
 import com.formcore.core.designsystem.formScreenInsets
 import com.formcore.core.designsystem.miuixOverscroll
+import com.formcore.core.designsystem.rememberEffectiveReducedMotion
 import com.formcore.core.model.MusclePeriod
 import kotlin.math.abs
 
@@ -88,6 +90,7 @@ fun AnatomyScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     val colors = FormTheme.colors
+    val effectiveReduced = rememberEffectiveReducedMotion(state.isMotionReduced)
     val density = LocalDensity.current
     val listState = rememberLazyListState()
     var cachedMapping by remember { mutableStateOf<AtlasMappingData?>(null) }
@@ -142,7 +145,7 @@ fun AnatomyScreen(
 
         val isAtlasVisible = listState.layoutInfo.visibleItemsInfo.any { it.key == "anatomy_atlas" }
         if (!isAtlasVisible) {
-            if (state.isMotionReduced) {
+            if (effectiveReduced) {
                 listState.scrollToItem(1)
             } else {
                 listState.animateScrollToItem(1)
@@ -157,12 +160,12 @@ fun AnatomyScreen(
             val expectedSummaryBottom = atlasBottomInRoot + itemSpacingPx + selectedSummaryHeightPx
             val scrollDelta = expectedSummaryBottom - safeBottom
             if (scrollDelta > 2f) {
-                if (state.isMotionReduced) {
+                if (effectiveReduced) {
                     listState.scrollBy(scrollDelta)
                 } else {
                     listState.animateScrollBy(
                         value = scrollDelta,
-                        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                        animationSpec = tween(durationMillis = 280, easing = FormMotion.EaseInOut),
                     )
                 }
             }
@@ -253,6 +256,7 @@ fun AnatomyScreen(
             // Period Selector Bar: Сессия / 7 дней / 30 дней / Всё время
             PeriodSegmentedSelector(
                 selectedPeriod = state.period,
+                isMotionReduced = effectiveReduced,
                 onSelectPeriod = viewModel::onSelectPeriod,
             )
         }
@@ -298,17 +302,17 @@ fun AnatomyScreen(
     val selectedNonTopSection: @Composable () -> Unit = {
         AnimatedVisibility(
             visible = selectedNonTopMuscle != null,
-            enter = if (state.isMotionReduced) {
+            enter = if (effectiveReduced) {
                 EnterTransition.None
             } else {
-                fadeIn(tween(260, easing = FastOutSlowInEasing)) +
-                    expandVertically(tween(280, easing = FastOutSlowInEasing))
+                fadeIn(tween(260, easing = FormMotion.EaseInOut)) +
+                    expandVertically(tween(280, easing = FormMotion.EaseInOut))
             },
-            exit = if (state.isMotionReduced) {
+            exit = if (effectiveReduced) {
                 ExitTransition.None
             } else {
-                fadeOut(tween(220, easing = FastOutSlowInEasing)) +
-                    shrinkVertically(tween(260, easing = FastOutSlowInEasing))
+                fadeOut(tween(220, easing = FormMotion.EaseInOut)) +
+                    shrinkVertically(tween(260, easing = FormMotion.EaseInOut))
             },
         ) {
             lastNonTopMuscle?.let { muscle ->
@@ -507,9 +511,15 @@ fun AnatomyScreen(
 @Composable
 private fun PeriodSegmentedSelector(
     selectedPeriod: MusclePeriod,
+    isMotionReduced: Boolean,
     onSelectPeriod: (MusclePeriod) -> Unit,
 ) {
     val colors = FormTheme.colors
+    val effectiveReduced = rememberEffectiveReducedMotion(isMotionReduced)
+    val colorAnimSpec = FormMotion.easeInOutTween<Color>(
+        reducedMotion = effectiveReduced,
+        durationMs = 260,
+    )
     val periods = remember {
         listOf(
             MusclePeriod.SESSION to "Сессия",
@@ -534,6 +544,21 @@ private fun PeriodSegmentedSelector(
         ) {
             periods.forEach { (period, label) ->
                 val isSelected = selectedPeriod == period
+                val pillBg by animateColorAsState(
+                    targetValue = if (isSelected) colors.navActivePill else Color.Transparent,
+                    animationSpec = colorAnimSpec,
+                    label = "periodPillBg_$period",
+                )
+                val pillBorder by animateColorAsState(
+                    targetValue = if (isSelected) colors.mintGlowBorder else Color.Transparent,
+                    animationSpec = colorAnimSpec,
+                    label = "periodPillBorder_$period",
+                )
+                val pillText by animateColorAsState(
+                    targetValue = if (isSelected) colors.mintPrimary else colors.textSecondary,
+                    animationSpec = colorAnimSpec,
+                    label = "periodPillText_$period",
+                )
                 Surface(
                     modifier = Modifier
                         .weight(1f)
@@ -542,8 +567,8 @@ private fun PeriodSegmentedSelector(
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { onSelectPeriod(period) },
                     shape = RoundedCornerShape(10.dp),
-                    color = if (isSelected) colors.navActivePill else Color.Transparent,
-                    border = if (isSelected) BorderStroke(1.dp, colors.mintGlowBorder) else null,
+                    color = pillBg,
+                    border = BorderStroke(1.dp, pillBorder),
                 ) {
                     Box(
                         modifier = Modifier
@@ -553,7 +578,7 @@ private fun PeriodSegmentedSelector(
                     ) {
                         Text(
                             text = label,
-                            color = if (isSelected) colors.mintPrimary else colors.textSecondary,
+                            color = pillText,
                             fontSize = 11.sp,
                             lineHeight = 14.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
@@ -576,6 +601,7 @@ private fun PeriodSegmentedSelectorPreview() {
         Box(modifier = Modifier.padding(12.dp)) {
             PeriodSegmentedSelector(
                 selectedPeriod = MusclePeriod.DAYS_7,
+                isMotionReduced = false,
                 onSelectPeriod = {},
             )
         }

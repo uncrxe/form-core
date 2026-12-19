@@ -3,7 +3,7 @@ package com.formcore.feature.anatomy
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -57,6 +58,7 @@ import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.TabularMetricStyle
+import com.formcore.core.designsystem.rememberEffectiveReducedMotion
 import kotlin.math.roundToInt
 
 @Composable
@@ -70,6 +72,7 @@ internal fun TopMusclesSection(
     onToggleDetailsExpanded: () -> Unit,
     onSelectedSummaryHeightMeasured: (Float) -> Unit,
 ) {
+    val effectiveReduced = rememberEffectiveReducedMotion(isMotionReduced)
     when {
         topMuscles.isEmpty() -> {
             FormInlineEmptyState(
@@ -99,24 +102,24 @@ internal fun TopMusclesSection(
                 )
                 AnimatedVisibility(
                     visible = isSelected,
-                    enter = if (isMotionReduced) {
+                    enter = if (effectiveReduced) {
                         EnterTransition.None
                     } else {
-                        fadeIn(tween(260, easing = FastOutSlowInEasing)) +
-                            expandVertically(tween(280, easing = FastOutSlowInEasing))
+                        fadeIn(tween(260, easing = FormMotion.EaseInOut)) +
+                            expandVertically(tween(280, easing = FormMotion.EaseInOut))
                     },
-                    exit = if (isMotionReduced) {
+                    exit = if (effectiveReduced) {
                         ExitTransition.None
                     } else {
-                        fadeOut(tween(200, easing = FastOutSlowInEasing)) +
-                            shrinkVertically(tween(260, easing = FastOutSlowInEasing))
+                        fadeOut(tween(200, easing = FormMotion.EaseInOut)) +
+                            shrinkVertically(tween(260, easing = FormMotion.EaseInOut))
                     },
                 ) {
                     MuscleDetailsBody(
                         muscle = single,
                         periodBadge = periodBadge,
                         isDetailsExpanded = isDetailsExpanded,
-                        isMotionReduced = isMotionReduced,
+                        isMotionReduced = effectiveReduced,
                         onToggleExpand = onToggleDetailsExpanded,
                     )
                 }
@@ -134,10 +137,10 @@ internal fun TopMusclesSection(
             if (selectedIndex == 0) lastSelectedTopMuscle = leftMuscle
             if (selectedIndex == 1) lastSelectedTopMuscle = rightMuscle
 
-            val animSpec = if (isMotionReduced) {
+            val animSpec = if (effectiveReduced) {
                 snap()
             } else {
-                tween<Float>(durationMillis = 280, easing = FastOutSlowInEasing)
+                tween<Float>(durationMillis = FormMotion.DURATION_PROJECTION_SWITCH_MS, easing = FormMotion.EaseInOut)
             }
             val leftProgress by animateFloatAsState(
                 targetValue = if (selectedIndex == 0) 1f else 0f,
@@ -254,17 +257,17 @@ internal fun TopMusclesSection(
 
                 AnimatedVisibility(
                     visible = selectedIndex != -1,
-                    enter = if (isMotionReduced) {
+                    enter = if (effectiveReduced) {
                         EnterTransition.None
                     } else {
-                        fadeIn(tween(260, easing = FastOutSlowInEasing)) +
-                            expandVertically(tween(280, easing = FastOutSlowInEasing))
+                        fadeIn(tween(260, easing = FormMotion.EaseInOut)) +
+                            expandVertically(tween(280, easing = FormMotion.EaseInOut))
                     },
-                    exit = if (isMotionReduced) {
+                    exit = if (effectiveReduced) {
                         ExitTransition.None
                     } else {
-                        fadeOut(tween(200, easing = FastOutSlowInEasing)) +
-                            shrinkVertically(tween(260, easing = FastOutSlowInEasing))
+                        fadeOut(tween(200, easing = FormMotion.EaseInOut)) +
+                            shrinkVertically(tween(260, easing = FormMotion.EaseInOut))
                     },
                 ) {
                     lastSelectedTopMuscle?.let { muscle ->
@@ -272,7 +275,7 @@ internal fun TopMusclesSection(
                             muscle = muscle,
                             periodBadge = periodBadge,
                             isDetailsExpanded = isDetailsExpanded,
-                            isMotionReduced = isMotionReduced,
+                            isMotionReduced = effectiveReduced,
                             onToggleExpand = onToggleDetailsExpanded,
                         )
                     }
@@ -292,13 +295,56 @@ internal fun TopMuscleCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = FormTheme.colors
+    val effectiveReduced = rememberEffectiveReducedMotion(isMotionReduced)
     val loadColors = colors.anatomy.loadColorsFor(muscle.loadLevel)
     val toneColors = colors.anatomy.loadBadgeColorsFor(muscle.percent)
+    val colorAnimSpec = FormMotion.easeInOutTween<androidx.compose.ui.graphics.Color>(
+        reducedMotion = effectiveReduced,
+        durationMs = FormMotion.DURATION_MUSCLE_COLOR_MS,
+    )
+    val animatedCardBg by animateColorAsState(
+        targetValue = if (isSelected) colors.navActivePill else colors.surfaceCard,
+        animationSpec = colorAnimSpec,
+        label = "topCardBg",
+    )
+    val animatedCardBorder by animateColorAsState(
+        targetValue = if (isSelected) colors.mintGlowBorder else colors.borderSubtle,
+        animationSpec = colorAnimSpec,
+        label = "topCardBorder",
+    )
+    val animatedTitleColor by animateColorAsState(
+        targetValue = if (isSelected) colors.mintPrimary else colors.textPrimary,
+        animationSpec = colorAnimSpec,
+        label = "topCardTitle",
+    )
+    val animatedBadgeBg by animateColorAsState(
+        targetValue = loadColors.badgeBg,
+        animationSpec = colorAnimSpec,
+        label = "topBadgeBg",
+    )
+    val animatedBadgeBorder by animateColorAsState(
+        targetValue = loadColors.badgeBorder,
+        animationSpec = colorAnimSpec,
+        label = "topBadgeBorder",
+    )
+    val animatedBadgeText by animateColorAsState(
+        targetValue = loadColors.textColor,
+        animationSpec = colorAnimSpec,
+        label = "topBadgeText",
+    )
+    val animatedToneText by animateColorAsState(
+        targetValue = toneColors.textColor,
+        animationSpec = colorAnimSpec,
+        label = "topToneText",
+    )
     val progress by animateFloatAsState(
         targetValue = (muscle.percent.coerceIn(0, 100).let {
             if (muscle.percent > 0) maxOf(5, it) else 0
         }) / 100f,
-        animationSpec = if (isMotionReduced) FormMotion.enterTween(0) else FormMotion.enterTween(240),
+        animationSpec = FormMotion.easeInOutTween(
+            reducedMotion = effectiveReduced,
+            durationMs = FormMotion.DURATION_PROJECTION_SWITCH_MS,
+        ),
         label = "topMuscleBar",
     )
 
@@ -308,10 +354,10 @@ internal fun TopMuscleCard(
             .clip(RoundedCornerShape(FormTokens.sheetCornerRadius))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(FormTokens.sheetCornerRadius),
-        color = if (isSelected) colors.navActivePill else colors.surfaceCard,
+        color = animatedCardBg,
         border = BorderStroke(
             width = 1.dp,
-            color = if (isSelected) colors.mintGlowBorder else colors.borderSubtle,
+            color = animatedCardBorder,
         ),
     ) {
         Column(
@@ -331,7 +377,7 @@ internal fun TopMuscleCard(
                 ) {
                     Text(
                         text = muscle.nameRu,
-                        color = if (isSelected) colors.mintPrimary else colors.textPrimary,
+                        color = animatedTitleColor,
                         fontSize = if (isCompactSideBySide) 13.sp else 15.sp,
                         lineHeight = if (isCompactSideBySide) 16.sp else 19.sp,
                         fontWeight = FontWeight.Bold,
@@ -350,8 +396,8 @@ internal fun TopMuscleCard(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(9.dp))
-                        .background(loadColors.badgeBg)
-                        .border(1.dp, loadColors.badgeBorder, RoundedCornerShape(9.dp))
+                        .background(animatedBadgeBg)
+                        .border(1.dp, animatedBadgeBorder, RoundedCornerShape(9.dp))
                         .padding(
                             horizontal = if (isCompactSideBySide) 7.dp else 9.dp,
                             vertical = 4.dp,
@@ -359,7 +405,7 @@ internal fun TopMuscleCard(
                 ) {
                     Text(
                         text = "${muscle.percent}%",
-                        color = loadColors.textColor,
+                        color = animatedBadgeText,
                         style = TabularMetricStyle.copy(
                             fontSize = if (isCompactSideBySide) 12.sp else 13.sp,
                             fontWeight = FontWeight.Black,
@@ -377,8 +423,12 @@ internal fun TopMuscleCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(progress)
+                        .fillMaxWidth()
                         .fillMaxHeight()
+                        .graphicsLayer {
+                            scaleX = progress
+                            transformOrigin = TransformOrigin(0f, 0.5f)
+                        }
                         .clip(RoundedCornerShape(999.dp))
                         .background(loadColors.barBrush),
                 )
@@ -390,7 +440,7 @@ internal fun TopMuscleCard(
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = muscle.displayStatus,
-                        color = toneColors.textColor,
+                        color = animatedToneText,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -419,7 +469,7 @@ internal fun TopMuscleCard(
                 ) {
                     Text(
                         text = muscle.displayStatus,
-                        color = toneColors.textColor,
+                        color = animatedToneText,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,

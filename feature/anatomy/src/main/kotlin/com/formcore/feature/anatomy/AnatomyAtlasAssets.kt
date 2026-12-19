@@ -10,6 +10,22 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.lang.ref.SoftReference
+import java.lang.ref.WeakReference
+
+data class AtlasTintDiff(
+    val unchanged: Map<String, Int>,
+    val changedKeys: Set<String>,
+) {
+    val hasChanges: Boolean get() = changedKeys.isNotEmpty()
+}
+
+data class MuscleMaskSprite(
+    val bitmap: ImageBitmap,
+    val left: Int,
+    val top: Int,
+    val width: Int,
+    val height: Int,
+)
 
 data class LoadedAtlasAssets(
     val masterBitmap: ImageBitmap,
@@ -46,9 +62,42 @@ object AnatomyAtlasAssetLoader {
 
     private val loadMutex = Mutex()
     private val highlightBufferMutex = Mutex()
+    private val maskCacheMutex = Mutex()
     private var scratchHighlightPixels: IntArray = IntArray(0)
+    private var maskCacheOwner: WeakReference<LoadedAtlasAssets>? = null
+    private val cachedMaskSprites: MutableMap<String, SoftReference<MuscleMaskSprite>> = HashMap()
     @Volatile
     private var cachedAssets: SoftReference<LoadedAtlasAssets>? = null
+
+    /**
+     * Pure diff separating unchanged muscle tints (baked once into static overlay)
+     * from changed muscles (animated individually via tight mask sprites).
+     */
+    fun diffTintMaps(
+        previous: Map<String, Int>,
+        next: Map<String, Int>,
+    ): AtlasTintDiff {
+        if (previous.isEmpty() && next.isEmpty()) {
+            return AtlasTintDiff(unchanged = emptyMap(), changedKeys = emptySet())
+        }
+        val unchanged = LinkedHashMap<String, Int>(next.size)
+        val changed = LinkedHashSet<String>()
+
+        for ((key, nextArgb) in next) {
+            val prevArgb = previous[key]
+            if (prevArgb == nextArgb) {
+                unchanged[key] = nextArgb
+            } else {
+                changed.add(key)
+            }
+        }
+        for (key in previous.keys) {
+            if (!next.containsKey(key)) {
+                changed.add(key)
+            }
+        }
+        return AtlasTintDiff(unchanged = unchanged, changedKeys = changed)
+    }
 
     suspend fun loadAssets(context: Context): LoadedAtlasAssets = loadMutex.withLock {
         cachedAssets?.get()?.let { return@withLock it }
@@ -181,5 +230,82 @@ object AnatomyAtlasAssetLoader {
             }
         }
         bitmap.asImageBitmap()
+    }
+
+    /**
+     * Builds (or retrieves from cache) a tight-bounding-box white mask for a single muscle key.
+     * Drawing it with ColorFilter.tint(color, BlendMode.SrcIn) animates only changed muscles on
+     * the GPU without reallocating or redrawing the full atlas bitmap each frame.
+     */
+    suspend fun buildMuscleMaskSprite(
+        assets: LoadedAtlasAssets,
+        muscleKey: String,
+    ): MuscleMaskSprite? {
+        if (muscleKey.isBlank() || muscleKey == "background") return null
+        maskCacheMutex.withLock {
+            if (maskCacheOwner?.get() !== assets) {
+                cachedMaskSprites.clear()
+                maskCacheOwner = WeakReference(assets)
+            }
+            cachedMaskSprites[muscleKey]?.get()?.let { return it }
+        }
+
+        val built = withContext(Dispatchers.Default) {
+            val matchingArrays = ArrayList<IntArray>(4)
+            var minX = assets.width
+            var minY = assets.height
+            var maxX = -1
+            var maxY = -1
+
+            for (reg in assets.mappingData.regions) {
+                if (reg.id <= 0) continue
+                if (reg.id in AnatomyAtlasGeometry.IGNORED_HEAD_NECK_IDS) continue
+                if (reg.assignedMuscle != muscleKey) continue
+                val indices = assets.regionPixelIndices[reg.id] ?: continue
+                if (indices.isEmpty()) continue
+                matchingArrays.add(indices)
+                for (pixelIndex in indices) {
+                    val x = pixelIndex % assets.width
+                    val y = pixelIndex / assets.width
+                    if (x < minX) minX = x
+                    if (x > maxX) maxX = x
+                    if (y < minY) minY = y
+                    if (y > maxY) maxY = y
+                }
+            }
+
+            if (matchingArrays.isEmpty() || maxX < minX || maxY < minY) {
+                return@withContext null
+            }
+
+            val spriteW = maxX - minX + 1
+            val spriteH = maxY - minY + 1
+            val pixels = IntArray(spriteW * spriteH)
+            val whiteOpaque = 0xFFFFFFFF.toInt()
+            for (indices in matchingArrays) {
+                for (pixelIndex in indices) {
+                    val x = (pixelIndex % assets.width) - minX
+                    val y = (pixelIndex / assets.width) - minY
+                    pixels[y * spriteW + x] = whiteOpaque
+                }
+            }
+            val bitmap = Bitmap.createBitmap(spriteW, spriteH, Bitmap.Config.ARGB_8888).apply {
+                setPixels(pixels, 0, spriteW, 0, 0, spriteW, spriteH)
+            }
+            MuscleMaskSprite(
+                bitmap = bitmap.asImageBitmap(),
+                left = minX,
+                top = minY,
+                width = spriteW,
+                height = spriteH,
+            )
+        } ?: return null
+
+        maskCacheMutex.withLock {
+            if (maskCacheOwner?.get() === assets) {
+                cachedMaskSprites[muscleKey] = SoftReference(built)
+            }
+        }
+        return built
     }
 }

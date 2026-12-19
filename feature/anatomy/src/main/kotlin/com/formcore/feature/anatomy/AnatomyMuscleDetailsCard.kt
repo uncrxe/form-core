@@ -3,7 +3,7 @@ package com.formcore.feature.anatomy
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -41,11 +41,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormSection
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.TabularMetricStyle
+import com.formcore.core.designsystem.rememberEffectiveReducedMotion
 import com.formcore.core.domain.MuscleLoadEngine
 import java.text.NumberFormat
 import java.util.Locale
@@ -59,7 +61,27 @@ internal fun MuscleDetailsBody(
     onToggleExpand: () -> Unit,
 ) {
     val colors = FormTheme.colors
+    val effectiveReduced = rememberEffectiveReducedMotion(isMotionReduced)
     val toneColors = colors.anatomy.loadBadgeColorsFor(muscle.percent)
+    val colorAnimSpec = FormMotion.easeInOutTween<Color>(
+        reducedMotion = effectiveReduced,
+        durationMs = FormMotion.DURATION_MUSCLE_COLOR_MS,
+    )
+    val animatedToneText by animateColorAsState(
+        targetValue = toneColors.textColor,
+        animationSpec = colorAnimSpec,
+        label = "detailToneText",
+    )
+    val animatedToneBg by animateColorAsState(
+        targetValue = toneColors.bgColor,
+        animationSpec = colorAnimSpec,
+        label = "detailToneBg",
+    )
+    val animatedToneBorder by animateColorAsState(
+        targetValue = toneColors.borderColor,
+        animationSpec = colorAnimSpec,
+        label = "detailToneBorder",
+    )
     val numberFmt = remember { NumberFormat.getIntegerInstance(Locale("ru", "RU")) }
 
     FormSurfaceCard(
@@ -87,7 +109,7 @@ internal fun MuscleDetailsBody(
                     )
                     Text(
                         text = muscle.recoveryTime,
-                        color = toneColors.textColor,
+                        color = animatedToneText,
                         style = TabularMetricStyle.copy(
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -98,13 +120,13 @@ internal fun MuscleDetailsBody(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(toneColors.bgColor)
-                        .border(1.dp, toneColors.borderColor, RoundedCornerShape(8.dp))
+                        .background(animatedToneBg)
+                        .border(1.dp, animatedToneBorder, RoundedCornerShape(8.dp))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
                     Text(
                         text = muscle.displayStatus,
-                        color = toneColors.textColor,
+                        color = animatedToneText,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -200,17 +222,17 @@ internal fun MuscleDetailsBody(
 
             AnimatedVisibility(
                 visible = isDetailsExpanded,
-                enter = if (isMotionReduced) {
+                enter = if (effectiveReduced) {
                     EnterTransition.None
                 } else {
-                    fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-                        expandVertically(tween(260, easing = FastOutSlowInEasing))
+                    fadeIn(tween(220, easing = FormMotion.EaseInOut)) +
+                        expandVertically(tween(260, easing = FormMotion.EaseInOut))
                 },
-                exit = if (isMotionReduced) {
+                exit = if (effectiveReduced) {
                     ExitTransition.None
                 } else {
-                    fadeOut(tween(180, easing = FastOutSlowInEasing)) +
-                        shrinkVertically(tween(240, easing = FastOutSlowInEasing))
+                    fadeOut(tween(180, easing = FormMotion.EaseInOut)) +
+                        shrinkVertically(tween(240, easing = FormMotion.EaseInOut))
                 },
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

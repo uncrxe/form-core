@@ -1,11 +1,11 @@
 package com.formcore.feature.anatomy
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -39,7 +39,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -47,6 +50,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -66,11 +70,12 @@ import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.LocalAnimationMode
 import com.formcore.core.designsystem.ShimmerBox
 import com.formcore.core.designsystem.allowsFullMotion
-import com.formcore.core.designsystem.isOff
+import com.formcore.core.designsystem.rememberEffectiveReducedMotion
 import com.formcore.core.designsystem.rememberIsLifecycleStarted
 import com.formcore.core.model.MuscleRecoveryStage
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -90,13 +95,15 @@ fun AnatomyMapCanvas(
     val colors = FormTheme.colors
     val animationMode = LocalAnimationMode.current
     val isLifecycleStarted by rememberIsLifecycleStarted()
-    val effectiveReduced = isMotionReduced || animationMode.isOff
+    val effectiveReduced = rememberEffectiveReducedMotion(isMotionReduced)
     val textMeasurer = rememberTextMeasurer()
 
     var loadedAssets by remember { mutableStateOf<LoadedAtlasAssets?>(null) }
-    var highlightBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
-    var previousHighlightBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
-    val overlayCrossfade = remember { Animatable(1f) }
+    var hasInitializedOverlay by remember { mutableStateOf(false) }
+    var settledTintMap by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var staticOverlayBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var activeTransitions by remember { mutableStateOf<List<MuscleColorTransition>>(emptyList()) }
+    val muscleTransitionProgress = remember { Animatable(1f) }
     var loadError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
@@ -109,42 +116,97 @@ fun AnatomyMapCanvas(
         }
     }
 
-    LaunchedEffect(loadedAssets, effectiveTintArgbByRawKey) {
+    LaunchedEffect(loadedAssets, effectiveTintArgbByRawKey, effectiveReduced) {
         val assets = loadedAssets ?: return@LaunchedEffect
-        val nextBitmap = AnatomyAtlasAssetLoader.buildHighlightOverlayBitmap(
+        if (!hasInitializedOverlay || effectiveReduced) {
+            val settled = AnatomyAtlasAssetLoader.buildHighlightOverlayBitmap(
+                assets = assets,
+                effectiveTintArgbByRawKey = effectiveTintArgbByRawKey,
+            )
+            staticOverlayBitmap = settled
+            settledTintMap = effectiveTintArgbByRawKey
+            activeTransitions = emptyList()
+            muscleTransitionProgress.snapTo(1f)
+            hasInitializedOverlay = true
+            return@LaunchedEffect
+        }
+
+        val currentProg = muscleTransitionProgress.value.coerceIn(0f, 1f)
+        val inFlightByKey = activeTransitions.associateBy { it.muscleKey }
+        val diff = AnatomyAtlasAssetLoader.diffTintMaps(settledTintMap, effectiveTintArgbByRawKey)
+        if (!diff.hasChanges && inFlightByKey.isEmpty()) return@LaunchedEffect
+
+        val keysToAnimate = LinkedHashSet<String>(diff.changedKeys.size + inFlightByKey.size).apply {
+            addAll(diff.changedKeys)
+            addAll(inFlightByKey.keys)
+        }
+        val unchangedForStatic = if (inFlightByKey.isEmpty()) {
+            diff.unchanged
+        } else {
+            diff.unchanged.filterKeys { it !in inFlightByKey }
+        }
+
+        val nextTransitions = ArrayList<MuscleColorTransition>(keysToAnimate.size)
+        for (key in keysToAnimate) {
+            val inFlight = inFlightByKey[key]
+            val fromRaw = if (inFlight != null) {
+                interpolateMuscleColor(inFlight.fromColor, inFlight.toColor, currentProg)
+            } else {
+                settledTintMap[key]?.let(::Color) ?: Color.Transparent
+            }
+            val toRaw = effectiveTintArgbByRawKey[key]?.let(::Color) ?: Color.Transparent
+            if (fromRaw == toRaw) continue
+            val sprite = AnatomyAtlasAssetLoader.buildMuscleMaskSprite(assets, key) ?: continue
+            nextTransitions.add(
+                MuscleColorTransition(
+                    muscleKey = key,
+                    sprite = sprite,
+                    fromColor = fromRaw,
+                    toColor = toRaw,
+                ),
+            )
+        }
+
+        if (nextTransitions.isEmpty()) {
+            val settled = AnatomyAtlasAssetLoader.buildHighlightOverlayBitmap(
+                assets = assets,
+                effectiveTintArgbByRawKey = effectiveTintArgbByRawKey,
+            )
+            staticOverlayBitmap = settled
+            settledTintMap = effectiveTintArgbByRawKey
+            activeTransitions = emptyList()
+            muscleTransitionProgress.snapTo(1f)
+            return@LaunchedEffect
+        }
+
+        val unchangedBitmap = AnatomyAtlasAssetLoader.buildHighlightOverlayBitmap(
+            assets = assets,
+            effectiveTintArgbByRawKey = unchangedForStatic,
+        )
+        staticOverlayBitmap = unchangedBitmap
+        activeTransitions = nextTransitions
+        muscleTransitionProgress.snapTo(0f)
+        muscleTransitionProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = FormMotion.easeInOutTween(
+                reducedMotion = false,
+                durationMs = FormMotion.DURATION_MUSCLE_COLOR_MS,
+            ),
+        )
+
+        val finalOverlay = AnatomyAtlasAssetLoader.buildHighlightOverlayBitmap(
             assets = assets,
             effectiveTintArgbByRawKey = effectiveTintArgbByRawKey,
         )
-        val current = highlightBitmap
-        if (!effectiveReduced && current != null && nextBitmap != null) {
-            previousHighlightBitmap = current
-            highlightBitmap = nextBitmap
-            overlayCrossfade.snapTo(0f)
-            overlayCrossfade.animateTo(
-                targetValue = 1f,
-                animationSpec = FormMotion.enterTween(FormMotion.DURATION_NORMAL_MS),
-            )
-            previousHighlightBitmap = null
-        } else {
-            previousHighlightBitmap = null
-            highlightBitmap = nextBitmap
-            overlayCrossfade.snapTo(1f)
-        }
+        staticOverlayBitmap = finalOverlay
+        settledTintMap = effectiveTintArgbByRawKey
+        activeTransitions = emptyList()
+        muscleTransitionProgress.snapTo(1f)
     }
-
-    val overlayAlphaState = animateFloatAsState(
-        targetValue = if (highlightBitmap != null) 1f else 0f,
-        animationSpec = if (effectiveReduced) {
-            FormMotion.enterTween(0)
-        } else {
-            FormMotion.enterTween(FormMotion.DURATION_NORMAL_MS)
-        },
-        label = "atlasOverlayAlpha",
-    )
 
     val haloPulseState: State<Float>? = if (
         animationMode.allowsFullMotion &&
-        !isMotionReduced &&
+        !effectiveReduced &&
         isLifecycleStarted &&
         selectedMuscleData != null &&
         activeAnchor != null
@@ -163,6 +225,18 @@ fun AnatomyMapCanvas(
         null
     }
 
+    val targetCalloutAccent = selectedMuscleData?.let {
+        colors.anatomy.loadBadgeColorsFor(it.percent).textColor
+    } ?: colors.anatomy.untrainedColor
+    val animatedCalloutAccent by animateColorAsState(
+        targetValue = targetCalloutAccent,
+        animationSpec = FormMotion.easeInOutTween(
+            reducedMotion = effectiveReduced,
+            durationMs = FormMotion.DURATION_MUSCLE_COLOR_MS,
+        ),
+        label = "calloutAccentColor",
+    )
+
     val calloutProgress = remember { Animatable(if (effectiveReduced) 1f else 0f) }
     LaunchedEffect(selectedMuscleData?.key?.rawKey, activeAnchor, effectiveReduced) {
         if (selectedMuscleData != null && activeAnchor != null) {
@@ -172,39 +246,18 @@ fun AnatomyMapCanvas(
                 calloutProgress.snapTo(0f)
                 calloutProgress.animateTo(
                     targetValue = 1f,
-                    animationSpec = FormMotion.enterTween(durationMs = FormMotion.DURATION_NORMAL_MS),
+                    animationSpec = FormMotion.easeInOutTween(
+                        reducedMotion = false,
+                        durationMs = FormMotion.DURATION_MUSCLE_COLOR_MS,
+                    ),
                 )
             }
         }
     }
 
-    val cropX: Int
-    val cropY = 0
-    val cropWidth: Int
-    val cropHeight: Int
     val fullW = loadedAssets?.width ?: AnatomyAtlasGeometry.ATLAS_WIDTH
     val fullH = loadedAssets?.height ?: AnatomyAtlasGeometry.ATLAS_HEIGHT
     val splitX = fullW / 2
-
-    when (viewMode) {
-        AnatomyAtlasViewMode.DUAL -> {
-            cropX = 0
-            cropWidth = fullW
-            cropHeight = fullH
-        }
-        AnatomyAtlasViewMode.FRONT -> {
-            cropX = 0
-            cropWidth = splitX
-            cropHeight = fullH
-        }
-        AnatomyAtlasViewMode.BACK -> {
-            cropX = splitX
-            cropWidth = fullW - splitX
-            cropHeight = fullH
-        }
-    }
-
-    val aspectRatio = cropWidth.toFloat() / cropHeight.toFloat().coerceAtLeast(1f)
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -293,14 +346,38 @@ fun AnatomyMapCanvas(
 
                 AnimatedContent(
                     targetState = viewMode,
-                    transitionSpec = { FormMotion.fadeThroughContentTransform(animationMode) },
+                    transitionSpec = {
+                        FormMotion.projectionSwitchContentTransform(
+                            reducedMotion = effectiveReduced,
+                            forward = projectionOrder(targetState) >= projectionOrder(initialState),
+                        )
+                    },
                     label = "anatomyViewMode",
                 ) { currentMode ->
-                    val _mode = currentMode
+                    val modeCropX: Int
+                    val modeCropY = 0
+                    val modeCropWidth: Int
+                    val modeCropHeight = fullH
+                    when (currentMode) {
+                        AnatomyAtlasViewMode.DUAL -> {
+                            modeCropX = 0
+                            modeCropWidth = fullW
+                        }
+                        AnatomyAtlasViewMode.FRONT -> {
+                            modeCropX = 0
+                            modeCropWidth = splitX
+                        }
+                        AnatomyAtlasViewMode.BACK -> {
+                            modeCropX = splitX
+                            modeCropWidth = fullW - splitX
+                        }
+                    }
+                    val modeAspectRatio = modeCropWidth.toFloat() / modeCropHeight.toFloat().coerceAtLeast(1f)
+
                     BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .aspectRatio(aspectRatio),
+                            .aspectRatio(modeAspectRatio),
                     ) {
                         val density = LocalDensity.current
                         val canvasWidthPx = constraints.maxWidth.toFloat()
@@ -332,21 +409,20 @@ fun AnatomyMapCanvas(
                         val preparedCallout = remember(
                             selectedMuscleData,
                             activeAnchor,
-                            viewMode,
-                            cropX,
-                            cropY,
-                            cropWidth,
-                            cropHeight,
+                            currentMode,
+                            modeCropX,
+                            modeCropY,
+                            modeCropWidth,
+                            modeCropHeight,
                             canvasWidthPx,
                             canvasHeightPx,
                             colors.textPrimary,
-                            colors.mintPrimary,
-                            colors.anatomy,
+                            animatedCalloutAccent,
                             density,
                         ) {
                             val selected = selectedMuscleData ?: return@remember null
                             val anchor = activeAnchor ?: return@remember null
-                            val isAnchorVisible = when (viewMode) {
+                            val isAnchorVisible = when (currentMode) {
                                 AnatomyAtlasViewMode.DUAL -> true
                                 AnatomyAtlasViewMode.FRONT -> anchor.projection == AtlasProjection.FRONT
                                 AnatomyAtlasViewMode.BACK -> anchor.projection == AtlasProjection.BACK
@@ -356,7 +432,7 @@ fun AnatomyMapCanvas(
                             }
 
                             val calloutWidthPx = with(density) {
-                                if (viewMode == AnatomyAtlasViewMode.DUAL) {
+                                if (currentMode == AnatomyAtlasViewMode.DUAL) {
                                     min(canvasWidthPx * 0.31f, 138.dp.toPx())
                                 } else {
                                     min(canvasWidthPx * 0.44f, 175.dp.toPx())
@@ -372,11 +448,11 @@ fun AnatomyMapCanvas(
 
                             val layout = AnatomyAtlasGeometry.computeCalloutLayout(
                                 anchor = anchor,
-                                viewMode = viewMode,
-                                cropX = cropX,
-                                cropY = cropY,
-                                cropWidth = cropWidth,
-                                cropHeight = cropHeight,
+                                viewMode = currentMode,
+                                cropX = modeCropX,
+                                cropY = modeCropY,
+                                cropWidth = modeCropWidth,
+                                cropHeight = modeCropHeight,
                                 canvasWidth = canvasWidthPx,
                                 canvasHeight = canvasHeightPx,
                                 calloutWidthPx = calloutWidthPx,
@@ -385,7 +461,7 @@ fun AnatomyMapCanvas(
                                 elbowClearancePx = elbowClearance,
                             )
 
-                            val calloutAccentColor = colors.anatomy.loadBadgeColorsFor(selected.percent).textColor
+                            val calloutAccentColor = animatedCalloutAccent
                             val subText = when (selected.recoveryStage) {
                                 MuscleRecoveryStage.FATIGUED,
                                 MuscleRecoveryStage.RECOVERING -> "${selected.recoveryTime} • ${selected.displayStatus}"
@@ -432,14 +508,14 @@ fun AnatomyMapCanvas(
                         Canvas(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .pointerInput(assets, viewMode) {
+                                .pointerInput(assets, currentMode) {
                                     detectTapGestures { offset ->
                                         val w = size.width.toFloat().coerceAtLeast(1f)
                                         val h = size.height.toFloat().coerceAtLeast(1f)
-                                        val atlasX = (cropX + (offset.x / w) * cropWidth)
+                                        val atlasX = (modeCropX + (offset.x / w) * modeCropWidth)
                                             .toInt()
                                             .coerceIn(0, assets.width - 1)
-                                        val atlasY = (cropY + (offset.y / h) * cropHeight)
+                                        val atlasY = (modeCropY + (offset.y / h) * modeCropHeight)
                                             .toInt()
                                             .coerceIn(0, assets.height - 1)
                                         val region = AnatomyAtlasGeometry.resolveRegionForCoordinates(
@@ -455,8 +531,8 @@ fun AnatomyMapCanvas(
                                 },
                         ) {
                             val dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt())
-                            val srcOffset = IntOffset(cropX, cropY)
-                            val srcSize = IntSize(cropWidth, cropHeight)
+                            val srcOffset = IntOffset(modeCropX, modeCropY)
+                            val srcSize = IntSize(modeCropWidth, modeCropHeight)
 
                             drawImage(
                                 image = assets.masterBitmap,
@@ -467,32 +543,53 @@ fun AnatomyMapCanvas(
                                 filterQuality = FilterQuality.Low,
                             )
 
-                            val crossfade = overlayCrossfade.value.coerceIn(0f, 1f)
-                            previousHighlightBitmap?.let { prevOverlay ->
-                                val prevAlpha = (1f - crossfade) * overlayAlphaState.value
-                                if (prevAlpha > 0.01f) {
-                                    drawImage(
-                                        image = prevOverlay,
-                                        srcOffset = srcOffset,
-                                        srcSize = srcSize,
-                                        dstOffset = IntOffset.Zero,
-                                        dstSize = dstSize,
-                                        alpha = prevAlpha,
-                                        filterQuality = FilterQuality.Low,
-                                    )
-                                }
+                            staticOverlayBitmap?.let { overlay ->
+                                drawImage(
+                                    image = overlay,
+                                    srcOffset = srcOffset,
+                                    srcSize = srcSize,
+                                    dstOffset = IntOffset.Zero,
+                                    dstSize = dstSize,
+                                    filterQuality = FilterQuality.Low,
+                                )
                             }
 
-                            highlightBitmap?.let { overlay ->
-                                val overlayAlpha = overlayAlphaState.value * crossfade
-                                if (overlayAlpha > 0.01f) {
+                            if (activeTransitions.isNotEmpty()) {
+                                val t = muscleTransitionProgress.value.coerceIn(0f, 1f)
+                                val scaleX = size.width / modeCropWidth.toFloat().coerceAtLeast(1f)
+                                val scaleY = size.height / modeCropHeight.toFloat().coerceAtLeast(1f)
+                                val cropRight = modeCropX + modeCropWidth
+                                val cropBottom = modeCropY + modeCropHeight
+
+                                for (item in activeTransitions) {
+                                    val animatedColor = interpolateMuscleColor(item.fromColor, item.toColor, t)
+                                    if (animatedColor.alpha <= 0.004f) continue
+                                    val sprite = item.sprite
+                                    val visLeft = max(sprite.left, modeCropX)
+                                    val visTop = max(sprite.top, modeCropY)
+                                    val visRight = min(sprite.left + sprite.width, cropRight)
+                                    val visBottom = min(sprite.top + sprite.height, cropBottom)
+                                    if (visRight <= visLeft || visBottom <= visTop) continue
+
+                                    val dstLeft = ((visLeft - modeCropX) * scaleX).roundToInt()
+                                    val dstTop = ((visTop - modeCropY) * scaleY).roundToInt()
+                                    val dstRight = ((visRight - modeCropX) * scaleX).roundToInt()
+                                    val dstBottom = ((visBottom - modeCropY) * scaleY).roundToInt()
+
                                     drawImage(
-                                        image = overlay,
-                                        srcOffset = srcOffset,
-                                        srcSize = srcSize,
-                                        dstOffset = IntOffset.Zero,
-                                        dstSize = dstSize,
-                                        alpha = overlayAlpha,
+                                        image = sprite.bitmap,
+                                        srcOffset = IntOffset(visLeft - sprite.left, visTop - sprite.top),
+                                        srcSize = IntSize(visRight - visLeft, visBottom - visTop),
+                                        dstOffset = IntOffset(dstLeft, dstTop),
+                                        dstSize = IntSize(
+                                            (dstRight - dstLeft).coerceAtLeast(1),
+                                            (dstBottom - dstTop).coerceAtLeast(1),
+                                        ),
+                                        alpha = animatedColor.alpha,
+                                        colorFilter = ColorFilter.tint(
+                                            color = animatedColor.copy(alpha = 1f),
+                                            blendMode = BlendMode.SrcIn,
+                                        ),
                                         filterQuality = FilterQuality.Low,
                                     )
                                 }
@@ -627,9 +724,29 @@ fun AnatomyMapCanvas(
     }
 }
 
+private data class MuscleColorTransition(
+    val muscleKey: String,
+    val sprite: MuscleMaskSprite,
+    val fromColor: Color,
+    val toColor: Color,
+)
+
+private fun interpolateMuscleColor(from: Color, to: Color, fraction: Float): Color {
+    val t = fraction.coerceIn(0f, 1f)
+    val safeFrom = if (from.alpha <= 0f) to.copy(alpha = 0f) else from
+    val safeTo = if (to.alpha <= 0f) from.copy(alpha = 0f) else to
+    return lerp(safeFrom, safeTo, t)
+}
+
+private fun projectionOrder(mode: AnatomyAtlasViewMode): Int = when (mode) {
+    AnatomyAtlasViewMode.FRONT -> 0
+    AnatomyAtlasViewMode.DUAL -> 1
+    AnatomyAtlasViewMode.BACK -> 2
+}
+
 private data class PreparedCallout(
     val layout: AnatomyAtlasGeometry.AtlasCalloutLayout,
-    val accentColor: androidx.compose.ui.graphics.Color,
+    val accentColor: Color,
     val calloutWidthPx: Float,
     val calloutHeightPx: Float,
     val padH: Float,

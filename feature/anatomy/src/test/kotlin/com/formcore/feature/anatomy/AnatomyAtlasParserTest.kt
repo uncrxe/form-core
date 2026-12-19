@@ -143,4 +143,33 @@ class AnatomyAtlasParserTest {
         assertEquals(AtlasProjection.BACK, backAnchor.projection)
         assertTrue(backAnchor.x > 633f)
     }
+
+    @Test
+    fun `diffTintMaps isolates only changed added and removed muscles`() {
+        val emptyDiff = AnatomyAtlasAssetLoader.diffTintMaps(emptyMap(), emptyMap())
+        assertTrue(!emptyDiff.hasChanges)
+        assertTrue(emptyDiff.unchanged.isEmpty())
+        assertTrue(emptyDiff.changedKeys.isEmpty())
+
+        val prev = mapOf(
+            "chest_mid" to 0xAA10B981.toInt(),
+            "lats" to 0x8810B981.toInt(),
+            "calves" to 0x6610B981.toInt(),
+        )
+        val sameDiff = AnatomyAtlasAssetLoader.diffTintMaps(prev, prev.toMap())
+        assertTrue(!sameDiff.hasChanges)
+        assertEquals(prev, sameDiff.unchanged)
+        assertTrue(sameDiff.changedKeys.isEmpty())
+
+        val next = mapOf(
+            "chest_mid" to 0xAA10B981.toInt(), // unchanged
+            "lats" to 0xE600FFA3.toInt(),      // changed tint
+            "quads_rectus" to 0x990AD38E.toInt(), // added
+            // calves removed
+        )
+        val diff = AnatomyAtlasAssetLoader.diffTintMaps(prev, next)
+        assertTrue(diff.hasChanges)
+        assertEquals(mapOf("chest_mid" to 0xAA10B981.toInt()), diff.unchanged)
+        assertEquals(setOf("lats", "quads_rectus", "calves"), diff.changedKeys)
+    }
 }

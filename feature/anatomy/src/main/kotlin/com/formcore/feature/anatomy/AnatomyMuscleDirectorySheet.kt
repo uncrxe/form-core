@@ -1,5 +1,6 @@
 package com.formcore.feature.anatomy
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -33,7 +34,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,6 +51,7 @@ import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.TabularMetricStyle
 import com.formcore.core.designsystem.miuixOverscroll
+import com.formcore.core.designsystem.rememberEffectiveReducedMotion
 
 @Composable
 internal fun MuscleDirectorySheetContent(
@@ -236,13 +241,56 @@ internal fun DirectoryMuscleCard(
     onClick: () -> Unit,
 ) {
     val colors = FormTheme.colors
+    val effectiveReduced = rememberEffectiveReducedMotion(isMotionReduced)
     val loadColors = colors.anatomy.loadColorsFor(muscle.loadLevel)
     val toneColors = colors.anatomy.loadBadgeColorsFor(muscle.percent)
+    val colorAnimSpec = FormMotion.easeInOutTween<Color>(
+        reducedMotion = effectiveReduced,
+        durationMs = FormMotion.DURATION_MUSCLE_COLOR_MS,
+    )
+    val animatedCardBg by animateColorAsState(
+        targetValue = if (isSelected) colors.inspectorCompletedBg else colors.surfaceElevated,
+        animationSpec = colorAnimSpec,
+        label = "dirCardBg",
+    )
+    val animatedCardBorder by animateColorAsState(
+        targetValue = if (isSelected) colors.inspectorCompletedBorder else colors.borderSubtle,
+        animationSpec = colorAnimSpec,
+        label = "dirCardBorder",
+    )
+    val animatedTitleColor by animateColorAsState(
+        targetValue = if (isSelected) colors.mintPrimary else colors.textPrimary,
+        animationSpec = colorAnimSpec,
+        label = "dirCardTitle",
+    )
+    val animatedBadgeBg by animateColorAsState(
+        targetValue = loadColors.badgeBg,
+        animationSpec = colorAnimSpec,
+        label = "dirBadgeBg",
+    )
+    val animatedBadgeBorder by animateColorAsState(
+        targetValue = loadColors.badgeBorder,
+        animationSpec = colorAnimSpec,
+        label = "dirBadgeBorder",
+    )
+    val animatedBadgeText by animateColorAsState(
+        targetValue = loadColors.textColor,
+        animationSpec = colorAnimSpec,
+        label = "dirBadgeText",
+    )
+    val animatedToneText by animateColorAsState(
+        targetValue = toneColors.textColor,
+        animationSpec = colorAnimSpec,
+        label = "dirToneText",
+    )
     val progress by animateFloatAsState(
         targetValue = (muscle.percent.coerceIn(0, 100).let {
             if (muscle.percent > 0) maxOf(5, it) else 0
         }) / 100f,
-        animationSpec = if (isMotionReduced) FormMotion.enterTween(0) else FormMotion.enterTween(220),
+        animationSpec = FormMotion.easeInOutTween(
+            reducedMotion = effectiveReduced,
+            durationMs = FormMotion.DURATION_PROJECTION_SWITCH_MS,
+        ),
         label = "dirMuscleBar",
     )
 
@@ -252,10 +300,10 @@ internal fun DirectoryMuscleCard(
             .clip(RoundedCornerShape(FormTokens.cardCornerRadius))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(FormTokens.cardCornerRadius),
-        color = if (isSelected) colors.inspectorCompletedBg else colors.surfaceElevated,
+        color = animatedCardBg,
         border = BorderStroke(
             width = 1.dp,
-            color = if (isSelected) colors.inspectorCompletedBorder else colors.borderSubtle,
+            color = animatedCardBorder,
         ),
     ) {
         Column(
@@ -270,7 +318,7 @@ internal fun DirectoryMuscleCard(
                 Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
                         text = muscle.nameRu,
-                        color = if (isSelected) colors.mintPrimary else colors.textPrimary,
+                        color = animatedTitleColor,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -288,13 +336,13 @@ internal fun DirectoryMuscleCard(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(loadColors.badgeBg)
-                        .border(1.dp, loadColors.badgeBorder, RoundedCornerShape(8.dp))
+                        .background(animatedBadgeBg)
+                        .border(1.dp, animatedBadgeBorder, RoundedCornerShape(8.dp))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
                     Text(
                         text = "${muscle.percent}%",
-                        color = loadColors.textColor,
+                        color = animatedBadgeText,
                         style = TabularMetricStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Black),
                     )
                 }
@@ -309,8 +357,12 @@ internal fun DirectoryMuscleCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(progress)
+                        .fillMaxWidth()
                         .fillMaxHeight()
+                        .graphicsLayer {
+                            scaleX = progress
+                            transformOrigin = TransformOrigin(0f, 0.5f)
+                        }
                         .clip(RoundedCornerShape(999.dp))
                         .background(loadColors.barBrush),
                 )
@@ -325,7 +377,7 @@ internal fun DirectoryMuscleCard(
             ) {
                 Text(
                     text = muscle.displayStatus,
-                    color = toneColors.textColor,
+                    color = animatedToneText,
                     fontSize = 11.sp,
                 )
                 Text(

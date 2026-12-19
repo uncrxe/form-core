@@ -1,5 +1,7 @@
 package com.formcore.core.designsystem
 
+import android.content.Context
+import android.provider.Settings
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -12,6 +14,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -35,6 +39,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -52,11 +57,34 @@ val AnimationMode.allowsEssentialMotion: Boolean get() = this != AnimationMode.O
 object FormMotion {
     val IosEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
     val ExitEase = CubicBezierEasing(0.4f, 0f, 1f, 1f)
+    val EaseInOut = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
 
     const val DURATION_INSTANT_MS = 100
     const val DURATION_FAST_MS = 160
     const val DURATION_NORMAL_MS = 220
     const val DURATION_SHEET_MS = 280
+    const val DURATION_PROJECTION_SWITCH_MS = 300
+    const val DURATION_MUSCLE_COLOR_MS = 320
+
+    fun <T> easeInOutTween(
+        reducedMotion: Boolean = false,
+        durationMs: Int = DURATION_MUSCLE_COLOR_MS,
+        delayMs: Int = 0,
+    ): TweenSpec<T> = tween(
+        durationMillis = if (reducedMotion) 0 else durationMs,
+        delayMillis = if (reducedMotion) 0 else delayMs,
+        easing = EaseInOut,
+    )
+
+    fun isSystemReducedMotion(context: Context): Boolean = try {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        ) == 0f
+    } catch (_: Throwable) {
+        false
+    }
 
     fun <T> enterTween(durationMs: Int = DURATION_NORMAL_MS, delayMs: Int = 0): TweenSpec<T> =
         tween(durationMillis = durationMs, delayMillis = delayMs, easing = IosEase)
@@ -121,6 +149,30 @@ object FormMotion {
                 scaleOut(targetScale = 1.05f, animationSpec = tween(150, easing = ExitEase))
     }
 
+    fun projectionSwitchContentTransform(
+        reducedMotion: Boolean = false,
+        forward: Boolean = true,
+        durationMs: Int = DURATION_PROJECTION_SWITCH_MS,
+    ): ContentTransform {
+        if (reducedMotion) {
+            return EnterTransition.None togetherWith ExitTransition.None
+        }
+        val sign = if (forward) 1 else -1
+        return (
+            fadeIn(animationSpec = tween(durationMillis = durationMs, easing = EaseInOut)) +
+                slideInHorizontally(
+                    animationSpec = tween(durationMillis = durationMs, easing = EaseInOut),
+                    initialOffsetX = { fullWidth -> sign * (fullWidth / 24) },
+                )
+            ) togetherWith (
+            fadeOut(animationSpec = tween(durationMillis = durationMs, easing = EaseInOut)) +
+                slideOutHorizontally(
+                    animationSpec = tween(durationMillis = durationMs, easing = EaseInOut),
+                    targetOffsetX = { fullWidth -> -sign * (fullWidth / 24) },
+                )
+            )
+    }
+
     fun sharedAxisContentTransform(
         forward: Boolean = true,
         mode: AnimationMode = AnimationMode.FULL,
@@ -128,6 +180,15 @@ object FormMotion {
 }
 
 val LocalReducedMotion = staticCompositionLocalOf { false }
+
+@Composable
+fun rememberEffectiveReducedMotion(isMotionReduced: Boolean = false): Boolean {
+    val context = LocalContext.current
+    val animationMode = LocalAnimationMode.current
+    val reducedMotion = LocalReducedMotion.current
+    val systemReduced = remember(context) { FormMotion.isSystemReducedMotion(context) }
+    return isMotionReduced || reducedMotion || animationMode.isOff || systemReduced
+}
 
 fun Modifier.pressScale(
     enabled: Boolean = true,
