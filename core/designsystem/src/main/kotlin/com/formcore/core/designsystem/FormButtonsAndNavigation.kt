@@ -5,8 +5,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -92,12 +90,12 @@ fun FormSecondaryButton(
     borderColor: Color = FormTheme.colors.borderElevated,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val animationMode = LocalAnimationMode.current
+    val effectiveReduced = rememberEffectiveReducedMotion()
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (enabled && isPressed && animationMode.allowsEssentialMotion) 0.975f else 1f,
-        animationSpec = if (animationMode.isOff) snap() else FormMotion.SpringSnappy,
+        targetValue = if (enabled && isPressed && !effectiveReduced) FormMotion.PRESS_SCALE_DEFAULT else 1f,
+        animationSpec = FormMotion.springOrSnap(effectiveReduced, FormMotion.SpringPress),
         label = "secondaryBtnScale",
     )
 
@@ -130,12 +128,12 @@ fun FormElevatedActionButton(
     content: @Composable RowScope.() -> Unit,
 ) {
     val colors = FormTheme.colors
-    val animationMode = LocalAnimationMode.current
+    val effectiveReduced = rememberEffectiveReducedMotion()
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (enabled && isPressed && animationMode.allowsEssentialMotion) 0.975f else 1f,
-        animationSpec = if (animationMode.isOff) snap() else FormMotion.SpringSnappy,
+        targetValue = if (enabled && isPressed && !effectiveReduced) FormMotion.PRESS_SCALE_DEFAULT else 1f,
+        animationSpec = FormMotion.springOrSnap(effectiveReduced, FormMotion.SpringPress),
         label = "elevatedBtnScale",
     )
 
@@ -171,12 +169,12 @@ fun FormPrimaryMintButton(
     content: @Composable RowScope.() -> Unit,
 ) {
     val colors = FormTheme.colors
-    val animationMode = LocalAnimationMode.current
+    val effectiveReduced = rememberEffectiveReducedMotion()
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (enabled && !isLoading && isPressed && animationMode.allowsEssentialMotion) 0.975f else 1f,
-        animationSpec = if (animationMode.isOff) snap() else FormMotion.SpringSnappy,
+        targetValue = if (enabled && !isLoading && isPressed && !effectiveReduced) FormMotion.PRESS_SCALE_DEFAULT else 1f,
+        animationSpec = FormMotion.springOrSnap(effectiveReduced, FormMotion.SpringPress),
         label = "primaryBtnScale",
     )
     val stateKey = when {
@@ -210,7 +208,7 @@ fun FormPrimaryMintButton(
         } else {
             AnimatedContent(
                 targetState = stateKey,
-                transitionSpec = { FormMotion.fadeThroughContentTransform(animationMode) },
+                transitionSpec = { FormMotion.fadeThroughContentTransform(reducedMotion = effectiveReduced) },
                 label = "primaryBtnState",
             ) { modeState ->
                 Row(
@@ -245,20 +243,16 @@ fun AnimatedCountText(
     style: TextStyle = MaterialTheme.typography.headlineSmall,
     color: Color = FormTheme.colors.textPrimary,
 ) {
-    val animationMode = LocalAnimationMode.current
+    val effectiveReduced = rememberEffectiveReducedMotion()
     var targetValue by remember {
-        mutableIntStateOf(if (fromZero && animationMode.allowsFullMotion) 0 else value)
+        mutableIntStateOf(if (fromZero && !effectiveReduced) 0 else value)
     }
-    LaunchedEffect(value, animationMode) {
+    LaunchedEffect(value, effectiveReduced) {
         targetValue = value
     }
     val displayed by animateIntAsState(
         targetValue = targetValue,
-        animationSpec = when {
-            animationMode.isOff -> tween(0)
-            !animationMode.allowsFullMotion -> FormMotion.enterTween(140)
-            else -> FormMotion.enterTween(FormMotion.DURATION_SHEET_MS)
-        },
+        animationSpec = FormMotion.springOrSnap(effectiveReduced, FormMotion.SpringStandardInt),
         label = "animatedCount",
     )
     Text(
@@ -307,7 +301,7 @@ fun <T> FormBottomNavigationBar(
     modifier: Modifier = Modifier,
 ) {
     val colors = FormTheme.colors
-    val animationMode = LocalAnimationMode.current
+    val effectiveReduced = rememberEffectiveReducedMotion()
     val isDenseBar = tabs.size >= 5
     val selectedIndex = tabs.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
     val horizontalPad = if (isDenseBar) 6.dp else 10.dp
@@ -315,7 +309,7 @@ fun <T> FormBottomNavigationBar(
 
     val animatedIndex by animateFloatAsState(
         targetValue = selectedIndex.toFloat(),
-        animationSpec = if (animationMode.isOff) snap() else FormMotion.SpringPill,
+        animationSpec = FormMotion.springOrSnap(effectiveReduced, FormMotion.SpringPill),
         label = "navPillPosition",
     )
 
@@ -398,14 +392,14 @@ fun <T> FormBottomNavigationBar(
                     val isSelected = idx == selectedIndex
                     val contentColor by animateColorAsState(
                         targetValue = if (isSelected) colors.mintPrimary else colors.textSecondary,
-                        animationSpec = FormMotion.tweenFor(animationMode, 160),
+                        animationSpec = FormMotion.springOrSnap(effectiveReduced, FormMotion.SpringStandardColor),
                         label = "tabContentColor_$idx",
                     )
                     val iconScale = remember { Animatable(1f) }
-                    LaunchedEffect(isSelected, animationMode) {
-                        if (isSelected && animationMode.allowsFullMotion) {
-                            iconScale.snapTo(1.13f)
-                            iconScale.animateTo(1f, animationSpec = FormMotion.SpringSnappy)
+                    LaunchedEffect(isSelected, effectiveReduced) {
+                        if (isSelected && !effectiveReduced) {
+                            iconScale.snapTo(1.12f)
+                            iconScale.animateTo(1f, animationSpec = FormMotion.SpringPress)
                         } else if (iconScale.value != 1f) {
                             iconScale.snapTo(1f)
                         }
@@ -418,7 +412,7 @@ fun <T> FormBottomNavigationBar(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("nav_tab_${tab.label}")
                             .clip(CircleShape)
-                            .pressScale(targetScale = 0.94f)
+                            .pressScale(targetScale = 0.96f)
                             .clickable(
                                 role = Role.Tab,
                                 onClick = { onSelectTab(tab.route) },
@@ -464,7 +458,7 @@ fun <T> FormNavigationRail(
     modifier: Modifier = Modifier,
 ) {
     val colors = FormTheme.colors
-    val animationMode = LocalAnimationMode.current
+    val effectiveReduced = rememberEffectiveReducedMotion()
     val selectedIndex = tabs.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
 
     Surface(
@@ -491,12 +485,12 @@ fun <T> FormNavigationRail(
                 val isSelected = idx == selectedIndex
                 val contentColor by animateColorAsState(
                     targetValue = if (isSelected) colors.mintPrimary else colors.textSecondary,
-                    animationSpec = FormMotion.tweenFor(animationMode, 160),
+                    animationSpec = FormMotion.springOrSnap(effectiveReduced, FormMotion.SpringStandardColor),
                     label = "railTabContentColor_$idx",
                 )
                 val pillColor by animateColorAsState(
                     targetValue = if (isSelected) colors.navActivePill else Color.Transparent,
-                    animationSpec = FormMotion.tweenFor(animationMode, 160),
+                    animationSpec = FormMotion.springOrSnap(effectiveReduced, FormMotion.SpringStandardColor),
                     label = "railTabPillColor_$idx",
                 )
                 val pillBorder = if (isSelected) colors.mintGlowBorder else Color.Transparent
@@ -509,7 +503,7 @@ fun <T> FormNavigationRail(
                         .clip(RoundedCornerShape(16.dp))
                         .background(pillColor)
                         .border(1.dp, pillBorder, RoundedCornerShape(16.dp))
-                        .pressScale(targetScale = 0.94f)
+                        .pressScale(targetScale = 0.96f)
                         .clickable(
                             role = Role.Tab,
                             onClick = { onSelectTab(tab.route) },

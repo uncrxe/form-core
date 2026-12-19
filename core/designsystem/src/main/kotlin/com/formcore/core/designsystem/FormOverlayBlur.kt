@@ -3,7 +3,6 @@ package com.formcore.core.designsystem
 import android.os.Build
 import android.view.WindowManager
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -184,11 +183,9 @@ fun FormOverlayBlurHost(
     content: @Composable () -> Unit,
 ) {
     val colors = FormTheme.colors
-    val animationMode = LocalAnimationMode.current
-    val reducedMotion = LocalReducedMotion.current
+    val effectiveReduced = rememberEffectiveReducedMotion()
     val isBlurred = controller.isBlurred
     val supportsRenderEffectBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val durationMs = FormOverlayBlurSpec.resolveDurationMs(animationMode, reducedMotion)
     val maxVeilAlpha = FormOverlayBlurSpec.resolveContrastVeilAlpha(
         supportsRenderEffectBlur = supportsRenderEffectBlur,
         darkTheme = darkTheme,
@@ -196,10 +193,7 @@ fun FormOverlayBlurHost(
 
     val blurProgressState = animateFloatAsState(
         targetValue = if (isBlurred) 1f else 0f,
-        animationSpec = tween(
-            durationMillis = durationMs,
-            easing = if (isBlurred) FormMotion.IosEase else FormMotion.ExitEase,
-        ),
+        animationSpec = FormMotion.springOrSnap(effectiveReduced, FormMotion.SpringSheet),
         label = "formOverlayBlurProgress",
     )
 

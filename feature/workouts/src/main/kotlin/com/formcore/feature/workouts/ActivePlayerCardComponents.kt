@@ -2,7 +2,6 @@ package com.formcore.feature.workouts
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -57,10 +56,9 @@ import com.formcore.core.designsystem.ActivePlayerTokens
 import com.formcore.core.designsystem.AnimatedCheckmarkIcon
 import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormTheme
-import com.formcore.core.designsystem.LocalAnimationMode
 import com.formcore.core.designsystem.TabularMetricStyle
-import com.formcore.core.designsystem.isOff
 import com.formcore.core.designsystem.pressScale
+import com.formcore.core.designsystem.rememberEffectiveReducedMotion
 import androidx.compose.runtime.getValue
 
 @Composable
@@ -72,10 +70,10 @@ internal fun WeightProgressTile(
     onClick: () -> Unit,
 ) {
     val colors = FormTheme.colors
-    val animationMode = LocalAnimationMode.current
+    val effectiveReduced = rememberEffectiveReducedMotion()
     val animatedSweepFraction by animateFloatAsState(
         targetValue = progressFraction.coerceIn(0f, 1f),
-        animationSpec = if (animationMode.isOff) snap() else FormMotion.enterTween(260),
+        animationSpec = FormMotion.springOrSnap(effectiveReduced, FormMotion.SpringStandard),
         label = "exerciseRingProgress",
     )
     val trackColor = colors.activeRingTrack
@@ -213,13 +211,13 @@ internal fun SetStatusCircle(
     modifier: Modifier = Modifier,
 ) {
     val colors = FormTheme.colors
-    val animationMode = LocalAnimationMode.current
+    val effectiveReduced = rememberEffectiveReducedMotion()
     val fillColor by animateColorAsState(
         targetValue = when {
             completed -> colors.mintPrimary
             else -> colors.activeInsetBg
         },
-        animationSpec = FormMotion.tweenFor(animationMode, FormMotion.DURATION_FAST_MS),
+        animationSpec = FormMotion.springOrSnap(effectiveReduced, FormMotion.SpringStandardColor),
         label = "setCircleFill",
     )
     val borderColor by animateColorAsState(
@@ -228,7 +226,7 @@ internal fun SetStatusCircle(
             completed || current -> colors.mintPrimary
             else -> colors.activeRingTrack
         },
-        animationSpec = FormMotion.tweenFor(animationMode, FormMotion.DURATION_FAST_MS),
+        animationSpec = FormMotion.springOrSnap(effectiveReduced, FormMotion.SpringStandardColor),
         label = "setCircleBorder",
     )
 

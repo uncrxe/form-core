@@ -3,7 +3,6 @@ package com.formcore.app.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -26,8 +25,7 @@ import androidx.compose.ui.unit.sp
 import com.formcore.core.designsystem.FormBrandLogo
 import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormTheme
-import com.formcore.core.designsystem.LocalAnimationMode
-import com.formcore.core.designsystem.isOff
+import com.formcore.core.designsystem.rememberEffectiveReducedMotion
 import com.formcore.core.model.OnboardingLaunchState
 import com.formcore.feature.onboarding.OnboardingRoute
 
@@ -39,7 +37,7 @@ fun FormLaunchGate(
     mainContent: @Composable () -> Unit = { FormAppRoot() },
 ) {
     val colors = FormTheme.colors
-    val animationMode = LocalAnimationMode.current
+    val effectiveReduced = rememberEffectiveReducedMotion()
     val routeKey = when (launchState) {
         OnboardingLaunchState.Loading -> 0
         is OnboardingLaunchState.Required -> 1
@@ -49,11 +47,11 @@ fun FormLaunchGate(
     AnimatedContent(
         targetState = routeKey,
         transitionSpec = {
-            if (animationMode.isOff) {
+            if (effectiveReduced) {
                 EnterTransition.None togetherWith ExitTransition.None
             } else {
-                fadeIn(animationSpec = tween(160, easing = FormMotion.IosEase)) togetherWith
-                    fadeOut(animationSpec = tween(120, easing = FormMotion.ExitEase))
+                fadeIn(animationSpec = FormMotion.SpringStandard) togetherWith
+                    fadeOut(animationSpec = FormMotion.SpringStandard)
             }
         },
         modifier = modifier

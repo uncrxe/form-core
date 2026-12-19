@@ -8,6 +8,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -73,9 +75,11 @@ import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.LocalAnimationMode
 import com.formcore.core.designsystem.allowsFullMotion
 import com.formcore.core.designsystem.formScreenInsets
+import com.formcore.core.designsystem.iosEdgeSwipeBack
 import com.formcore.core.designsystem.isOff
 import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.designsystem.pressScale
+import com.formcore.core.designsystem.rememberEffectiveReducedMotion
 import com.formcore.core.model.ActiveDirection
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -192,15 +196,16 @@ fun WorkoutsScreen(
                 }
             }
 
-            val noticeEnter = when {
-                animationMode.isOff -> EnterTransition.None
-                !animationMode.allowsFullMotion -> fadeIn(FormMotion.enterTween(140))
-                else -> fadeIn(FormMotion.enterTween(FormMotion.DURATION_FAST_MS)) + expandVertically()
+            val noticeReduced = rememberEffectiveReducedMotion()
+            val noticeEnter = if (noticeReduced) {
+                EnterTransition.None
+            } else {
+                fadeIn(FormMotion.SpringStandard) + expandVertically(FormMotion.SpringStandardIntSize)
             }
-            val noticeExit = when {
-                animationMode.isOff -> ExitTransition.None
-                !animationMode.allowsFullMotion -> fadeOut(FormMotion.exitTween(110))
-                else -> fadeOut(FormMotion.exitTween(120)) + shrinkVertically()
+            val noticeExit = if (noticeReduced) {
+                ExitTransition.None
+            } else {
+                fadeOut(FormMotion.SpringStandard) + shrinkVertically(FormMotion.SpringStandardIntSize)
             }
 
             AnimatedVisibility(
@@ -281,12 +286,13 @@ fun WorkoutsScreen(
             }
         }
 
+        val effectiveReduced = rememberEffectiveReducedMotion()
         AnimatedContent(
             targetState = state.activeSubTab,
             transitionSpec = {
                 FormMotion.sharedAxisContentTransform(
+                    reducedMotion = effectiveReduced,
                     forward = targetState.ordinal >= initialState.ordinal,
-                    mode = animationMode,
                 )
             },
             label = "workoutsSubTab",
@@ -552,7 +558,26 @@ fun ActiveWorkoutPlayerOverlay(
         }
     }
 
-    if (overlayState.isPlayerOpen) {
+    val effectiveReduced = rememberEffectiveReducedMotion()
+    AnimatedVisibility(
+        visible = overlayState.isPlayerOpen,
+        enter = if (effectiveReduced) {
+            EnterTransition.None
+        } else {
+            slideInHorizontally(
+                animationSpec = FormMotion.SpringNavigationIntOffset,
+                initialOffsetX = { fullWidth -> fullWidth },
+            ) + fadeIn(animationSpec = FormMotion.SpringStandard, initialAlpha = 0.92f)
+        },
+        exit = if (effectiveReduced) {
+            ExitTransition.None
+        } else {
+            slideOutHorizontally(
+                animationSpec = FormMotion.SpringNavigationIntOffset,
+                targetOffsetX = { fullWidth -> fullWidth },
+            ) + fadeOut(animationSpec = FormMotion.SpringStandard, targetAlpha = 0.92f)
+        },
+    ) {
         ActiveWorkoutPlayerOverlayContent(
             viewModel = viewModel,
             restTimerSoundEnabled = restTimerSoundEnabled,
@@ -570,11 +595,17 @@ private fun ActiveWorkoutPlayerOverlayContent(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val effectiveReduced = rememberEffectiveReducedMotion()
     val activePlayer = state.activePlayerState
     if (state.isPlayerOpen && activePlayer != null) {
         Box(
             modifier = modifier
                 .fillMaxSize()
+                .iosEdgeSwipeBack(
+                    enabled = true,
+                    reducedMotion = effectiveReduced,
+                    onBack = viewModel::onCollapseWorkoutPlayer,
+                )
                 .pointerInput(Unit) {
                     awaitPointerEventScope {
                         while (true) {

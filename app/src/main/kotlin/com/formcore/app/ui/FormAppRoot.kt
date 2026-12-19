@@ -1,7 +1,6 @@
 package com.formcore.app.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,9 +37,8 @@ import com.formcore.core.designsystem.FormBottomNavigationBar
 import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormNavigationRail
 import com.formcore.core.designsystem.FormTheme
-import com.formcore.core.designsystem.LocalAnimationMode
 import com.formcore.core.designsystem.LocalFormUseNavigationRail
-import com.formcore.core.designsystem.isOff
+import com.formcore.core.designsystem.rememberEffectiveReducedMotion
 import com.formcore.feature.anatomy.AnatomyScreen
 import com.formcore.feature.overview.OverviewScreen
 import com.formcore.feature.profile.ProfileScreen
@@ -58,7 +56,7 @@ fun FormAppRoot(
     workoutsViewModel: WorkoutsViewModel = hiltViewModel(),
 ) {
     val colors = FormTheme.colors
-    val animationMode = LocalAnimationMode.current
+    val effectiveReduced = rememberEffectiveReducedMotion()
     val coroutineScope = rememberCoroutineScope()
     val pagerState = rememberPagerState(
         initialPage = 0,
@@ -74,12 +72,8 @@ fun FormAppRoot(
     val settledTab: FormDestination by remember(pagerState) {
         derivedStateOf { routeForTabIndex(pagerState.settledPage) }
     }
-    val pageSnapSpec = remember(animationMode) {
-        if (animationMode.isOff) {
-            tween<Float>(durationMillis = 0)
-        } else {
-            FormMotion.enterTween(durationMs = 180)
-        }
+    val pageSnapSpec = remember(effectiveReduced) {
+        FormMotion.springOrSnap(effectiveReduced, FormMotion.SpringPager)
     }
     val pagerFlingBehavior = PagerDefaults.flingBehavior(
         state = pagerState,
@@ -90,7 +84,7 @@ fun FormAppRoot(
         val targetPage = tabIndexForRoute(route)
         if (pagerState.currentPage == targetPage && pagerState.settledPage == targetPage) return
         coroutineScope.launch {
-            if (animationMode.isOff) {
+            if (effectiveReduced) {
                 pagerState.scrollToPage(targetPage)
             } else {
                 pagerState.animateScrollToPage(

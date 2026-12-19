@@ -188,10 +188,7 @@ fun AnatomyMapCanvas(
         muscleTransitionProgress.snapTo(0f)
         muscleTransitionProgress.animateTo(
             targetValue = 1f,
-            animationSpec = FormMotion.easeInOutTween(
-                reducedMotion = false,
-                durationMs = FormMotion.DURATION_MUSCLE_COLOR_MS,
-            ),
+            animationSpec = FormMotion.SpringStandard,
         )
 
         val finalOverlay = AnatomyAtlasAssetLoader.buildHighlightOverlayBitmap(
@@ -230,10 +227,7 @@ fun AnatomyMapCanvas(
     } ?: colors.anatomy.untrainedColor
     val animatedCalloutAccent by animateColorAsState(
         targetValue = targetCalloutAccent,
-        animationSpec = FormMotion.easeInOutTween(
-            reducedMotion = effectiveReduced,
-            durationMs = FormMotion.DURATION_MUSCLE_COLOR_MS,
-        ),
+        animationSpec = FormMotion.springOrSnap(effectiveReduced, FormMotion.SpringStandardColor),
         label = "calloutAccentColor",
     )
 
@@ -246,10 +240,7 @@ fun AnatomyMapCanvas(
                 calloutProgress.snapTo(0f)
                 calloutProgress.animateTo(
                     targetValue = 1f,
-                    animationSpec = FormMotion.easeInOutTween(
-                        reducedMotion = false,
-                        durationMs = FormMotion.DURATION_MUSCLE_COLOR_MS,
-                    ),
+                    animationSpec = FormMotion.SpringStandard,
                 )
             }
         }

@@ -34,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -244,10 +243,7 @@ internal fun DirectoryMuscleCard(
     val effectiveReduced = rememberEffectiveReducedMotion(isMotionReduced)
     val loadColors = colors.anatomy.loadColorsFor(muscle.loadLevel)
     val toneColors = colors.anatomy.loadBadgeColorsFor(muscle.percent)
-    val colorAnimSpec = FormMotion.easeInOutTween<Color>(
-        reducedMotion = effectiveReduced,
-        durationMs = FormMotion.DURATION_MUSCLE_COLOR_MS,
-    )
+    val colorAnimSpec = FormMotion.springOrSnap(effectiveReduced, FormMotion.SpringStandardColor)
     val animatedCardBg by animateColorAsState(
         targetValue = if (isSelected) colors.inspectorCompletedBg else colors.surfaceElevated,
         animationSpec = colorAnimSpec,
@@ -287,10 +283,7 @@ internal fun DirectoryMuscleCard(
         targetValue = (muscle.percent.coerceIn(0, 100).let {
             if (muscle.percent > 0) maxOf(5, it) else 0
         }) / 100f,
-        animationSpec = FormMotion.easeInOutTween(
-            reducedMotion = effectiveReduced,
-            durationMs = FormMotion.DURATION_PROJECTION_SWITCH_MS,
-        ),
+        animationSpec = FormMotion.springOrSnap(effectiveReduced, FormMotion.SpringStandard),
         label = "dirMuscleBar",
     )
 

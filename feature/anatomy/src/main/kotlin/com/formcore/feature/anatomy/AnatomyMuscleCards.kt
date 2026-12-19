@@ -5,8 +5,6 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -105,14 +103,14 @@ internal fun TopMusclesSection(
                     enter = if (effectiveReduced) {
                         EnterTransition.None
                     } else {
-                        fadeIn(tween(260, easing = FormMotion.EaseInOut)) +
-                            expandVertically(tween(280, easing = FormMotion.EaseInOut))
+                        fadeIn(FormMotion.SpringStandard) +
+                            expandVertically(FormMotion.SpringStandardIntSize)
                     },
                     exit = if (effectiveReduced) {
                         ExitTransition.None
                     } else {
-                        fadeOut(tween(200, easing = FormMotion.EaseInOut)) +
-                            shrinkVertically(tween(260, easing = FormMotion.EaseInOut))
+                        fadeOut(FormMotion.SpringStandard) +
+                            shrinkVertically(FormMotion.SpringStandardIntSize)
                     },
                 ) {
                     MuscleDetailsBody(
@@ -137,11 +135,7 @@ internal fun TopMusclesSection(
             if (selectedIndex == 0) lastSelectedTopMuscle = leftMuscle
             if (selectedIndex == 1) lastSelectedTopMuscle = rightMuscle
 
-            val animSpec = if (effectiveReduced) {
-                snap()
-            } else {
-                tween<Float>(durationMillis = FormMotion.DURATION_PROJECTION_SWITCH_MS, easing = FormMotion.EaseInOut)
-            }
+            val animSpec = FormMotion.springOrSnap(effectiveReduced, FormMotion.SpringStandard)
             val leftProgress by animateFloatAsState(
                 targetValue = if (selectedIndex == 0) 1f else 0f,
                 animationSpec = animSpec,
@@ -260,14 +254,14 @@ internal fun TopMusclesSection(
                     enter = if (effectiveReduced) {
                         EnterTransition.None
                     } else {
-                        fadeIn(tween(260, easing = FormMotion.EaseInOut)) +
-                            expandVertically(tween(280, easing = FormMotion.EaseInOut))
+                        fadeIn(FormMotion.SpringStandard) +
+                            expandVertically(FormMotion.SpringStandardIntSize)
                     },
                     exit = if (effectiveReduced) {
                         ExitTransition.None
                     } else {
-                        fadeOut(tween(200, easing = FormMotion.EaseInOut)) +
-                            shrinkVertically(tween(260, easing = FormMotion.EaseInOut))
+                        fadeOut(FormMotion.SpringStandard) +
+                            shrinkVertically(FormMotion.SpringStandardIntSize)
                     },
                 ) {
                     lastSelectedTopMuscle?.let { muscle ->
@@ -298,10 +292,7 @@ internal fun TopMuscleCard(
     val effectiveReduced = rememberEffectiveReducedMotion(isMotionReduced)
     val loadColors = colors.anatomy.loadColorsFor(muscle.loadLevel)
     val toneColors = colors.anatomy.loadBadgeColorsFor(muscle.percent)
-    val colorAnimSpec = FormMotion.easeInOutTween<androidx.compose.ui.graphics.Color>(
-        reducedMotion = effectiveReduced,
-        durationMs = FormMotion.DURATION_MUSCLE_COLOR_MS,
-    )
+    val colorAnimSpec = FormMotion.springOrSnap(effectiveReduced, FormMotion.SpringStandardColor)
     val animatedCardBg by animateColorAsState(
         targetValue = if (isSelected) colors.navActivePill else colors.surfaceCard,
         animationSpec = colorAnimSpec,
@@ -341,10 +332,7 @@ internal fun TopMuscleCard(
         targetValue = (muscle.percent.coerceIn(0, 100).let {
             if (muscle.percent > 0) maxOf(5, it) else 0
         }) / 100f,
-        animationSpec = FormMotion.easeInOutTween(
-            reducedMotion = effectiveReduced,
-            durationMs = FormMotion.DURATION_PROJECTION_SWITCH_MS,
-        ),
+        animationSpec = FormMotion.springOrSnap(effectiveReduced, FormMotion.SpringStandard),
         label = "topMuscleBar",
     )
 

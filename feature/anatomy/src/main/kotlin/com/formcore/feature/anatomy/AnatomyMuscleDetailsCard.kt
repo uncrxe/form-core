@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -63,10 +62,7 @@ internal fun MuscleDetailsBody(
     val colors = FormTheme.colors
     val effectiveReduced = rememberEffectiveReducedMotion(isMotionReduced)
     val toneColors = colors.anatomy.loadBadgeColorsFor(muscle.percent)
-    val colorAnimSpec = FormMotion.easeInOutTween<Color>(
-        reducedMotion = effectiveReduced,
-        durationMs = FormMotion.DURATION_MUSCLE_COLOR_MS,
-    )
+    val colorAnimSpec = FormMotion.springOrSnap(effectiveReduced, FormMotion.SpringStandardColor)
     val animatedToneText by animateColorAsState(
         targetValue = toneColors.textColor,
         animationSpec = colorAnimSpec,
@@ -225,14 +221,14 @@ internal fun MuscleDetailsBody(
                 enter = if (effectiveReduced) {
                     EnterTransition.None
                 } else {
-                    fadeIn(tween(220, easing = FormMotion.EaseInOut)) +
-                        expandVertically(tween(260, easing = FormMotion.EaseInOut))
+                    fadeIn(FormMotion.SpringStandard) +
+                        expandVertically(FormMotion.SpringStandardIntSize)
                 },
                 exit = if (effectiveReduced) {
                     ExitTransition.None
                 } else {
-                    fadeOut(tween(180, easing = FormMotion.EaseInOut)) +
-                        shrinkVertically(tween(240, easing = FormMotion.EaseInOut))
+                    fadeOut(FormMotion.SpringStandard) +
+                        shrinkVertically(FormMotion.SpringStandardIntSize)
                 },
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
