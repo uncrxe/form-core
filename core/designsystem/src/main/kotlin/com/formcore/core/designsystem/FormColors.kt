@@ -6,7 +6,51 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import com.formcore.core.domain.MuscleLoadLevel
+import com.formcore.core.domain.MuscleRecoveryCalculator
 import com.formcore.core.domain.MuscleStateTone
+import com.formcore.core.model.MuscleRecoveryStage
+
+/**
+ * Dedicated mint recovery scale tokens used exclusively for muscle recovery indication.
+ * Existing shared palette tokens (mintPrimary, mintSoft, danger, warning) remain unchanged.
+ */
+object FormRecoveryMintTokens {
+    val fatigued: Color = Color(0xFF316E56)
+    val low: Color = Color(0xFF268260)
+    val mid: Color = Color(0xFF1A9F6F)
+    val high: Color = Color(0xFF10B981)
+    val ready: Color = Color(0xFF00FFA3)
+
+    val neutralDark: Color = Color(0xFF9CA3AF)
+    val neutralBgDark: Color = Color(0xFF141C1E)
+    val neutralBorderDark: Color = Color(0xFF252D2F)
+
+    val neutralLight: Color = Color(0xFF475569)
+    val neutralBgLight: Color = Color(0xFFEFF4F2)
+    val neutralBorderLight: Color = Color(0xFFCBD8D3)
+
+    val fatiguedBadgeBgDark: Color = Color(0xFF0F211B)
+    val fatiguedBadgeBorderDark: Color = Color(0xFF1F4536)
+    val lowBadgeBgDark: Color = Color(0xFF0E251D)
+    val lowBadgeBorderDark: Color = Color(0xFF1D4F3C)
+    val midBadgeBgDark: Color = Color(0xFF0C2B20)
+    val midBadgeBorderDark: Color = Color(0xFF1B5E44)
+    val readyBadgeBgDark: Color = Color(0xFF0A2E1D)
+    val readyBadgeBorderDark: Color = Color(0x6600FFA3)
+
+    val fatiguedTextLight: Color = Color(0xFF265744)
+    val lowTextLight: Color = Color(0xFF1D6B4E)
+    val midTextLight: Color = Color(0xFF157E58)
+    val readyTextLight: Color = Color(0xFF059669)
+    val fatiguedBadgeBgLight: Color = Color(0xFFE6F0EC)
+    val fatiguedBadgeBorderLight: Color = Color(0xFF9DC2B3)
+    val lowBadgeBgLight: Color = Color(0xFFDDF0E8)
+    val lowBadgeBorderLight: Color = Color(0xFF88C4AC)
+    val midBadgeBgLight: Color = Color(0xFFD3EFE3)
+    val midBadgeBorderLight: Color = Color(0xFF6ECBA6)
+    val readyBadgeBgLight: Color = Color(0xFFC8F5E3)
+    val readyBadgeBorderLight: Color = Color(0xFF34D399)
+}
 
 @Immutable
 data class AnatomyLoadColorSpec(
@@ -23,28 +67,136 @@ data class AnatomyToneBadgeColors(
     val borderColor: Color,
 )
 
+private val MintLegendGradientColors: List<Color> = MuscleRecoveryCalculator.RECOVERY_COLOR_STOPS.map { stop ->
+    Color(red = stop.r, green = stop.g, blue = stop.b)
+}
+
 @Immutable
 data class FormAnatomyColors(
     val loadByLevel: Map<MuscleLoadLevel, AnatomyLoadColorSpec>,
     val badgeByTone: Map<MuscleStateTone, AnatomyToneBadgeColors>,
     val legendGradientColors: List<Color>,
+    val legendMinLabelColor: Color,
     val legendMaxLabelColor: Color,
+    val recoveryUntrainedColor: Color = FormRecoveryMintTokens.neutralDark,
+    val isDarkTheme: Boolean = true,
 ) {
     fun loadColorsFor(level: MuscleLoadLevel): AnatomyLoadColorSpec =
         loadByLevel.getValue(level)
 
     fun badgeColorsFor(tone: MuscleStateTone): AnatomyToneBadgeColors =
         badgeByTone.getValue(tone)
+
+    /**
+     * Single canonical color function for recovery state across atlas callouts, legend endpoints,
+     * and muscle cards. Delegates interpolation directly to [MuscleRecoveryCalculator].
+     */
+    fun recoveryColorFor(
+        stage: MuscleRecoveryStage,
+        progress: Float,
+        loadPercent: Int = 60,
+        hasData: Boolean = stage != MuscleRecoveryStage.UNTRAINED,
+    ): Color {
+        if (!hasData || stage == MuscleRecoveryStage.UNTRAINED) return recoveryUntrainedColor
+        val tint = MuscleRecoveryCalculator.getRecoveryColorRgba(
+            stage = stage,
+            progress = progress,
+            loadPercent = loadPercent,
+        ) ?: return recoveryUntrainedColor
+        return Color(red = tint.r, green = tint.g, blue = tint.b)
+    }
+
+    fun recoveryTintArgbFor(
+        stage: MuscleRecoveryStage,
+        progress: Float,
+        loadPercent: Int = 60,
+        hasData: Boolean = stage != MuscleRecoveryStage.UNTRAINED,
+    ): Int? {
+        if (!hasData || stage == MuscleRecoveryStage.UNTRAINED) return null
+        return MuscleRecoveryCalculator.getRecoveryColorPackedArgb(
+            stage = stage,
+            progress = progress,
+            loadPercent = loadPercent,
+        )
+    }
+
+    fun recoveryBadgeColorsFor(
+        stage: MuscleRecoveryStage,
+        progress: Float,
+        loadPercent: Int = 60,
+        hasData: Boolean = stage != MuscleRecoveryStage.UNTRAINED,
+    ): AnatomyToneBadgeColors {
+        if (!hasData || stage == MuscleRecoveryStage.UNTRAINED) {
+            return badgeColorsFor(MuscleStateTone.NEUTRAL)
+        }
+        if (stage != MuscleRecoveryStage.RECOVERED && !progress.isFinite()) {
+            return badgeColorsFor(MuscleStateTone.NEUTRAL)
+        }
+        val p = if (stage == MuscleRecoveryStage.RECOVERED) 1f else progress.coerceIn(0f, 1f)
+        return if (isDarkTheme) {
+            val fg = recoveryColorFor(
+                stage = stage,
+                progress = p,
+                loadPercent = loadPercent,
+                hasData = true,
+            )
+            when {
+                p < 0.25f -> AnatomyToneBadgeColors(
+                    textColor = fg,
+                    bgColor = FormRecoveryMintTokens.fatiguedBadgeBgDark,
+                    borderColor = FormRecoveryMintTokens.fatiguedBadgeBorderDark,
+                )
+                p < 0.50f -> AnatomyToneBadgeColors(
+                    textColor = fg,
+                    bgColor = FormRecoveryMintTokens.lowBadgeBgDark,
+                    borderColor = FormRecoveryMintTokens.lowBadgeBorderDark,
+                )
+                p < 0.85f -> AnatomyToneBadgeColors(
+                    textColor = fg,
+                    bgColor = FormRecoveryMintTokens.midBadgeBgDark,
+                    borderColor = FormRecoveryMintTokens.midBadgeBorderDark,
+                )
+                else -> AnatomyToneBadgeColors(
+                    textColor = fg,
+                    bgColor = FormRecoveryMintTokens.readyBadgeBgDark,
+                    borderColor = FormRecoveryMintTokens.readyBadgeBorderDark,
+                )
+            }
+        } else {
+            when {
+                p < 0.25f -> AnatomyToneBadgeColors(
+                    textColor = FormRecoveryMintTokens.fatiguedTextLight,
+                    bgColor = FormRecoveryMintTokens.fatiguedBadgeBgLight,
+                    borderColor = FormRecoveryMintTokens.fatiguedBadgeBorderLight,
+                )
+                p < 0.50f -> AnatomyToneBadgeColors(
+                    textColor = FormRecoveryMintTokens.lowTextLight,
+                    bgColor = FormRecoveryMintTokens.lowBadgeBgLight,
+                    borderColor = FormRecoveryMintTokens.lowBadgeBorderLight,
+                )
+                p < 0.85f -> AnatomyToneBadgeColors(
+                    textColor = FormRecoveryMintTokens.midTextLight,
+                    bgColor = FormRecoveryMintTokens.midBadgeBgLight,
+                    borderColor = FormRecoveryMintTokens.midBadgeBorderLight,
+                )
+                else -> AnatomyToneBadgeColors(
+                    textColor = FormRecoveryMintTokens.readyTextLight,
+                    bgColor = FormRecoveryMintTokens.readyBadgeBgLight,
+                    borderColor = FormRecoveryMintTokens.readyBadgeBorderLight,
+                )
+            }
+        }
+    }
 }
 
 private val DefaultDarkMaximumBarBrush: Brush = Brush.horizontalGradient(
-    colors = listOf(Color(0xFF58C995), Color(0xFF2CE89B), Color(0xFF00FFA3)),
+    colors = listOf(Color(0xFF58C995), Color(0xFF2CE89B), FormRecoveryMintTokens.ready),
 )
 
 private val DefaultDarkAnatomyColors = FormAnatomyColors(
     loadByLevel = mapOf(
         MuscleLoadLevel.REST to AnatomyLoadColorSpec(
-            textColor = Color(0xFF9CA3AF),
+            textColor = FormRecoveryMintTokens.neutralDark,
             barBrush = SolidColor(Color(0xFF2A3437)),
             badgeBorder = Color(0xFF263336),
             badgeBg = Color(0xFF121B1D),
@@ -74,227 +226,148 @@ private val DefaultDarkAnatomyColors = FormAnatomyColors(
             badgeBg = Color(0xFF0E281B),
         ),
         MuscleLoadLevel.MAXIMUM to AnatomyLoadColorSpec(
-            textColor = Color(0xFF00FFA3),
+            textColor = FormRecoveryMintTokens.ready,
             barBrush = DefaultDarkMaximumBarBrush,
-            badgeBorder = Color(0x6600FFA3),
-            badgeBg = Color(0xFF0A2E1D),
+            badgeBorder = FormRecoveryMintTokens.readyBadgeBorderDark,
+            badgeBg = FormRecoveryMintTokens.readyBadgeBgDark,
         ),
         MuscleLoadLevel.OVERLOAD to AnatomyLoadColorSpec(
-            textColor = Color(0xFF00FFA3),
+            textColor = FormRecoveryMintTokens.ready,
             barBrush = DefaultDarkMaximumBarBrush,
-            badgeBorder = Color(0x6600FFA3),
-            badgeBg = Color(0xFF0A2E1D),
+            badgeBorder = FormRecoveryMintTokens.readyBadgeBorderDark,
+            badgeBg = FormRecoveryMintTokens.readyBadgeBgDark,
         ),
     ),
     badgeByTone = mapOf(
         MuscleStateTone.NEUTRAL to AnatomyToneBadgeColors(
-            textColor = Color(0xFF9CA3AF),
-            bgColor = Color(0xFF141C1E),
-            borderColor = Color(0xFF252D2F),
+            textColor = FormRecoveryMintTokens.neutralDark,
+            bgColor = FormRecoveryMintTokens.neutralBgDark,
+            borderColor = FormRecoveryMintTokens.neutralBorderDark,
         ),
         MuscleStateTone.MINT to AnatomyToneBadgeColors(
-            textColor = Color(0xFF58C995),
-            bgColor = Color(0xFF142E23),
-            borderColor = Color(0xFF244F38),
+            textColor = FormRecoveryMintTokens.high,
+            bgColor = FormRecoveryMintTokens.midBadgeBgDark,
+            borderColor = FormRecoveryMintTokens.midBadgeBorderDark,
         ),
         MuscleStateTone.POSITIVE to AnatomyToneBadgeColors(
-            textColor = Color(0xFF34D399),
-            bgColor = Color(0xFF103020),
-            borderColor = Color(0xFF1C5438),
+            textColor = FormRecoveryMintTokens.ready,
+            bgColor = FormRecoveryMintTokens.readyBadgeBgDark,
+            borderColor = FormRecoveryMintTokens.readyBadgeBorderDark,
         ),
         MuscleStateTone.AMBER to AnatomyToneBadgeColors(
-            textColor = Color(0xFFF59E0B),
-            bgColor = Color(0xFF241A0E),
-            borderColor = Color(0xFF4A3315),
+            textColor = FormRecoveryMintTokens.mid,
+            bgColor = FormRecoveryMintTokens.midBadgeBgDark,
+            borderColor = FormRecoveryMintTokens.midBadgeBorderDark,
         ),
         MuscleStateTone.ORANGE to AnatomyToneBadgeColors(
-            textColor = Color(0xFFF97316),
-            bgColor = Color(0xFF28170D),
-            borderColor = Color(0xFF4D2813),
+            textColor = FormRecoveryMintTokens.low,
+            bgColor = FormRecoveryMintTokens.lowBadgeBgDark,
+            borderColor = FormRecoveryMintTokens.lowBadgeBorderDark,
         ),
         MuscleStateTone.DANGER to AnatomyToneBadgeColors(
-            textColor = Color(0xFFEF4444),
-            bgColor = Color(0xFF2A1215),
-            borderColor = Color(0xFF521B20),
+            textColor = FormRecoveryMintTokens.fatigued,
+            bgColor = FormRecoveryMintTokens.fatiguedBadgeBgDark,
+            borderColor = FormRecoveryMintTokens.fatiguedBadgeBorderDark,
         ),
     ),
-    legendGradientColors = listOf(
-        Color(0xFFEF4444),
-        Color(0xFFF97316),
-        Color(0xFFF59E0B),
-        Color(0xFF4ADE80),
-        Color(0xFF10B981),
+    legendGradientColors = MintLegendGradientColors,
+    legendMinLabelColor = FormRecoveryMintTokens.fatigued,
+    legendMaxLabelColor = FormRecoveryMintTokens.ready,
+    recoveryUntrainedColor = FormRecoveryMintTokens.neutralDark,
+    isDarkTheme = true,
+)
+
+private val DefaultLightAnatomyColors = FormAnatomyColors(
+    loadByLevel = mapOf(
+        MuscleLoadLevel.REST to AnatomyLoadColorSpec(
+            textColor = Color(0xFF64748B),
+            barBrush = SolidColor(Color(0xFFD5E1DD)),
+            badgeBorder = FormRecoveryMintTokens.neutralBorderLight,
+            badgeBg = FormRecoveryMintTokens.neutralBgLight,
+        ),
+        MuscleLoadLevel.LIGHT to AnatomyLoadColorSpec(
+            textColor = FormRecoveryMintTokens.fatiguedTextLight,
+            barBrush = SolidColor(FormRecoveryMintTokens.fatigued),
+            badgeBorder = FormRecoveryMintTokens.fatiguedBadgeBorderLight,
+            badgeBg = FormRecoveryMintTokens.fatiguedBadgeBgLight,
+        ),
+        MuscleLoadLevel.MODERATE to AnatomyLoadColorSpec(
+            textColor = FormRecoveryMintTokens.lowTextLight,
+            barBrush = SolidColor(FormRecoveryMintTokens.low),
+            badgeBorder = FormRecoveryMintTokens.lowBadgeBorderLight,
+            badgeBg = FormRecoveryMintTokens.lowBadgeBgLight,
+        ),
+        MuscleLoadLevel.OPTIMAL to AnatomyLoadColorSpec(
+            textColor = FormRecoveryMintTokens.midTextLight,
+            barBrush = SolidColor(FormRecoveryMintTokens.mid),
+            badgeBorder = FormRecoveryMintTokens.midBadgeBorderLight,
+            badgeBg = FormRecoveryMintTokens.midBadgeBgLight,
+        ),
+        MuscleLoadLevel.HIGH to AnatomyLoadColorSpec(
+            textColor = FormRecoveryMintTokens.readyTextLight,
+            barBrush = SolidColor(FormRecoveryMintTokens.high),
+            badgeBorder = FormRecoveryMintTokens.readyBadgeBorderLight,
+            badgeBg = FormRecoveryMintTokens.readyBadgeBgLight,
+        ),
+        MuscleLoadLevel.MAXIMUM to AnatomyLoadColorSpec(
+            textColor = FormRecoveryMintTokens.readyTextLight,
+            barBrush = Brush.horizontalGradient(
+                colors = listOf(FormRecoveryMintTokens.mid, FormRecoveryMintTokens.high, FormRecoveryMintTokens.ready),
+            ),
+            badgeBorder = FormRecoveryMintTokens.readyBadgeBorderLight,
+            badgeBg = FormRecoveryMintTokens.readyBadgeBgLight,
+        ),
+        MuscleLoadLevel.OVERLOAD to AnatomyLoadColorSpec(
+            textColor = FormRecoveryMintTokens.readyTextLight,
+            barBrush = Brush.horizontalGradient(
+                colors = listOf(FormRecoveryMintTokens.mid, FormRecoveryMintTokens.high, FormRecoveryMintTokens.ready),
+            ),
+            badgeBorder = FormRecoveryMintTokens.readyBadgeBorderLight,
+            badgeBg = FormRecoveryMintTokens.readyBadgeBgLight,
+        ),
     ),
-    legendMaxLabelColor = Color(0xFF10B981),
+    badgeByTone = mapOf(
+        MuscleStateTone.NEUTRAL to AnatomyToneBadgeColors(
+            textColor = FormRecoveryMintTokens.neutralLight,
+            bgColor = FormRecoveryMintTokens.neutralBgLight,
+            borderColor = FormRecoveryMintTokens.neutralBorderLight,
+        ),
+        MuscleStateTone.MINT to AnatomyToneBadgeColors(
+            textColor = FormRecoveryMintTokens.readyTextLight,
+            bgColor = FormRecoveryMintTokens.readyBadgeBgLight,
+            borderColor = FormRecoveryMintTokens.readyBadgeBorderLight,
+        ),
+        MuscleStateTone.POSITIVE to AnatomyToneBadgeColors(
+            textColor = FormRecoveryMintTokens.readyTextLight,
+            bgColor = FormRecoveryMintTokens.readyBadgeBgLight,
+            borderColor = FormRecoveryMintTokens.readyBadgeBorderLight,
+        ),
+        MuscleStateTone.AMBER to AnatomyToneBadgeColors(
+            textColor = FormRecoveryMintTokens.midTextLight,
+            bgColor = FormRecoveryMintTokens.midBadgeBgLight,
+            borderColor = FormRecoveryMintTokens.midBadgeBorderLight,
+        ),
+        MuscleStateTone.ORANGE to AnatomyToneBadgeColors(
+            textColor = FormRecoveryMintTokens.lowTextLight,
+            bgColor = FormRecoveryMintTokens.lowBadgeBgLight,
+            borderColor = FormRecoveryMintTokens.lowBadgeBorderLight,
+        ),
+        MuscleStateTone.DANGER to AnatomyToneBadgeColors(
+            textColor = FormRecoveryMintTokens.fatiguedTextLight,
+            bgColor = FormRecoveryMintTokens.fatiguedBadgeBgLight,
+            borderColor = FormRecoveryMintTokens.fatiguedBadgeBorderLight,
+        ),
+    ),
+    legendGradientColors = MintLegendGradientColors,
+    legendMinLabelColor = FormRecoveryMintTokens.fatiguedTextLight,
+    legendMaxLabelColor = FormRecoveryMintTokens.readyTextLight,
+    recoveryUntrainedColor = FormRecoveryMintTokens.neutralLight,
+    isDarkTheme = false,
 )
 
 private fun formAnatomyColors(
     darkTheme: Boolean,
-    accent: FormThemeAccent,
-    primary: Color,
-    soft: Color,
-): FormAnatomyColors {
-    if (darkTheme && accent != FormThemeAccent.AMBER) {
-        return DefaultDarkAnatomyColors
-    }
-
-    if (darkTheme && accent == FormThemeAccent.AMBER) {
-        val amberMaxBrush = Brush.horizontalGradient(
-            colors = listOf(Color(0xFFD97706), Color(0xFFF59E0B), Color(0xFFFBBF24)),
-        )
-        return FormAnatomyColors(
-            loadByLevel = mapOf(
-                MuscleLoadLevel.REST to DefaultDarkAnatomyColors.loadColorsFor(MuscleLoadLevel.REST),
-                MuscleLoadLevel.LIGHT to AnatomyLoadColorSpec(
-                    textColor = Color(0xFFD6BE92),
-                    barBrush = SolidColor(Color(0xFFA3824A)),
-                    badgeBorder = Color(0xFF45361B),
-                    badgeBg = Color(0xFF211A0E),
-                ),
-                MuscleLoadLevel.MODERATE to AnatomyLoadColorSpec(
-                    textColor = Color(0xFFF59E0B),
-                    barBrush = SolidColor(Color(0xFFF59E0B)),
-                    badgeBorder = Color(0xFF5C4115),
-                    badgeBg = Color(0xFF261C0E),
-                ),
-                MuscleLoadLevel.OPTIMAL to AnatomyLoadColorSpec(
-                    textColor = soft,
-                    barBrush = SolidColor(soft),
-                    badgeBorder = Color(0xFF6B4B16),
-                    badgeBg = Color(0xFF2A1E0E),
-                ),
-                MuscleLoadLevel.HIGH to AnatomyLoadColorSpec(
-                    textColor = primary,
-                    barBrush = SolidColor(primary),
-                    badgeBorder = Color(0xFF734E16),
-                    badgeBg = Color(0xFF2D1F0D),
-                ),
-                MuscleLoadLevel.MAXIMUM to AnatomyLoadColorSpec(
-                    textColor = Color(0xFFFBBF24),
-                    barBrush = amberMaxBrush,
-                    badgeBorder = Color(0x66FBBF24),
-                    badgeBg = Color(0xFF33220B),
-                ),
-                MuscleLoadLevel.OVERLOAD to AnatomyLoadColorSpec(
-                    textColor = Color(0xFFFBBF24),
-                    barBrush = amberMaxBrush,
-                    badgeBorder = Color(0x66FBBF24),
-                    badgeBg = Color(0xFF33220B),
-                ),
-            ),
-            badgeByTone = DefaultDarkAnatomyColors.badgeByTone + mapOf(
-                MuscleStateTone.MINT to AnatomyToneBadgeColors(
-                    textColor = primary,
-                    bgColor = Color(0xFF261C0E),
-                    borderColor = Color(0xFF5C4115),
-                ),
-                MuscleStateTone.POSITIVE to AnatomyToneBadgeColors(
-                    textColor = soft,
-                    bgColor = Color(0xFF2A1E0E),
-                    borderColor = Color(0xFF6B4B16),
-                ),
-            ),
-            legendGradientColors = listOf(
-                Color(0xFFEF4444),
-                Color(0xFFF97316),
-                Color(0xFFF59E0B),
-                Color(0xFF4ADE80),
-                Color(0xFF10B981),
-            ),
-            legendMaxLabelColor = Color(0xFF10B981),
-        )
-    }
-
-    val maxBrush = Brush.horizontalGradient(
-        colors = listOf(soft, primary),
-    )
-    return FormAnatomyColors(
-        loadByLevel = mapOf(
-            MuscleLoadLevel.REST to AnatomyLoadColorSpec(
-                textColor = Color(0xFF64748B),
-                barBrush = SolidColor(Color(0xFFD5E1DD)),
-                badgeBorder = Color(0xFFCBD8D3),
-                badgeBg = Color(0xFFEFF4F2),
-            ),
-            MuscleLoadLevel.LIGHT to AnatomyLoadColorSpec(
-                textColor = Color(0xFF475569),
-                barBrush = SolidColor(soft.copy(alpha = 0.65f)),
-                badgeBorder = primary.copy(alpha = 0.25f),
-                badgeBg = primary.copy(alpha = 0.08f),
-            ),
-            MuscleLoadLevel.MODERATE to AnatomyLoadColorSpec(
-                textColor = primary,
-                barBrush = SolidColor(soft),
-                badgeBorder = primary.copy(alpha = 0.35f),
-                badgeBg = primary.copy(alpha = 0.12f),
-            ),
-            MuscleLoadLevel.OPTIMAL to AnatomyLoadColorSpec(
-                textColor = primary,
-                barBrush = SolidColor(primary),
-                badgeBorder = primary.copy(alpha = 0.42f),
-                badgeBg = primary.copy(alpha = 0.14f),
-            ),
-            MuscleLoadLevel.HIGH to AnatomyLoadColorSpec(
-                textColor = primary,
-                barBrush = SolidColor(primary),
-                badgeBorder = primary.copy(alpha = 0.50f),
-                badgeBg = primary.copy(alpha = 0.16f),
-            ),
-            MuscleLoadLevel.MAXIMUM to AnatomyLoadColorSpec(
-                textColor = primary,
-                barBrush = maxBrush,
-                badgeBorder = primary.copy(alpha = 0.60f),
-                badgeBg = primary.copy(alpha = 0.20f),
-            ),
-            MuscleLoadLevel.OVERLOAD to AnatomyLoadColorSpec(
-                textColor = primary,
-                barBrush = maxBrush,
-                badgeBorder = primary.copy(alpha = 0.60f),
-                badgeBg = primary.copy(alpha = 0.20f),
-            ),
-        ),
-        badgeByTone = mapOf(
-            MuscleStateTone.NEUTRAL to AnatomyToneBadgeColors(
-                textColor = Color(0xFF475569),
-                bgColor = Color(0xFFEFF4F2),
-                borderColor = Color(0xFFCBD8D3),
-            ),
-            MuscleStateTone.MINT to AnatomyToneBadgeColors(
-                textColor = primary,
-                bgColor = primary.copy(alpha = 0.10f),
-                borderColor = primary.copy(alpha = 0.32f),
-            ),
-            MuscleStateTone.POSITIVE to AnatomyToneBadgeColors(
-                textColor = Color(0xFF047857),
-                bgColor = Color(0xFFD1FAE5),
-                borderColor = Color(0xFF6EE7B7),
-            ),
-            MuscleStateTone.AMBER to AnatomyToneBadgeColors(
-                textColor = Color(0xFFB45309),
-                bgColor = Color(0xFFFEF3C7),
-                borderColor = Color(0xFFFCD34D),
-            ),
-            MuscleStateTone.ORANGE to AnatomyToneBadgeColors(
-                textColor = Color(0xFFC2410C),
-                bgColor = Color(0xFFFFEDD5),
-                borderColor = Color(0xFFFDBA74),
-            ),
-            MuscleStateTone.DANGER to AnatomyToneBadgeColors(
-                textColor = Color(0xFFB91C1C),
-                bgColor = Color(0xFFFEE2E2),
-                borderColor = Color(0xFFFCA5A5),
-            ),
-        ),
-        legendGradientColors = listOf(
-            Color(0xFFEF4444),
-            Color(0xFFF97316),
-            Color(0xFFF59E0B),
-            Color(0xFF4ADE80),
-            Color(0xFF10B981),
-        ),
-        legendMaxLabelColor = Color(0xFF059669),
-    )
-}
+): FormAnatomyColors = if (darkTheme) DefaultDarkAnatomyColors else DefaultLightAnatomyColors
 
 @Immutable
 data class FormColorPalette(
@@ -381,12 +454,7 @@ fun formColorPalette(
         FormThemeAccent.MINT -> Color(0xFF6EE7B7)
         FormThemeAccent.AMBER -> Color(0xFFFBBF24)
     }
-    val anatomyColors = formAnatomyColors(
-        darkTheme = darkTheme,
-        accent = accent,
-        primary = primary,
-        soft = soft,
-    )
+    val anatomyColors = formAnatomyColors(darkTheme = darkTheme)
 
     if (!darkTheme) {
         return FormColorPalette(

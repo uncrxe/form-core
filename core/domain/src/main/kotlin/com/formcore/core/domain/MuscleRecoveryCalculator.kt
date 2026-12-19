@@ -21,22 +21,24 @@ object MuscleRecoveryCalculator {
     private const val MILLIS_PER_HOUR = 3_600_000L
     private const val MILLIS_PER_DAY = 86_400_000L
 
-    private data class ColorStop(
+    data class RecoveryColorStop(
         val at: Float,
         val r: Int,
         val g: Int,
         val b: Int,
     )
 
-    // Synced with FormColors.FormAnatomyColors recovery legend stops:
-    // 0.00 Coral Red (#EF4444) -> 0.25 Orange (#F97316) -> 0.50 Amber (#F59E0B)
-    // -> 0.78 Soft Lime (#4ADE80) -> 1.00 Emerald Mint (#10B981)
-    private val RECOVERY_STOPS: List<ColorStop> = listOf(
-        ColorStop(0.00f, 239, 68, 68),
-        ColorStop(0.25f, 249, 115, 22),
-        ColorStop(0.50f, 245, 158, 11),
-        ColorStop(0.78f, 74, 222, 128),
-        ColorStop(1.00f, 16, 185, 129),
+    // Single source of truth for FORM Core mint recovery scale:
+    // 0.00 Deep Muted Mint (#316E56) -> 0.25 Muted Mint (#268260) -> 0.50 Mid Mint (#1A9F6F)
+    // -> 0.75 Emerald Primary (#10B981, matches FormColorPalette.mintPrimary)
+    // -> 1.00 Hyper Mint (#00FFA3, matches FormThemeAccent.MINT / ready peak)
+    // Hue stays within 155.8°..160.4° with strictly increasing brightness and saturation.
+    val RECOVERY_COLOR_STOPS: List<RecoveryColorStop> = listOf(
+        RecoveryColorStop(0.00f, 49, 110, 86),
+        RecoveryColorStop(0.25f, 38, 130, 96),
+        RecoveryColorStop(0.50f, 26, 159, 111),
+        RecoveryColorStop(0.75f, 16, 185, 129),
+        RecoveryColorStop(1.00f, 0, 255, 163),
     )
 
     fun calculateProgress(
@@ -143,6 +145,7 @@ object MuscleRecoveryCalculator {
         loadPercent: Int = 60,
     ): MuscleTintRgba? {
         if (stage == MuscleRecoveryStage.UNTRAINED) return null
+        if (stage != MuscleRecoveryStage.RECOVERED && !progress.isFinite()) return null
 
         val p = when (stage) {
             MuscleRecoveryStage.RECOVERED -> 1f
@@ -150,11 +153,11 @@ object MuscleRecoveryCalculator {
             MuscleRecoveryStage.UNTRAINED -> return null
         }
 
-        var lower = RECOVERY_STOPS.first()
-        var upper = RECOVERY_STOPS.last()
-        for (i in 0 until RECOVERY_STOPS.lastIndex) {
-            val a = RECOVERY_STOPS[i]
-            val b = RECOVERY_STOPS[i + 1]
+        var lower = RECOVERY_COLOR_STOPS.first()
+        var upper = RECOVERY_COLOR_STOPS.last()
+        for (i in 0 until RECOVERY_COLOR_STOPS.lastIndex) {
+            val a = RECOVERY_COLOR_STOPS[i]
+            val b = RECOVERY_COLOR_STOPS[i + 1]
             if (p <= b.at) {
                 lower = a
                 upper = b
@@ -168,17 +171,14 @@ object MuscleRecoveryCalculator {
         val g = (lower.g + (upper.g - lower.g) * localT).roundToInt().coerceIn(0, 255)
         val b = (lower.b + (upper.b - lower.b) * localT).roundToInt().coerceIn(0, 255)
 
+        // Keep alpha consistent across all active recovery stages so dark muted mint reads
+        // clearly on top of neutral gray atlas silhouettes and bright mint never washes out.
         val intensityBoost = when {
-            loadPercent > 120 -> 0.08f
-            loadPercent in 1..25 -> -0.06f
+            loadPercent > 120 -> 0.05f
+            loadPercent in 1..25 -> -0.05f
             else -> 0f
         }
-        val baseAlpha = when (stage) {
-            MuscleRecoveryStage.RECOVERED -> 0.44f
-            MuscleRecoveryStage.FATIGUED, MuscleRecoveryStage.RECOVERING -> 0.78f - (0.24f * p)
-            MuscleRecoveryStage.UNTRAINED -> 0f
-        }
-        val alpha = (baseAlpha + intensityBoost).coerceIn(0.36f, 0.90f)
+        val alpha = (0.80f + intensityBoost).coerceIn(0.75f, 0.85f)
 
         return MuscleTintRgba(r = r, g = g, b = b, alpha = alpha)
     }

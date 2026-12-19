@@ -426,4 +426,245 @@ class AnatomyViewModelTest {
 
         collectJob.cancel()
     }
+
+    @Test
+    fun `switching across all four periods updates tint map cleanly without stale values`() = runTest {
+        val zone = ZoneId.of("UTC")
+        val testToday = LocalDate.of(2026, 11, 25)
+        val testNowMs = testToday.atTime(18, 0).atZone(zone).toInstant().toEpochMilli()
+
+        val todaySession = WorkoutSession(
+            id = "s_today",
+            name = "Сегодняшняя грудь",
+            date = "2026-11-25",
+            startTime = "17:00",
+            durationMinutes = 40,
+            bodyWeightKgAtWorkout = 80.0,
+            status = WorkoutSessionStatus.COMPLETED,
+            completedAt = testNowMs - 3_600_000L,
+            exercises = listOf(
+                WorkoutExercise(
+                    id = "ex_chest",
+                    exerciseId = "bench_press",
+                    name = "Жим лёжа",
+                    targetMuscle = MuscleGroup.CHEST_MID,
+                    sets = listOf(ExerciseSet(setNumber = 1, weightKg = 100.0, reps = 10, completed = true)),
+                ),
+            ),
+        )
+        val weekSession = WorkoutSession(
+            id = "s_week",
+            name = "Спина 4 дня назад",
+            date = "2026-11-21",
+            startTime = "12:00",
+            durationMinutes = 40,
+            bodyWeightKgAtWorkout = 80.0,
+            status = WorkoutSessionStatus.COMPLETED,
+            completedAt = testNowMs - 4L * 86_400_000L,
+            exercises = listOf(
+                WorkoutExercise(
+                    id = "ex_lats",
+                    exerciseId = "pullups",
+                    name = "Тяга верхнего блока",
+                    targetMuscle = MuscleGroup.LATS,
+                    sets = listOf(ExerciseSet(setNumber = 1, weightKg = 70.0, reps = 12, completed = true)),
+                ),
+            ),
+        )
+        val monthSession = WorkoutSession(
+            id = "s_month",
+            name = "Ягодицы 20 дней назад",
+            date = "2026-11-05",
+            startTime = "12:00",
+            durationMinutes = 40,
+            bodyWeightKgAtWorkout = 80.0,
+            status = WorkoutSessionStatus.COMPLETED,
+            completedAt = testNowMs - 20L * 86_400_000L,
+            exercises = listOf(
+                WorkoutExercise(
+                    id = "ex_glutes",
+                    exerciseId = "hip_thrust",
+                    name = "Ягодичный мост",
+                    targetMuscle = MuscleGroup.GLUTES,
+                    sets = listOf(ExerciseSet(setNumber = 1, weightKg = 100.0, reps = 10, completed = true)),
+                ),
+            ),
+        )
+        val archiveSession = WorkoutSession(
+            id = "s_archive",
+            name = "Икры 60 дней назад",
+            date = "2026-09-26",
+            startTime = "12:00",
+            durationMinutes = 30,
+            bodyWeightKgAtWorkout = 80.0,
+            status = WorkoutSessionStatus.COMPLETED,
+            completedAt = testNowMs - 60L * 86_400_000L,
+            exercises = listOf(
+                WorkoutExercise(
+                    id = "ex_calves",
+                    exerciseId = "calf_raise",
+                    name = "Подъём на носки",
+                    targetMuscle = MuscleGroup.CALVES,
+                    sets = listOf(ExerciseSet(setNumber = 1, weightKg = 60.0, reps = 15, completed = true)),
+                ),
+            ),
+        )
+
+        val repo = FakeAnatomyRepository(
+            AnatomySnapshot(
+                workoutSessions = listOf(todaySession, weekSession, monthSession, archiveSession),
+                userProfile = UserProfile(weightKg = 80.0),
+            ),
+        )
+        val vm = AnatomyViewModel(
+            anatomyRepository = repo,
+            settingsRepository = FakeSettingsRepository(),
+            computeDispatcher = mainDispatcherRule.testDispatcher,
+            timeProvider = FixedTimeProvider(nowMs = testNowMs, zoneId = zone),
+        )
+        val collectJob = backgroundScope.launch { vm.uiState.collect {} }
+        runCurrent()
+
+        // SESSION: only today's chest has tint
+        vm.onSelectPeriod(MusclePeriod.SESSION)
+        runCurrent()
+        val sessionTints = vm.uiState.value.effectiveTintArgbByRawKey
+        assertNotNull(sessionTints[MuscleGroup.CHEST_MID.rawKey])
+        assertNull(sessionTints[MuscleGroup.LATS.rawKey])
+        assertNull(sessionTints[MuscleGroup.GLUTES.rawKey])
+        assertNull(sessionTints[MuscleGroup.CALVES.rawKey])
+
+        // DAYS_7: chest + lats
+        vm.onSelectPeriod(MusclePeriod.DAYS_7)
+        runCurrent()
+        val weekTints = vm.uiState.value.effectiveTintArgbByRawKey
+        assertNotNull(weekTints[MuscleGroup.CHEST_MID.rawKey])
+        assertNotNull(weekTints[MuscleGroup.LATS.rawKey])
+        assertNull(weekTints[MuscleGroup.GLUTES.rawKey])
+        assertNull(weekTints[MuscleGroup.CALVES.rawKey])
+
+        // DAYS_30: chest + lats + glutes
+        vm.onSelectPeriod(MusclePeriod.DAYS_30)
+        runCurrent()
+        val monthTints = vm.uiState.value.effectiveTintArgbByRawKey
+        assertNotNull(monthTints[MuscleGroup.CHEST_MID.rawKey])
+        assertNotNull(monthTints[MuscleGroup.LATS.rawKey])
+        assertNotNull(monthTints[MuscleGroup.GLUTES.rawKey])
+        assertNull(monthTints[MuscleGroup.CALVES.rawKey])
+
+        // ALL: includes archived calves too
+        vm.onSelectPeriod(MusclePeriod.ALL)
+        runCurrent()
+        val allTints = vm.uiState.value.effectiveTintArgbByRawKey
+        assertNotNull(allTints[MuscleGroup.CHEST_MID.rawKey])
+        assertNotNull(allTints[MuscleGroup.LATS.rawKey])
+        assertNotNull(allTints[MuscleGroup.GLUTES.rawKey])
+        assertNotNull(allTints[MuscleGroup.CALVES.rawKey])
+
+        // Rapid switch back to SESSION leaves no stale tints from ALL
+        vm.onSelectPeriod(MusclePeriod.ALL)
+        vm.onSelectPeriod(MusclePeriod.DAYS_30)
+        vm.onSelectPeriod(MusclePeriod.DAYS_7)
+        vm.onSelectPeriod(MusclePeriod.SESSION)
+        runCurrent()
+        val backToSessionTints = vm.uiState.value.effectiveTintArgbByRawKey
+        assertNotNull(backToSessionTints[MuscleGroup.CHEST_MID.rawKey])
+        assertNull(backToSessionTints[MuscleGroup.LATS.rawKey])
+        assertNull(backToSessionTints[MuscleGroup.GLUTES.rawKey])
+        assertNull(backToSessionTints[MuscleGroup.CALVES.rawKey])
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `front and back projections share identical tint color for the same muscle state`() = runTest {
+        val zone = ZoneId.of("UTC")
+        val testToday = LocalDate.of(2026, 11, 25)
+        val testNowMs = testToday.atTime(18, 0).atZone(zone).toInstant().toEpochMilli()
+
+        val sharedMusclesWorkout = WorkoutSession(
+            id = "s_shared",
+            name = "Предплечья, икры, верх трапеции",
+            date = "2026-11-25",
+            startTime = "16:00",
+            durationMinutes = 35,
+            bodyWeightKgAtWorkout = 80.0,
+            status = WorkoutSessionStatus.COMPLETED,
+            completedAt = testNowMs - 2L * 3_600_000L,
+            exercises = listOf(
+                WorkoutExercise(
+                    id = "ex_calves",
+                    exerciseId = "calf_raise",
+                    name = "Подъём на носки",
+                    targetMuscle = MuscleGroup.CALVES,
+                    sets = listOf(ExerciseSet(setNumber = 1, weightKg = 80.0, reps = 15, completed = true)),
+                ),
+                WorkoutExercise(
+                    id = "ex_forearms",
+                    exerciseId = "wrist_curl",
+                    name = "Сгибания запястий",
+                    targetMuscle = MuscleGroup.FOREARMS,
+                    sets = listOf(ExerciseSet(setNumber = 1, weightKg = 30.0, reps = 15, completed = true)),
+                ),
+                WorkoutExercise(
+                    id = "ex_traps",
+                    exerciseId = "shrugs",
+                    name = "Шраги",
+                    targetMuscle = MuscleGroup.TRAPS_UPPER,
+                    sets = listOf(ExerciseSet(setNumber = 1, weightKg = 100.0, reps = 12, completed = true)),
+                ),
+            ),
+        )
+
+        val repo = FakeAnatomyRepository(
+            AnatomySnapshot(
+                workoutSessions = listOf(sharedMusclesWorkout),
+                userProfile = UserProfile(weightKg = 80.0),
+            ),
+        )
+        val vm = AnatomyViewModel(
+            anatomyRepository = repo,
+            settingsRepository = FakeSettingsRepository(),
+            computeDispatcher = mainDispatcherRule.testDispatcher,
+            timeProvider = FixedTimeProvider(nowMs = testNowMs, zoneId = zone),
+        )
+        val collectJob = backgroundScope.launch { vm.uiState.collect {} }
+        runCurrent()
+
+        val tints = vm.uiState.value.effectiveTintArgbByRawKey
+        val mapping = AtlasMappingData(
+            regions = listOf(
+                AtlasRegion(id = 1, assignedMuscle = "calves", projection = "front", center = AtlasPoint(250, 960)),
+                AtlasRegion(id = 2, assignedMuscle = "calves", projection = "back", center = AtlasPoint(900, 960)),
+                AtlasRegion(id = 3, assignedMuscle = "forearms", projection = "front", center = AtlasPoint(132, 415)),
+                AtlasRegion(id = 4, assignedMuscle = "forearms", projection = "back", center = AtlasPoint(1100, 415)),
+                AtlasRegion(id = 5, assignedMuscle = "traps_upper", projection = "front", center = AtlasPoint(290, 200)),
+                AtlasRegion(id = 6, assignedMuscle = "traps_upper", projection = "back", center = AtlasPoint(960, 220)),
+                AtlasRegion(id = 7, assignedMuscle = "rear_delts", projection = "back", center = AtlasPoint(826, 244)),
+            ),
+        )
+
+        val frontCalves = mapping.regions.first { it.id == 1 }
+        val backCalves = mapping.regions.first { it.id == 2 }
+        assertEquals(tints[frontCalves.assignedMuscle], tints[backCalves.assignedMuscle])
+        assertNotNull(tints[frontCalves.assignedMuscle])
+
+        val frontForearms = mapping.regions.first { it.id == 3 }
+        val backForearms = mapping.regions.first { it.id == 4 }
+        assertEquals(tints[frontForearms.assignedMuscle], tints[backForearms.assignedMuscle])
+        assertNotNull(tints[frontForearms.assignedMuscle])
+
+        val frontTraps = mapping.regions.first { it.id == 5 }
+        val backTraps = mapping.regions.first { it.id == 6 }
+        assertEquals(tints[frontTraps.assignedMuscle], tints[backTraps.assignedMuscle])
+        assertNotNull(tints[frontTraps.assignedMuscle])
+
+        // Alias REAR_DELTS and REAR_DELTS_CAMEL resolve identically
+        assertEquals(
+            tints[MuscleGroup.REAR_DELTS.rawKey],
+            tints[MuscleGroup.REAR_DELTS_CAMEL.rawKey],
+        )
+
+        collectJob.cancel()
+    }
 }

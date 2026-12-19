@@ -68,7 +68,6 @@ import com.formcore.core.designsystem.ShimmerBox
 import com.formcore.core.designsystem.allowsFullMotion
 import com.formcore.core.designsystem.isOff
 import com.formcore.core.designsystem.rememberIsLifecycleStarted
-import com.formcore.core.domain.MuscleStateTone
 import com.formcore.core.model.MuscleRecoveryStage
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -386,11 +385,11 @@ fun AnatomyMapCanvas(
                                 elbowClearancePx = elbowClearance,
                             )
 
-                            val calloutAccentColor = if (selected.stateTone == MuscleStateTone.NEUTRAL) {
-                                colors.mintPrimary
-                            } else {
-                                colors.anatomy.badgeColorsFor(selected.stateTone).textColor
-                            }
+                            val calloutAccentColor = colors.anatomy.recoveryBadgeColorsFor(
+                                stage = selected.recoveryStage,
+                                progress = selected.recoveryProgress,
+                                loadPercent = selected.percent,
+                            ).textColor
                             val subText = when (selected.recoveryStage) {
                                 MuscleRecoveryStage.FATIGUED,
                                 MuscleRecoveryStage.RECOVERING -> "${selected.recoveryTime} • ${selected.displayStatus}"
@@ -598,7 +597,7 @@ fun AnatomyMapCanvas(
         }
 
         // Recovery Legend Bar (matches map tint scale: Fatigued -> Recovering -> Ready)
-        val fatiguedLabelColor = colors.anatomy.badgeColorsFor(MuscleStateTone.DANGER).textColor
+        val fatiguedLabelColor = colors.anatomy.legendMinLabelColor
         Row(
             modifier = Modifier
                 .fillMaxWidth()

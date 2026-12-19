@@ -89,34 +89,108 @@ class MuscleRecoveryCalculatorTest {
         assertEquals(durationMs, state.remainingMs)
     }
 
+    private fun rgbToHsv(r: Int, g: Int, b: Int): Triple<Float, Float, Float> {
+        val rf = r / 255f
+        val gf = g / 255f
+        val bf = b / 255f
+        val maxC = maxOf(rf, gf, bf)
+        val minC = minOf(rf, gf, bf)
+        val delta = maxC - minC
+        val hue = when {
+            delta == 0f -> 0f
+            maxC == rf -> 60f * (((gf - bf) / delta) % 6f)
+            maxC == gf -> 60f * (((bf - rf) / delta) + 2f)
+            else -> 60f * (((rf - gf) / delta) + 4f)
+        }.let { if (it < 0f) it + 360f else it }
+        val sat = if (maxC == 0f) 0f else delta / maxC
+        return Triple(hue, sat, maxC)
+    }
+
+    private fun isWarmHue(hue: Float): Boolean =
+        hue <= 75f || hue >= 340f
+
     @Test
-    fun `recovery color transitions smoothly from warm coral to amber to mint`() {
+    fun `recovery color transitions monotonically inside mint palette without red orange or yellow`() {
         val fatiguedColor = MuscleRecoveryCalculator.getRecoveryColorRgba(
             stage = MuscleRecoveryStage.FATIGUED,
             progress = 0f,
             loadPercent = 80,
         )
-        assertNotNull(fatiguedColor)
-        assertTrue(fatiguedColor!!.r > fatiguedColor.g)
-        assertTrue(fatiguedColor.r > fatiguedColor.b)
-
-        val recoveringColor = MuscleRecoveryCalculator.getRecoveryColorRgba(
+        val midColor = MuscleRecoveryCalculator.getRecoveryColorRgba(
             stage = MuscleRecoveryStage.RECOVERING,
             progress = 0.5f,
             loadPercent = 80,
         )
-        assertNotNull(recoveringColor)
-        assertTrue(recoveringColor!!.r > recoveringColor.b)
-        assertTrue(recoveringColor.g > recoveringColor.b)
-
         val recoveredColor = MuscleRecoveryCalculator.getRecoveryColorRgba(
             stage = MuscleRecoveryStage.RECOVERED,
             progress = 1f,
             loadPercent = 80,
         )
+        assertNotNull(fatiguedColor)
+        assertNotNull(midColor)
         assertNotNull(recoveredColor)
-        assertTrue(recoveredColor!!.g > recoveredColor.r)
-        assertTrue(recoveredColor.g > recoveredColor.b)
+
+        val f = fatiguedColor!!
+        val m = midColor!!
+        val r = recoveredColor!!
+
+        // Every stop stays mint-dominant (G > B > R) and avoids red/orange/yellow hues
+        listOf(f, m, r).forEach { c ->
+            assertTrue("Expected mint-dominant green channel in $c", c.g > c.b && c.b >= c.r)
+            val (h, s, v) = rgbToHsv(c.r, c.g, c.b)
+            assertTrue("Hue $h must not be red/orange/yellow", !isWarmHue(h))
+            assertTrue("Hue $h should stay in mint band [145, 175]", h in 145f..175f)
+            assertTrue("Saturation $s must be positive", s > 0.45f)
+            assertTrue("Brightness $v must remain distinct from dark background", v > 0.38f)
+        }
+
+        val (fh, fs, fv) = rgbToHsv(f.r, f.g, f.b)
+        val (_, ms, mv) = rgbToHsv(m.r, m.g, m.b)
+        val (_, rs, rv) = rgbToHsv(r.r, r.g, r.b)
+        assertTrue("Expected Hue in mint band: $fh", fh in 145f..175f)
+        assertTrue("Saturation must increase: $fs < $ms < $rs", fs < ms && ms < rs)
+        assertTrue("Brightness must increase: $fv < $mv < $rv", fv < mv && mv < rv)
+
+        // Sweep 101 steps to ensure smooth monotonic saturation/brightness and zero warm hues
+        var prevS = -1f
+        var prevV = -1f
+        for (i in 0..100) {
+            val p = i / 100f
+            val stage = when {
+                p < 0.5f -> MuscleRecoveryStage.FATIGUED
+                p < 1f -> MuscleRecoveryStage.RECOVERING
+                else -> MuscleRecoveryStage.RECOVERED
+            }
+            val c = MuscleRecoveryCalculator.getRecoveryColorRgba(stage, p, loadPercent = 60)!!
+            val (h, s, v) = rgbToHsv(c.r, c.g, c.b)
+            assertTrue("Warm hue $h at p=$p", !isWarmHue(h))
+            assertTrue("Hue $h out of mint range at p=$p", h in 145f..175f)
+            if (i > 0) {
+                assertTrue("Saturation regressed at p=$p ($s < $prevS)", s >= prevS - 0.001f)
+                assertTrue("Brightness regressed at p=$p ($v < $prevV)", v >= prevV - 0.001f)
+            }
+            prevS = s
+            prevV = v
+        }
+    }
+
+    @Test
+    fun `recovery color handles unknown non-finite and boundary progress values safely`() {
+        assertNull(MuscleRecoveryCalculator.getRecoveryColorRgba(MuscleRecoveryStage.UNTRAINED, 0.5f))
+        assertNull(MuscleRecoveryCalculator.getRecoveryColorPackedArgb(MuscleRecoveryStage.UNTRAINED, 1f))
+        assertNull(MuscleRecoveryCalculator.getRecoveryColorRgba(MuscleRecoveryStage.FATIGUED, Float.NaN))
+        assertNull(MuscleRecoveryCalculator.getRecoveryColorRgba(MuscleRecoveryStage.RECOVERING, Float.POSITIVE_INFINITY))
+        assertNull(MuscleRecoveryCalculator.getRecoveryColorRgba(MuscleRecoveryStage.RECOVERING, Float.NEGATIVE_INFINITY))
+
+        val atZero = MuscleRecoveryCalculator.getRecoveryColorRgba(MuscleRecoveryStage.FATIGUED, 0f)
+        val belowZero = MuscleRecoveryCalculator.getRecoveryColorRgba(MuscleRecoveryStage.FATIGUED, -0.5f)
+        assertEquals(atZero, belowZero)
+
+        val atOne = MuscleRecoveryCalculator.getRecoveryColorRgba(MuscleRecoveryStage.RECOVERED, 1f)
+        val aboveOne = MuscleRecoveryCalculator.getRecoveryColorRgba(MuscleRecoveryStage.RECOVERING, 1.5f)
+        assertEquals(atOne?.r, aboveOne?.r)
+        assertEquals(atOne?.g, aboveOne?.g)
+        assertEquals(atOne?.b, aboveOne?.b)
     }
 
     @Test
