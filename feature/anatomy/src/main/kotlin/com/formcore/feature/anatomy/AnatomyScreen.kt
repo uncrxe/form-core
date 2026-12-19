@@ -85,6 +85,7 @@ import kotlin.math.abs
 @Composable
 fun AnatomyScreen(
     modifier: Modifier = Modifier,
+    isPageVisible: Boolean = true,
     viewModel: AnatomyViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -291,6 +292,7 @@ fun AnatomyScreen(
                 selectedMuscleData = state.selectedMuscleData,
                 activeAnchor = state.activeAnchor,
                 isMotionReduced = state.isMotionReduced,
+                isPageVisible = isPageVisible,
                 onAssetsReady = { cachedMapping = it },
                 onRegionTapped = { region, mapping, x, y ->
                     viewModel.onAtlasRegionTapped(region, mapping, x, y)

@@ -30,51 +30,61 @@ android {
     fun firstNonBlank(vararg values: String?): String =
         values.firstOrNull { !it.isNullOrBlank() }?.trim().orEmpty()
 
-    val releaseKeystorePath = firstNonBlank(
+    val sharedKeystorePath = firstNonBlank(
         System.getenv("ANDROID_KEYSTORE_PATH"),
         System.getenv("KEYSTORE_PATH"),
         providers.gradleProperty("RELEASE_KEYSTORE_PATH").orNull,
     )
-    val releaseStorePassword = firstNonBlank(
+    val sharedStorePassword = firstNonBlank(
         System.getenv("ANDROID_KEYSTORE_PASSWORD"),
         System.getenv("KEYSTORE_PASSWORD"),
         providers.gradleProperty("RELEASE_KEYSTORE_PASSWORD").orNull,
     )
-    val releaseKeyAlias = firstNonBlank(
+    val sharedKeyAlias = firstNonBlank(
         System.getenv("ANDROID_KEY_ALIAS"),
         System.getenv("KEY_ALIAS"),
         providers.gradleProperty("RELEASE_KEY_ALIAS").orNull,
     )
-    val releaseKeyPassword = firstNonBlank(
+    val sharedKeyPassword = firstNonBlank(
         System.getenv("ANDROID_KEY_PASSWORD"),
         System.getenv("KEY_PASSWORD"),
         providers.gradleProperty("RELEASE_KEY_PASSWORD").orNull,
-        releaseStorePassword,
+        sharedStorePassword,
     )
-    val allowUnsignedRelease = providers.gradleProperty("allowUnsignedRelease")
-        .orNull
-        ?.equals("true", ignoreCase = true) == true
-    val hasCompleteReleaseSigning = releaseKeystorePath.isNotEmpty() &&
-        file(releaseKeystorePath).isFile &&
-        releaseStorePassword.isNotEmpty() &&
-        releaseKeyAlias.isNotEmpty() &&
-        releaseKeyPassword.isNotEmpty()
+    val missingSigningInputs = buildList {
+        if (sharedKeystorePath.isEmpty()) {
+            add("KEYSTORE_PATH / ANDROID_KEYSTORE_PATH")
+        } else if (!file(sharedKeystorePath).isFile) {
+            add("existing keystore file at '$sharedKeystorePath'")
+        }
+        if (sharedStorePassword.isEmpty()) add("KEYSTORE_PASSWORD / ANDROID_KEYSTORE_PASSWORD")
+        if (sharedKeyAlias.isEmpty()) add("KEY_ALIAS / ANDROID_KEY_ALIAS")
+        if (sharedKeyPassword.isEmpty()) add("KEY_PASSWORD / ANDROID_KEY_PASSWORD")
+    }
+    val hasSharedSigning = missingSigningInputs.isEmpty()
 
     signingConfigs {
-        create("release") {
-            if (hasCompleteReleaseSigning) {
-                storeFile = file(releaseKeystorePath)
-                storePassword = releaseStorePassword
-                keyAlias = releaseKeyAlias
-                keyPassword = releaseKeyPassword
+        if (hasSharedSigning) {
+            create("shared") {
+                storeFile = file(sharedKeystorePath)
+                storePassword = sharedStorePassword
+                keyAlias = sharedKeyAlias
+                keyPassword = sharedKeyPassword
             }
         }
     }
 
     buildTypes {
-        release {
-            signingConfig = if (hasCompleteReleaseSigning) {
-                signingConfigs.getByName("release")
+        getByName("debug") {
+            signingConfig = if (hasSharedSigning) {
+                signingConfigs.getByName("shared")
+            } else {
+                null
+            }
+        }
+        getByName("release") {
+            signingConfig = if (hasSharedSigning) {
+                signingConfigs.getByName("shared")
             } else {
                 null
             }
@@ -88,16 +98,24 @@ android {
     }
 
     tasks.matching { task ->
-        task.name in setOf("packageRelease", "assembleRelease", "bundleRelease", "packageReleaseBundle")
+        task.name in setOf(
+            "packageDebug",
+            "assembleDebug",
+            "bundleDebug",
+            "packageDebugBundle",
+            "packageRelease",
+            "assembleRelease",
+            "bundleRelease",
+            "packageReleaseBundle",
+        )
     }.configureEach {
         doFirst {
-            if (!hasCompleteReleaseSigning && !allowUnsignedRelease) {
+            if (!hasSharedSigning) {
                 throw GradleException(
-                    "Release signing is not configured. Refusing to sign release build with debug keystore. " +
-                        "Provide ANDROID_KEYSTORE_PATH/KEYSTORE_PATH (existing file), " +
-                        "ANDROID_KEYSTORE_PASSWORD/KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS/KEY_ALIAS, " +
-                        "and optional ANDROID_KEY_PASSWORD/KEY_PASSWORD " +
-                        "(or pass -PallowUnsignedRelease=true for an unsigned release artifact)."
+                    "Shared APK signing is not configured (missing: ${missingSigningInputs.joinToString(", ")}). " +
+                        "Refusing to fall back to a random debug keystore. " +
+                        "Provide KEYSTORE_PATH/ANDROID_KEYSTORE_PATH, KEYSTORE_PASSWORD/ANDROID_KEYSTORE_PASSWORD, " +
+                        "KEY_ALIAS/ANDROID_KEY_ALIAS, and KEY_PASSWORD/ANDROID_KEY_PASSWORD."
                 )
             }
         }

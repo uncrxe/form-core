@@ -777,6 +777,113 @@ object LocalProgramGenerator {
         return null
     }
 
+    private fun buildFullBodyMuscleSlots(
+        dayIndex: Int,
+        safeDuration: Int,
+    ): List<MuscleGroup> = when {
+        safeDuration >= 75 -> when (dayIndex) {
+            0 -> listOf(
+                MuscleGroup.QUADS,
+                MuscleGroup.HAMSTRINGS,
+                MuscleGroup.CHEST,
+                MuscleGroup.LATS,
+                MuscleGroup.SHOULDERS,
+                MuscleGroup.BICEPS,
+                MuscleGroup.ABS,
+            )
+            1 -> listOf(
+                MuscleGroup.HAMSTRINGS,
+                MuscleGroup.GLUTES,
+                MuscleGroup.LATS,
+                MuscleGroup.CHEST,
+                MuscleGroup.SHOULDERS,
+                MuscleGroup.TRICEPS,
+                MuscleGroup.ABS,
+            )
+            else -> listOf(
+                MuscleGroup.QUADS,
+                MuscleGroup.CALVES,
+                MuscleGroup.CHEST,
+                MuscleGroup.LATS,
+                MuscleGroup.SHOULDERS,
+                MuscleGroup.REAR_DELTS,
+                MuscleGroup.ABS,
+            )
+        }
+        safeDuration >= 60 -> when (dayIndex) {
+            0 -> listOf(
+                MuscleGroup.QUADS,
+                MuscleGroup.HAMSTRINGS,
+                MuscleGroup.CHEST,
+                MuscleGroup.LATS,
+                MuscleGroup.SHOULDERS,
+                MuscleGroup.ABS,
+            )
+            1 -> listOf(
+                MuscleGroup.HAMSTRINGS,
+                MuscleGroup.GLUTES,
+                MuscleGroup.LATS,
+                MuscleGroup.CHEST,
+                MuscleGroup.SHOULDERS,
+                MuscleGroup.ABS,
+            )
+            else -> listOf(
+                MuscleGroup.QUADS,
+                MuscleGroup.GLUTES,
+                MuscleGroup.CHEST,
+                MuscleGroup.LATS,
+                MuscleGroup.SHOULDERS,
+                MuscleGroup.ABS,
+            )
+        }
+        else -> when (dayIndex) {
+            0 -> listOf(
+                MuscleGroup.QUADS,
+                MuscleGroup.CHEST,
+                MuscleGroup.LATS,
+                MuscleGroup.SHOULDERS,
+                MuscleGroup.ABS,
+            )
+            1 -> listOf(
+                MuscleGroup.HAMSTRINGS,
+                MuscleGroup.LATS,
+                MuscleGroup.CHEST,
+                MuscleGroup.SHOULDERS,
+                MuscleGroup.ABS,
+            )
+            else -> listOf(
+                MuscleGroup.GLUTES,
+                MuscleGroup.CHEST,
+                MuscleGroup.LATS,
+                MuscleGroup.SHOULDERS,
+                MuscleGroup.ABS,
+            )
+        }
+    }
+
+    private fun buildFullBodyWorkouts(
+        daysPerWeek: Int,
+        safeDuration: Int,
+        timestampMillis: Long,
+        buildDayExercises: (List<MuscleGroup>) -> List<ProgramExerciseTemplate>,
+    ): List<ProgramWorkoutDay> {
+        val dayMeta = listOf(
+            "a" to "Фулбади А",
+            "b" to "Фулбади Б",
+            "c" to "Фулбади В",
+        ).take(daysPerWeek)
+        return dayMeta.mapIndexed { idx, (suffix, title) ->
+            val slots = buildFullBodyMuscleSlots(dayIndex = idx, safeDuration = safeDuration)
+            ProgramWorkoutDay(
+                id = "w_gen_fb_${suffix}_$timestampMillis",
+                dayName = title,
+                targetMuscleGroups = slots.distinct(),
+                estimatedDuration = safeDuration,
+                exercises = buildDayExercises(slots),
+            )
+        }
+    }
+
     fun generateLocalTemplateProgram(
         params: GeneratorParams,
         availableEquipmentIds: List<String>,
@@ -871,9 +978,17 @@ object LocalProgramGenerator {
 
         val safeDuration = if (effectiveParams.duration > 0) effectiveParams.duration else 60
         val daysPerWeek = effectiveParams.daysPerWeek.coerceIn(2, 6)
+        val experienceTier = parseExperienceTier(effectiveParams.experience)
 
         val rawWorkouts: List<ProgramWorkoutDay> = when (daysPerWeek) {
-            2 -> {
+            2 -> if (experienceTier == ExperienceTier.BEGINNER) {
+                buildFullBodyWorkouts(
+                    daysPerWeek = 2,
+                    safeDuration = safeDuration,
+                    timestampMillis = timestampMillis,
+                    buildDayExercises = { slots -> buildDayExercises(slots) },
+                )
+            } else {
                 val upperSlots = if (safeDuration >= 75) {
                     listOf(MuscleGroup.CHEST, MuscleGroup.LATS, MuscleGroup.SHOULDERS, MuscleGroup.BICEPS, MuscleGroup.TRICEPS, MuscleGroup.REAR_DELTS)
                 } else {
@@ -901,7 +1016,14 @@ object LocalProgramGenerator {
                     ),
                 )
             }
-            3 -> {
+            3 -> if (experienceTier == ExperienceTier.BEGINNER) {
+                buildFullBodyWorkouts(
+                    daysPerWeek = 3,
+                    safeDuration = safeDuration,
+                    timestampMillis = timestampMillis,
+                    buildDayExercises = { slots -> buildDayExercises(slots) },
+                )
+            } else {
                 val pushSlots = when {
                     safeDuration >= 75 -> listOf(MuscleGroup.CHEST, MuscleGroup.CHEST, MuscleGroup.SHOULDERS, MuscleGroup.SHOULDERS, MuscleGroup.TRICEPS, MuscleGroup.ABS)
                     safeDuration >= 60 -> listOf(MuscleGroup.CHEST, MuscleGroup.CHEST, MuscleGroup.SHOULDERS, MuscleGroup.TRICEPS, MuscleGroup.ABS)

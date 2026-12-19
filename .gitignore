@@ -16,6 +16,7 @@ local.properties
 *.jks
 *.keystore
 *.keystore.base64
+debug.keystore
 debug.keystore*
 
 # IDE & OS metadata

@@ -27,9 +27,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -91,6 +93,7 @@ fun AnatomyMapCanvas(
     onAssetsReady: (AtlasMappingData) -> Unit,
     onRegionTapped: (region: AtlasRegion?, mappingData: AtlasMappingData?, clickX: Int, clickY: Int) -> Unit,
     modifier: Modifier = Modifier,
+    isPageVisible: Boolean = true,
 ) {
     val context = LocalContext.current
     val colors = FormTheme.colors
@@ -102,10 +105,19 @@ fun AnatomyMapCanvas(
     var loadedAssets by remember { mutableStateOf<LoadedAtlasAssets?>(null) }
     var hasInitializedOverlay by remember { mutableStateOf(false) }
     var settledTintMap by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    val overlayBitmapBuffer = remember { AtlasOverlayBitmapBuffer() }
     var staticOverlayBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var overlayRevision by remember { mutableIntStateOf(0) }
     var activeTransitions by remember { mutableStateOf<List<MuscleColorTransition>>(emptyList()) }
     val muscleTransitionProgress = remember { Animatable(1f) }
     var loadError by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(overlayBitmapBuffer) {
+        onDispose {
+            staticOverlayBitmap = null
+            overlayBitmapBuffer.recycle()
+        }
+    }
 
     LaunchedEffect(Unit) {
         try {
@@ -123,8 +135,10 @@ fun AnatomyMapCanvas(
             val settled = AnatomyAtlasAssetLoader.buildHighlightOverlayBitmap(
                 assets = assets,
                 effectiveTintArgbByRawKey = effectiveTintArgbByRawKey,
+                bitmapBuffer = overlayBitmapBuffer,
             )
             staticOverlayBitmap = settled
+            overlayRevision++
             settledTintMap = effectiveTintArgbByRawKey
             activeTransitions = emptyList()
             muscleTransitionProgress.snapTo(1f)
@@ -172,8 +186,10 @@ fun AnatomyMapCanvas(
             val settled = AnatomyAtlasAssetLoader.buildHighlightOverlayBitmap(
                 assets = assets,
                 effectiveTintArgbByRawKey = effectiveTintArgbByRawKey,
+                bitmapBuffer = overlayBitmapBuffer,
             )
             staticOverlayBitmap = settled
+            overlayRevision++
             settledTintMap = effectiveTintArgbByRawKey
             activeTransitions = emptyList()
             muscleTransitionProgress.snapTo(1f)
@@ -183,8 +199,10 @@ fun AnatomyMapCanvas(
         val unchangedBitmap = AnatomyAtlasAssetLoader.buildHighlightOverlayBitmap(
             assets = assets,
             effectiveTintArgbByRawKey = unchangedForStatic,
+            bitmapBuffer = overlayBitmapBuffer,
         )
         staticOverlayBitmap = unchangedBitmap
+        overlayRevision++
         activeTransitions = nextTransitions
         muscleTransitionProgress.snapTo(0f)
         muscleTransitionProgress.animateTo(
@@ -195,8 +213,10 @@ fun AnatomyMapCanvas(
         val finalOverlay = AnatomyAtlasAssetLoader.buildHighlightOverlayBitmap(
             assets = assets,
             effectiveTintArgbByRawKey = effectiveTintArgbByRawKey,
+            bitmapBuffer = overlayBitmapBuffer,
         )
         staticOverlayBitmap = finalOverlay
+        overlayRevision++
         settledTintMap = effectiveTintArgbByRawKey
         activeTransitions = emptyList()
         muscleTransitionProgress.snapTo(1f)
@@ -206,6 +226,7 @@ fun AnatomyMapCanvas(
         animationMode.allowsFullMotion &&
         !effectiveReduced &&
         isLifecycleStarted &&
+        isPageVisible &&
         selectedMuscleData != null &&
         activeAnchor != null
     ) {
@@ -226,7 +247,7 @@ fun AnatomyMapCanvas(
     val targetCalloutAccent = selectedMuscleData?.let {
         colors.anatomy.loadBadgeColorsFor(it.percent).textColor
     } ?: colors.anatomy.untrainedColor
-    val animatedCalloutAccent by animateColorAsState(
+    val animatedCalloutAccentState = animateColorAsState(
         targetValue = targetCalloutAccent,
         animationSpec = FormMotion.springOrSnap(effectiveReduced, FormMotion.SpringStandardColor),
         label = "calloutAccentColor",
@@ -409,7 +430,6 @@ fun AnatomyMapCanvas(
                             canvasWidthPx,
                             canvasHeightPx,
                             colors.textPrimary,
-                            animatedCalloutAccent,
                             density,
                         ) {
                             val selected = selectedMuscleData ?: return@remember null
@@ -453,7 +473,6 @@ fun AnatomyMapCanvas(
                                 elbowClearancePx = elbowClearance,
                             )
 
-                            val calloutAccentColor = animatedCalloutAccent
                             val subText = when (selected.recoveryStage) {
                                 MuscleRecoveryStage.FATIGUED,
                                 MuscleRecoveryStage.RECOVERING -> "${selected.recoveryTime} • ${selected.displayStatus}"
@@ -475,7 +494,7 @@ fun AnatomyMapCanvas(
                             val subLayout = textMeasurer.measure(
                                 text = subText,
                                 style = TextStyle(
-                                    color = calloutAccentColor,
+                                    color = colors.textPrimary,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                 ),
@@ -486,7 +505,6 @@ fun AnatomyMapCanvas(
 
                             PreparedCallout(
                                 layout = layout,
-                                accentColor = calloutAccentColor,
                                 calloutWidthPx = calloutWidthPx,
                                 calloutHeightPx = calloutHeightPx,
                                 padH = padH,
@@ -497,6 +515,7 @@ fun AnatomyMapCanvas(
                             )
                         }
 
+                        // Layer 1: Base atlas & muscle highlight bitmaps (not invalidated by haloPulse frames)
                         Canvas(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -522,6 +541,8 @@ fun AnatomyMapCanvas(
                                     }
                                 },
                         ) {
+                            @Suppress("UNUSED_VARIABLE")
+                            val revisionTick = overlayRevision
                             val dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt())
                             val srcOffset = IntOffset(modeCropX, modeCropY)
                             val srcSize = IntSize(modeCropWidth, modeCropHeight)
@@ -586,9 +607,24 @@ fun AnatomyMapCanvas(
                                     )
                                 }
                             }
+                        }
 
-                            preparedCallout?.let { callout ->
-                                val layout = callout.layout
+                        // Layer 2: Dedicated halo pulse layer (only redraws the pulsing circle)
+                        preparedCallout?.let { callout ->
+                            val layout = callout.layout
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val haloPulseProgress = haloPulseState?.value ?: 0.5f
+                                val haloRadius = (14.dp + (haloPulseProgress * 4f).dp).toPx()
+                                val haloAlpha = 0.16f + haloPulseProgress * 0.14f
+                                drawCircle(
+                                    color = animatedCalloutAccentState.value.copy(alpha = haloAlpha),
+                                    radius = haloRadius,
+                                    center = Offset(layout.anchorCanvasX, layout.anchorCanvasY),
+                                )
+                            }
+
+                            // Layer 3: Anchor ring, leader line and callout card
+                            Canvas(modifier = Modifier.fillMaxSize()) {
                                 val ax = layout.anchorCanvasX
                                 val ay = layout.anchorCanvasY
                                 val calloutX = layout.calloutX
@@ -596,17 +632,9 @@ fun AnatomyMapCanvas(
                                 val lineStartX = layout.lineStartX
                                 val lineStartY = layout.lineStartY
                                 val elbowX = layout.elbowX
-                                val accentColor = callout.accentColor
-
+                                val accentColor = animatedCalloutAccentState.value
                                 val cProg = calloutProgress.value.coerceIn(0f, 1f)
-                                val haloPulseProgress = haloPulseState?.value ?: 0.5f
-                                val haloRadius = (14.dp + (haloPulseProgress * 4f).dp).toPx()
-                                val haloAlpha = 0.16f + haloPulseProgress * 0.14f
-                                drawCircle(
-                                    color = accentColor.copy(alpha = haloAlpha),
-                                    radius = haloRadius,
-                                    center = Offset(ax, ay),
-                                )
+
                                 drawCircle(
                                     color = accentColor.copy(alpha = 0.95f),
                                     radius = 9.dp.toPx(),
@@ -738,7 +766,6 @@ private fun projectionOrder(mode: AnatomyAtlasViewMode): Int = when (mode) {
 
 private data class PreparedCallout(
     val layout: AnatomyAtlasGeometry.AtlasCalloutLayout,
-    val accentColor: Color,
     val calloutWidthPx: Float,
     val calloutHeightPx: Float,
     val padH: Float,

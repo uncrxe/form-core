@@ -72,6 +72,10 @@ fun FormAppRoot(
     val settledTab: FormDestination by remember(pagerState) {
         derivedStateOf { routeForTabIndex(pagerState.settledPage) }
     }
+    val isAnatomyPageCurrent by remember(pagerState) {
+        derivedStateOf { routeForTabIndex(pagerState.currentPage) == AnatomyRoute }
+    }
+    val isAnatomyPageVisible = isAnatomyPageCurrent && !isSwipeBlockedByOverlay
     val pageSnapSpec = remember(effectiveReduced) {
         FormMotion.springOrSnap(effectiveReduced, FormMotion.SpringPager)
     }
@@ -172,7 +176,7 @@ fun FormAppRoot(
                             }
 
                             AnatomyRoute -> {
-                                AnatomyScreen()
+                                AnatomyScreen(isPageVisible = isAnatomyPageVisible)
                             }
 
                             StatisticsRoute -> {

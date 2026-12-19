@@ -27,6 +27,44 @@ data class MuscleMaskSprite(
     val height: Int,
 )
 
+class AtlasOverlayBitmapBuffer {
+    private val lock = Any()
+    private var bitmap: Bitmap? = null
+    private var disposed: Boolean = false
+
+    fun writePixels(width: Int, height: Int, pixels: IntArray): ImageBitmap? {
+        synchronized(lock) {
+            if (disposed) return null
+            val existing = bitmap
+            if (existing != null && !existing.isRecycled && (existing.width != width || existing.height != height)) {
+                existing.recycle()
+                bitmap = null
+            }
+            val current = bitmap
+            val target = if (current != null && !current.isRecycled) {
+                current
+            } else {
+                Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+                    bitmap = it
+                }
+            }
+            target.setPixels(pixels, 0, width, 0, 0, width, height)
+            return target.asImageBitmap()
+        }
+    }
+
+    fun recycle() {
+        synchronized(lock) {
+            disposed = true
+            val existing = bitmap
+            bitmap = null
+            if (existing != null && !existing.isRecycled) {
+                existing.recycle()
+            }
+        }
+    }
+}
+
 data class LoadedAtlasAssets(
     val masterBitmap: ImageBitmap,
     val mappingData: AtlasMappingData,
@@ -184,6 +222,7 @@ object AnatomyAtlasAssetLoader {
     suspend fun buildHighlightOverlayBitmap(
         assets: LoadedAtlasAssets,
         effectiveTintArgbByRawKey: Map<String, Int>,
+        bitmapBuffer: AtlasOverlayBitmapBuffer? = null,
     ): ImageBitmap? = withContext(Dispatchers.Default) {
         if (effectiveTintArgbByRawKey.isEmpty()) return@withContext null
         val regionCount = assets.mappingData.regions.size
@@ -211,7 +250,7 @@ object AnatomyAtlasAssetLoader {
         if (coloredCount == 0) return@withContext null
 
         val totalPixels = assets.width * assets.height
-        val bitmap = highlightBufferMutex.withLock {
+        highlightBufferMutex.withLock {
             val outPixels = if (scratchHighlightPixels.size == totalPixels) {
                 scratchHighlightPixels.fill(0)
                 scratchHighlightPixels
@@ -225,11 +264,14 @@ object AnatomyAtlasAssetLoader {
                     outPixels[pixelIndex] = argb
                 }
             }
-            Bitmap.createBitmap(assets.width, assets.height, Bitmap.Config.ARGB_8888).also { bmp ->
-                bmp.setPixels(outPixels, 0, assets.width, 0, 0, assets.width, assets.height)
+            if (bitmapBuffer != null) {
+                bitmapBuffer.writePixels(assets.width, assets.height, outPixels)
+            } else {
+                Bitmap.createBitmap(assets.width, assets.height, Bitmap.Config.ARGB_8888).also { bmp ->
+                    bmp.setPixels(outPixels, 0, assets.width, 0, 0, assets.width, assets.height)
+                }.asImageBitmap()
             }
         }
-        bitmap.asImageBitmap()
     }
 
     /**

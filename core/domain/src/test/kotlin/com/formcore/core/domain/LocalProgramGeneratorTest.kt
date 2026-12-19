@@ -1,6 +1,7 @@
 package com.formcore.core.domain
 
 import com.formcore.core.model.EquipmentCategory
+import com.formcore.core.model.MuscleGroup
 import com.formcore.core.model.UserProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -115,5 +116,106 @@ class LocalProgramGeneratorTest {
             availableEquipmentIds = fullEq,
         )
         assertEquals(5, prog5.workouts.size)
+    }
+
+    @Test
+    fun `beginner 2 and 3 day programs use full-body split without duplicate exercises per day and scale with duration`() {
+        val fullEq = EquipmentCategory.entries.map { it.rawKey }
+        val legGroups = setOf(
+            MuscleGroup.QUADS,
+            MuscleGroup.QUADS_RECTUS,
+            MuscleGroup.QUADS_LATERALIS,
+            MuscleGroup.QUADS_MEDIALIS,
+            MuscleGroup.HAMSTRINGS,
+            MuscleGroup.GLUTES,
+            MuscleGroup.CALVES,
+        )
+        val upperGroups = setOf(
+            MuscleGroup.CHEST,
+            MuscleGroup.CHEST_UPPER,
+            MuscleGroup.CHEST_MID,
+            MuscleGroup.CHEST_LOWER,
+            MuscleGroup.LATS,
+            MuscleGroup.SHOULDERS,
+            MuscleGroup.FRONT_DELTS,
+            MuscleGroup.SIDE_DELTS,
+            MuscleGroup.REAR_DELTS,
+        )
+
+        val prog2Short = LocalProgramGenerator.generateLocalTemplateProgram(
+            params = GeneratorParams(
+                goal = "Развитие мышц",
+                daysPerWeek = 2,
+                duration = 45,
+                experience = "Новичок",
+                location = "В зале",
+            ),
+            availableEquipmentIds = fullEq,
+        )
+        assertEquals(listOf("Фулбади А", "Фулбади Б"), prog2Short.workouts.map { it.dayName })
+        prog2Short.workouts.forEach { day ->
+            val muscles = day.exercises.map { it.targetMuscle }.toSet()
+            assertTrue("Expected legs in ${day.dayName}", muscles.any { it in legGroups })
+            assertTrue("Expected upper body in ${day.dayName}", muscles.any { it in upperGroups })
+            assertEquals(day.exercises.size, day.exercises.mapNotNull { it.exerciseId }.distinct().size)
+            assertEquals(day.exercises.size, day.exercises.map { it.name.trim().lowercase() }.distinct().size)
+        }
+
+        val prog3Long = LocalProgramGenerator.generateLocalTemplateProgram(
+            params = GeneratorParams(
+                goal = "Общая физическая подготовка",
+                daysPerWeek = 3,
+                duration = 75,
+                experience = "Начинающий",
+                location = "В зале",
+            ),
+            availableEquipmentIds = fullEq,
+        )
+        assertEquals(listOf("Фулбади А", "Фулбади Б", "Фулбади В"), prog3Long.workouts.map { it.dayName })
+        prog3Long.workouts.forEach { day ->
+            val muscles = day.exercises.map { it.targetMuscle }.toSet()
+            assertTrue("Expected legs in ${day.dayName}", muscles.any { it in legGroups })
+            assertTrue("Expected upper body in ${day.dayName}", muscles.any { it in upperGroups })
+            assertEquals(day.exercises.size, day.exercises.mapNotNull { it.exerciseId }.distinct().size)
+            assertEquals(day.exercises.size, day.exercises.map { it.name.trim().lowercase() }.distinct().size)
+        }
+
+        assertTrue(prog3Long.workouts.first().exercises.size > prog2Short.workouts.first().exercises.size)
+    }
+
+    @Test
+    fun `intermediate and advanced 2 and 3 day programs keep Upper-Lower and Push-Pull-Legs splits`() {
+        val fullEq = EquipmentCategory.entries.map { it.rawKey }
+
+        for (experience in listOf("Средний", "Продвинутый")) {
+            val prog2 = LocalProgramGenerator.generateLocalTemplateProgram(
+                params = GeneratorParams(
+                    goal = "Развитие мышц",
+                    daysPerWeek = 2,
+                    duration = 60,
+                    experience = experience,
+                    location = "В зале",
+                ),
+                availableEquipmentIds = fullEq,
+            )
+            assertEquals(2, prog2.workouts.size)
+            assertTrue(prog2.workouts[0].dayName.contains("Верх тела"))
+            assertTrue(prog2.workouts[1].dayName.contains("Низ тела"))
+
+            val prog3 = LocalProgramGenerator.generateLocalTemplateProgram(
+                params = GeneratorParams(
+                    goal = "Развитие мышц",
+                    daysPerWeek = 3,
+                    duration = 60,
+                    experience = experience,
+                    location = "В зале",
+                ),
+                availableEquipmentIds = fullEq,
+            )
+            assertEquals(3, prog3.workouts.size)
+            assertTrue(prog3.workouts[0].dayName.contains("Push"))
+            assertTrue(prog3.workouts[1].dayName.contains("Pull"))
+            assertTrue(prog3.workouts[2].dayName.contains("Legs"))
+        }
     }
 }
