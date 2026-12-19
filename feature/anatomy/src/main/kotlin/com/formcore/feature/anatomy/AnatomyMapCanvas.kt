@@ -385,11 +385,7 @@ fun AnatomyMapCanvas(
                                 elbowClearancePx = elbowClearance,
                             )
 
-                            val calloutAccentColor = colors.anatomy.recoveryBadgeColorsFor(
-                                stage = selected.recoveryStage,
-                                progress = selected.recoveryProgress,
-                                loadPercent = selected.percent,
-                            ).textColor
+                            val calloutAccentColor = colors.anatomy.loadBadgeColorsFor(selected.percent).textColor
                             val subText = when (selected.recoveryStage) {
                                 MuscleRecoveryStage.FATIGUED,
                                 MuscleRecoveryStage.RECOVERING -> "${selected.recoveryTime} • ${selected.displayStatus}"
@@ -596,8 +592,7 @@ fun AnatomyMapCanvas(
             }
         }
 
-        // Recovery Legend Bar (matches map tint scale: Fatigued -> Recovering -> Ready)
-        val fatiguedLabelColor = colors.anatomy.legendMinLabelColor
+        // Load Legend Bar (matches map tint scale: No load -> Light mint -> Saturated mint -> Bright mint)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -606,8 +601,8 @@ fun AnatomyMapCanvas(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = "Утомлена",
-                color = fatiguedLabelColor,
+                text = "0%",
+                color = colors.anatomy.legendMinLabelColor,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -623,7 +618,7 @@ fun AnatomyMapCanvas(
                     ),
             )
             Text(
-                text = "Готова",
+                text = "100%+",
                 color = colors.anatomy.legendMaxLabelColor,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,

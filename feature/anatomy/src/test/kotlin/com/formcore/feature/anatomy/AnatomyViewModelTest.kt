@@ -3,6 +3,7 @@ package com.formcore.feature.anatomy
 import com.formcore.core.domain.AnatomyRepository
 import com.formcore.core.domain.AnatomySnapshot
 import com.formcore.core.domain.FixedTimeProvider
+import com.formcore.core.domain.MuscleLoadEngine
 import com.formcore.core.domain.MuscleStateTone
 import com.formcore.core.domain.SettingsRepository
 import com.formcore.core.model.ActivityIntensity
@@ -379,10 +380,12 @@ class AnatomyViewModelTest {
         val initialState = vm.uiState.value
         val initialItem = initialState.musclesList.first { it.key == MuscleGroup.FOREARMS }
         val initialTint = initialState.effectiveTintArgbByRawKey[MuscleGroup.FOREARMS.rawKey]
+        val expectedLoadTint = MuscleLoadEngine.getMuscleColorPackedArgb(initialItem.percent)
         assertEquals(MuscleRecoveryStage.FATIGUED, initialItem.recoveryStage)
         assertEquals(MuscleStateTone.DANGER, initialItem.stateTone)
         assertEquals("~17 ч. 30 мин.", initialItem.recoveryTime)
         assertNotNull(initialTint)
+        assertEquals(expectedLoadTint, initialTint)
 
         // Advance wall clock and coroutine virtual time by 10 hours (total 10h30m elapsed / 18h -> RECOVERING)
         val tenHoursMs = 10L * 3_600_000L
@@ -397,7 +400,8 @@ class AnatomyViewModelTest {
         assertEquals(MuscleStateTone.AMBER, midItem.stateTone)
         assertEquals("~7 ч. 30 мин.", midItem.recoveryTime)
         assertNotNull(midTint)
-        assertFalse(midTint == initialTint)
+        // Map tint follows load percent, not recovery stage
+        assertEquals(expectedLoadTint, midTint)
 
         // Background screen (ON_STOP): clock moves +10h, ticker stays paused until resumed
         vm.setScreenActive(false)
@@ -422,7 +426,7 @@ class AnatomyViewModelTest {
         assertEquals(MuscleStateTone.POSITIVE, recoveredItem.stateTone)
         assertEquals("Восстановлена", recoveredItem.recoveryTime)
         assertNotNull(recoveredTint)
-        assertFalse(recoveredTint == midTint)
+        assertEquals(expectedLoadTint, recoveredTint)
 
         collectJob.cancel()
     }

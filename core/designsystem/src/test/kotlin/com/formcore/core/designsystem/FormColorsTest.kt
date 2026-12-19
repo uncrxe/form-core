@@ -1,10 +1,9 @@
 package com.formcore.core.designsystem
 
 import androidx.compose.ui.graphics.Color
+import com.formcore.core.domain.MuscleLoadEngine
 import com.formcore.core.domain.MuscleLoadLevel
-import com.formcore.core.domain.MuscleRecoveryCalculator
 import com.formcore.core.domain.MuscleStateTone
-import com.formcore.core.model.MuscleRecoveryStage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -59,16 +58,11 @@ class FormColorsTest {
     }
 
     @Test
-    fun anatomyRecoveryScaleIsStrictlyMintAndSyncedAcrossAllThemes() {
-        val expectedLegend = MuscleRecoveryCalculator.RECOVERY_COLOR_STOPS.map { stop ->
-            Color(red = stop.r, green = stop.g, blue = stop.b)
-        }
-
+    fun anatomyLoadScaleReusesExistingMintTokensAcrossAllThemes() {
         for (darkTheme in listOf(true, false)) {
             for (accent in FormThemeAccent.entries) {
                 val anatomy = formColorPalette(darkTheme = darkTheme, accent = accent).anatomy
 
-                assertEquals(expectedLegend, anatomy.legendGradientColors)
                 anatomy.legendGradientColors.forEachIndexed { idx, c ->
                     assertNotWarmColor("legend[$idx]", c)
                 }
@@ -89,45 +83,33 @@ class FormColorsTest {
                     assertNotWarmColor("load.$level.border", spec.badgeBorder)
                 }
 
-                // Untrained / no data always resolves to neutral gray
-                assertEquals(
-                    anatomy.recoveryUntrainedColor,
-                    anatomy.recoveryColorFor(MuscleRecoveryStage.UNTRAINED, 1f),
-                )
-                assertEquals(
-                    anatomy.recoveryUntrainedColor,
-                    anatomy.recoveryColorFor(MuscleRecoveryStage.FATIGUED, 0.2f, hasData = false),
-                )
-                assertNull(anatomy.recoveryTintArgbFor(MuscleRecoveryStage.UNTRAINED, 1f))
-                assertNull(anatomy.recoveryTintArgbFor(MuscleRecoveryStage.FATIGUED, 0.2f, hasData = false))
+                // 0% load always resolves to neutral gray and null atlas tint
+                assertEquals(anatomy.untrainedColor, anatomy.loadColorFor(0))
+                assertNull(anatomy.loadTintArgbFor(0))
 
-                // Single source of truth with MuscleRecoveryCalculator packed ARGB
-                listOf(0f, 0.25f, 0.5f, 0.75f, 1f).forEach { p ->
-                    val stage = when {
-                        p < 0.5f -> MuscleRecoveryStage.FATIGUED
-                        p < 1f -> MuscleRecoveryStage.RECOVERING
-                        else -> MuscleRecoveryStage.RECOVERED
-                    }
+                // Single source of truth with MuscleLoadEngine packed ARGB
+                listOf(10, 25, 50, 75, 100, 150).forEach { pct ->
                     assertEquals(
-                        MuscleRecoveryCalculator.getRecoveryColorPackedArgb(stage, p, 80),
-                        anatomy.recoveryTintArgbFor(stage, p, 80),
+                        MuscleLoadEngine.getMuscleColorPackedArgb(pct),
+                        anatomy.loadTintArgbFor(pct),
                     )
-                    assertNotWarmColor("recoveryColorFor($p)", anatomy.recoveryColorFor(stage, p, 80))
-                    val rb = anatomy.recoveryBadgeColorsFor(stage, p, 80)
-                    assertNotWarmColor("recoveryBadge($p).text", rb.textColor)
-                    assertNotWarmColor("recoveryBadge($p).bg", rb.bgColor)
-                    assertNotWarmColor("recoveryBadge($p).border", rb.borderColor)
+                    assertNotWarmColor("loadColorFor($pct)", anatomy.loadColorFor(pct))
+                    val badge = anatomy.loadBadgeColorsFor(pct)
+                    val levelSpec = anatomy.loadColorsFor(MuscleLoadEngine.getLoadLevel(pct))
+                    assertEquals(levelSpec.textColor, badge.textColor)
+                    assertEquals(levelSpec.badgeBg, badge.bgColor)
+                    assertEquals(levelSpec.badgeBorder, badge.borderColor)
                 }
 
-                // Monotonic brightness & saturation along recovery progress
-                val c0 = anatomy.recoveryColorFor(MuscleRecoveryStage.FATIGUED, 0f)
-                val cMid = anatomy.recoveryColorFor(MuscleRecoveryStage.RECOVERING, 0.5f)
-                val c1 = anatomy.recoveryColorFor(MuscleRecoveryStage.RECOVERED, 1f)
-                val (_, s0, v0) = rgbToHsv(c0)
+                // Higher load produces equal or brighter/more saturated mint
+                val cLow = anatomy.loadColorFor(20)
+                val cMid = anatomy.loadColorFor(60)
+                val cHigh = anatomy.loadColorFor(100)
+                val (_, sLow, vLow) = rgbToHsv(cLow)
                 val (_, sMid, vMid) = rgbToHsv(cMid)
-                val (_, s1, v1) = rgbToHsv(c1)
-                assertTrue(s0 < sMid && sMid < s1)
-                assertTrue(v0 < vMid && vMid < v1)
+                val (_, sHigh, vHigh) = rgbToHsv(cHigh)
+                assertTrue(sLow <= sMid && sMid < sHigh)
+                assertTrue(vLow <= vMid && vMid < vHigh)
             }
         }
     }

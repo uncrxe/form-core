@@ -237,11 +237,7 @@ internal fun DirectoryMuscleCard(
 ) {
     val colors = FormTheme.colors
     val loadColors = colors.anatomy.loadColorsFor(muscle.loadLevel)
-    val toneColors = colors.anatomy.recoveryBadgeColorsFor(
-        stage = muscle.recoveryStage,
-        progress = muscle.recoveryProgress,
-        loadPercent = muscle.percent,
-    )
+    val toneColors = colors.anatomy.loadBadgeColorsFor(muscle.percent)
     val progress by animateFloatAsState(
         targetValue = (muscle.percent.coerceIn(0, 100).let {
             if (muscle.percent > 0) maxOf(5, it) else 0

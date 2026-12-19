@@ -82,7 +82,7 @@ class AnatomyUseCases @Inject constructor(
 
         val effectiveTintArgbByRawKey = buildMap {
             MuscleGroup.entries.forEach { mg ->
-                MuscleLoadEngine.getEffectiveMuscleRecoveryTintArgb(mg, muscleStats)?.let { argb ->
+                MuscleLoadEngine.getEffectiveMuscleTintArgb(mg, muscleStats)?.let { argb ->
                     put(mg.rawKey, argb)
                 }
             }

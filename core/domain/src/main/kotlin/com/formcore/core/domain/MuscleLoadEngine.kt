@@ -824,8 +824,27 @@ object MuscleLoadEngine {
         )
     }
 
+    fun getEffectiveMuscleTintArgb(
+        muscleKey: MuscleGroup,
+        stats: Map<MuscleGroup, MuscleLoadStats>,
+    ): Int? = getMuscleColorPackedArgb(getEffectiveMusclePercent(muscleKey, stats))
+
+    fun getMuscleColorPackedArgb(percent: Int): Int? {
+        val tint = getMuscleColorRgbAlpha(percent) ?: return null
+        val alphaInt = (tint.alpha * 255f).roundToInt().coerceIn(0, 255)
+        if (alphaInt <= 0) return null
+        return (alphaInt shl 24) or
+            ((tint.r and 0xFF) shl 16) or
+            ((tint.g and 0xFF) shl 8) or
+            (tint.b and 0xFF)
+    }
+
     /**
-     * Exact FORM Core hyper-mint & green palette scaling, including unbounded >100% radiance.
+     * FORM Core load-based mint scale reusing existing design-system tokens only:
+     * - 0%: null (renders neutral gray from atlas_master.png)
+     * - 1..60%: mintPrimary (#10B981) ramping alpha 0.22..0.66 (light muted mint -> saturated mint)
+     * - 61..100%: smooth blend mintPrimary (#10B981) -> Mint Accent (#00FFA3), alpha 0.66..0.90
+     * - >100%: Mint Accent (#00FFA3), alpha smoothly approaching 0.96 so contours stay crisp
      */
     fun getMuscleColorRgbAlpha(percent: Int): MuscleTintRgba? {
         if (percent <= 0) return null
@@ -837,36 +856,27 @@ object MuscleLoadEngine {
         val alpha: Float
 
         when {
-            t <= 0.25f -> {
-                val k = t / 0.25f
-                tintR = (95f - 20f * k).roundToInt()
-                tintG = (155f + 35f * k).roundToInt()
-                tintB = (120f + 20f * k).roundToInt()
-                alpha = 0.22f + 0.18f * k
+            t <= 0.60f -> {
+                tintR = 16
+                tintG = 185
+                tintB = 129
+                alpha = 0.22f + (0.66f - 0.22f) * (t / 0.60f)
             }
 
-            t <= 0.6f -> {
-                val k = (t - 0.25f) / 0.35f
-                tintR = (75f - 25f * k).roundToInt()
-                tintG = (190f + 25f * k).roundToInt()
-                tintB = (140f + 20f * k).roundToInt()
-                alpha = 0.40f + 0.25f * k
-            }
-
-            t <= 1.0f -> {
-                val k = (t - 0.6f) / 0.4f
-                tintR = (50f - 25f * k).roundToInt()
-                tintG = (215f + 25f * k).roundToInt()
-                tintB = (160f + 25f * k).roundToInt()
-                alpha = 0.65f + 0.20f * k
+            t <= 1.00f -> {
+                val k = (t - 0.60f) / 0.40f
+                tintR = (16f + (0f - 16f) * k).roundToInt().coerceIn(0, 255)
+                tintG = (185f + (255f - 185f) * k).roundToInt().coerceIn(0, 255)
+                tintB = (129f + (163f - 129f) * k).roundToInt().coerceIn(0, 255)
+                alpha = 0.66f + (0.90f - 0.66f) * k
             }
 
             else -> {
                 val excess = t - 1.0f
-                tintR = max(0, (25f / (1f + excess * 1.5f)).roundToInt())
-                tintG = min(255, (240f + 15f * (1f - 1f / (1f + excess * 2f))).roundToInt())
-                tintB = min(238, (185f + 50f * (1f - 1f / (1f + excess * 0.9f))).roundToInt())
-                alpha = min(0.98f, 0.85f + 0.13f * (1f - 1f / (1f + excess * 0.9f)))
+                tintR = 0
+                tintG = 255
+                tintB = 163
+                alpha = min(0.96f, 0.90f + 0.06f * (1f - 1f / (1f + excess * 1.2f)))
             }
         }
 

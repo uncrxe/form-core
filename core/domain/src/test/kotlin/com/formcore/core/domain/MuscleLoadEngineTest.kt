@@ -327,16 +327,24 @@ class MuscleLoadEngineTest {
     @Test
     fun `hyper mint color scale stays unbounded above 100 percent and null at zero`() {
         assertNull(MuscleLoadEngine.getMuscleColorRgbAlpha(0))
+        assertNull(MuscleLoadEngine.getMuscleColorPackedArgb(0))
 
-        val mid = MuscleLoadEngine.getMuscleColorRgbAlpha(50)
-        assertNotNull(mid)
-        assertTrue(mid!!.g > mid.r)
-
+        val low = MuscleLoadEngine.getMuscleColorRgbAlpha(15)!!
+        val mid = MuscleLoadEngine.getMuscleColorRgbAlpha(50)!!
+        val high = MuscleLoadEngine.getMuscleColorRgbAlpha(90)!!
         val overload150 = MuscleLoadEngine.getMuscleColorRgbAlpha(150)!!
         val overload300 = MuscleLoadEngine.getMuscleColorRgbAlpha(300)!!
+
+        // Uses FORM Core mint tokens only (#10B981 -> #00FFA3): G > B > R and smooth ramp
+        listOf(low, mid, high, overload150, overload300).forEach { c ->
+            assertTrue("Expected mint-dominant channels in $c", c.g > c.b && c.b >= c.r)
+        }
+        assertTrue(low.alpha < mid.alpha && mid.alpha < high.alpha && high.alpha < overload150.alpha)
+        assertTrue(high.g >= mid.g && overload150.g >= high.g)
         assertTrue(overload300.b >= overload150.b)
         assertTrue(overload300.alpha >= overload150.alpha)
-        assertTrue(overload300.alpha <= 0.98f)
+        assertTrue(overload300.alpha <= 0.96f)
+        assertNotNull(MuscleLoadEngine.getMuscleColorPackedArgb(50))
     }
 
     @Test

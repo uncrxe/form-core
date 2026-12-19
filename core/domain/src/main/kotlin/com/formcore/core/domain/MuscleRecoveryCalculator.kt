@@ -28,16 +28,13 @@ object MuscleRecoveryCalculator {
         val b: Int,
     )
 
-    // Single source of truth for FORM Core mint recovery scale:
-    // 0.00 Deep Muted Mint (#316E56) -> 0.25 Muted Mint (#268260) -> 0.50 Mid Mint (#1A9F6F)
-    // -> 0.75 Emerald Primary (#10B981, matches FormColorPalette.mintPrimary)
-    // -> 1.00 Hyper Mint (#00FFA3, matches FormThemeAccent.MINT / ready peak)
-    // Hue stays within 155.8°..160.4° with strictly increasing brightness and saturation.
+    // Uses existing FORM Core mint tokens only:
+    // 0.00 mintPrimary (#10B981) -> 1.00 Mint Accent (#00FFA3, FormThemeAccent.MINT / navActivePill).
+    // Strictly monotonic saturation and brightness within hue 158.4°..160.1° (zero swampy/warm hues).
     val RECOVERY_COLOR_STOPS: List<RecoveryColorStop> = listOf(
-        RecoveryColorStop(0.00f, 49, 110, 86),
-        RecoveryColorStop(0.25f, 38, 130, 96),
-        RecoveryColorStop(0.50f, 26, 159, 111),
-        RecoveryColorStop(0.75f, 16, 185, 129),
+        RecoveryColorStop(0.00f, 16, 185, 129),
+        RecoveryColorStop(0.33f, 11, 208, 140),
+        RecoveryColorStop(0.66f, 5, 232, 152),
         RecoveryColorStop(1.00f, 0, 255, 163),
     )
 

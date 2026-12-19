@@ -59,11 +59,7 @@ internal fun MuscleDetailsBody(
     onToggleExpand: () -> Unit,
 ) {
     val colors = FormTheme.colors
-    val toneColors = colors.anatomy.recoveryBadgeColorsFor(
-        stage = muscle.recoveryStage,
-        progress = muscle.recoveryProgress,
-        loadPercent = muscle.percent,
-    )
+    val toneColors = colors.anatomy.loadBadgeColorsFor(muscle.percent)
     val numberFmt = remember { NumberFormat.getIntegerInstance(Locale("ru", "RU")) }
 
     FormSurfaceCard(

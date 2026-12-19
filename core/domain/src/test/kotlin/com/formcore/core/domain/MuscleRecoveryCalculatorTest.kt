@@ -134,20 +134,20 @@ class MuscleRecoveryCalculatorTest {
         val m = midColor!!
         val r = recoveredColor!!
 
-        // Every stop stays mint-dominant (G > B > R) and avoids red/orange/yellow hues
+        // Every stop stays bright FORM Core mint (#10B981 -> #00FFA3) without warm or swampy tones
         listOf(f, m, r).forEach { c ->
             assertTrue("Expected mint-dominant green channel in $c", c.g > c.b && c.b >= c.r)
             val (h, s, v) = rgbToHsv(c.r, c.g, c.b)
             assertTrue("Hue $h must not be red/orange/yellow", !isWarmHue(h))
-            assertTrue("Hue $h should stay in mint band [145, 175]", h in 145f..175f)
-            assertTrue("Saturation $s must be positive", s > 0.45f)
-            assertTrue("Brightness $v must remain distinct from dark background", v > 0.38f)
+            assertTrue("Hue $h should stay in FORM Core mint band [155, 165]", h in 155f..165f)
+            assertTrue("Saturation $s must be vivid", s > 0.88f)
+            assertTrue("Brightness $v must not look dark/swampy", v > 0.70f)
         }
 
         val (fh, fs, fv) = rgbToHsv(f.r, f.g, f.b)
         val (_, ms, mv) = rgbToHsv(m.r, m.g, m.b)
         val (_, rs, rv) = rgbToHsv(r.r, r.g, r.b)
-        assertTrue("Expected Hue in mint band: $fh", fh in 145f..175f)
+        assertTrue("Expected Hue in mint band: $fh", fh in 155f..165f)
         assertTrue("Saturation must increase: $fs < $ms < $rs", fs < ms && ms < rs)
         assertTrue("Brightness must increase: $fv < $mv < $rv", fv < mv && mv < rv)
 
