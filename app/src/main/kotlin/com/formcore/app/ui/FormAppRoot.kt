@@ -227,7 +227,7 @@ fun FormAppRoot(
                     }
 
                     if (!useNavRail) {
-                        AnimatedVisibility(
+                        androidx.compose.animation.AnimatedVisibility(
                             visible = !isSwipeBlockedByOverlay,
                             enter = if (effectiveReduced) {
                                 EnterTransition.None
