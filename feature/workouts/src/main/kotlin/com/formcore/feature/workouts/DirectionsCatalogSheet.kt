@@ -33,7 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -143,11 +143,6 @@ internal fun DirectionsCatalogSheet(
         },
     ) {
         if (currentPreview == null) {
-            val listState = rememberLazyListState()
-            LaunchedEffect(activeDirection) {
-                listState.scrollToItem(0)
-            }
-
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -206,16 +201,18 @@ internal fun DirectionsCatalogSheet(
                     }
                 }
 
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .testTag("directions_lazy_list")
-                        .miuixOverscroll(),
-                    contentPadding = PaddingValues(bottom = FormTokens.sheetBodyPaddingVertical),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
+                key(activeDirection) {
+                    val listState = rememberLazyListState()
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .testTag("directions_lazy_list")
+                            .miuixOverscroll(),
+                        contentPadding = PaddingValues(bottom = FormTokens.sheetBodyPaddingVertical),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
                     item(
                         key = "direction_summary_${activeDirection.name}",
                         contentType = "direction_summary",
@@ -330,6 +327,7 @@ internal fun DirectionsCatalogSheet(
                                 )
                             }
                         }
+                    }
                     }
                 }
             }
