@@ -47,7 +47,6 @@ import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormNavigationRail
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.LocalFormUseNavigationRail
-import com.formcore.core.designsystem.formOverlaySyncedBottomBar
 import com.formcore.core.designsystem.rememberEffectiveReducedMotion
 import com.formcore.feature.anatomy.AnatomyScreen
 import com.formcore.feature.overview.OverviewScreen
@@ -251,7 +250,6 @@ fun FormAppRoot(
                                 tabs = FORM_MAIN_TABS,
                                 currentRoute = settledTab,
                                 onSelectTab = ::navigateToTab,
-                                modifier = Modifier.formOverlaySyncedBottomBar(),
                             )
                         }
                     }

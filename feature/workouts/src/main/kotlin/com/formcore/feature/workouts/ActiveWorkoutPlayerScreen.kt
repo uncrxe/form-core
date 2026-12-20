@@ -81,7 +81,6 @@ import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.LocalAnimationMode
 import com.formcore.core.designsystem.allowsFullMotion
-import com.formcore.core.designsystem.formOverlaySyncedBottomBar
 import com.formcore.core.designsystem.isOff
 import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.MuscleNormalizer
@@ -504,7 +503,6 @@ fun ActiveWorkoutPlayerScreen(
         ) {
             lastRestTimer?.let { restTimer ->
                 Surface(
-                    modifier = Modifier.formOverlaySyncedBottomBar(),
                     color = colors.surfaceCard,
                     border = BorderStroke(ActivePlayerTokens.borderThickness, colors.borderSubtle),
                 ) {

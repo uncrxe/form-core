@@ -1,18 +1,15 @@
 package com.formcore.core.designsystem
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -20,8 +17,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -29,12 +24,8 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -45,7 +36,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetDefaults
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
@@ -57,24 +47,18 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -82,18 +66,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 
-private val LocalFormSheetDismiss = staticCompositionLocalOf<(() -> Unit)?> { null }
-
 /**
- * Centered floating card container for forms, pickers, details, and catalogs (R7a).
- * - Sizes to content (`wrapContentHeight`) up to tier cap (S <= 45%, M <= 70%, L <= 90%).
- * - Horizontal margin 12dp (`FormTokens.sheetHorizontalMargin`), centered up to 560dp width.
- * - Transparent Dialog backdrop so the root `FormOverlayBlurHost` smoothly blurs underlying content; never overlapped by bottom navigation bar.
- * - Header and optional Footer remain pinned; only Body scrolls.
+ * Floating card container for forms, pickers, details, and catalogs.
+ * Delegates to [FormFloatingCard] so all windows share the same 16dp outer margins,
+ * all-round rounded corners, 85% max height cap, safe-drawing insets, and spring animation.
  */
 @Composable
 fun FormCardSheet(
@@ -139,278 +118,27 @@ fun FormCardSheet(
     footer: (@Composable () -> Unit)? = null,
     body: @Composable () -> Unit,
 ) {
-    val colors = FormTheme.colors
-    val effectiveReduced = rememberEffectiveReducedMotion()
-    val density = LocalDensity.current
     val screenHeightDp = LocalConfiguration.current.screenHeightDp.toFloat()
-    val maxCardHeight = FormCardSheetSizing.maxCardHeightDp(screenHeightDp, size).dp
-    val scrimInteraction = remember { MutableInteractionSource() }
-    val blurController = LocalFormOverlayBlurController.current
-    val bottomClearancePx = with(density) { (FormTokens.sheetVerticalMargin * 2f).toPx() }
-    val fallbackSlideDistancePx = with(density) { (screenHeightDp * 0.45f).dp.toPx() }
-    val dismissThresholdPx = with(density) { 96.dp.toPx() }
-    val dismissVelocityPx = with(density) { 800.dp.toPx() }
-    var measuredHeightPx by remember { mutableIntStateOf(0) }
-    var enterTriggered by remember { mutableStateOf(effectiveReduced) }
-    var isDismissing by remember { mutableStateOf(false) }
-    val enterProgress = remember { Animatable(if (effectiveReduced) 1f else 0f) }
-    val dragOffsetY = remember { Animatable(0f) }
-    val coroutineScope = rememberCoroutineScope()
-    val currentOnDismiss by rememberUpdatedState(onDismissRequest)
+    val maxCardHeight = minOf(
+        FormCardSheetSizing.maxCardHeightDp(screenHeightDp, size),
+        screenHeightDp * FORM_FLOATING_CARD_MAX_HEIGHT_FRACTION,
+    ).dp
 
-    val slideDistancePx = if (measuredHeightPx > 0) {
-        measuredHeightPx.toFloat() + bottomClearancePx
-    } else {
-        fallbackSlideDistancePx
-    }
-
-    fun visualProgressFraction(): Float {
-        if (!effectiveReduced && measuredHeightPx <= 0) return 0f
-        val dragFraction = (dragOffsetY.value / slideDistancePx.coerceAtLeast(1f)).coerceIn(0f, 1f)
-        return (enterProgress.value.coerceIn(0f, 1f) * (1f - dragFraction)).coerceIn(0f, 1f)
-    }
-
-    val requestAnimatedDismiss: () -> Unit = {
-        if (!isDismissing) {
-            isDismissing = true
-            coroutineScope.launch {
-                if (!effectiveReduced && measuredHeightPx > 0) {
-                    enterProgress.animateTo(
-                        targetValue = 0f,
-                        animationSpec = FormMotion.SpringSheet,
-                    )
-                }
-                currentOnDismiss()
-                yield()
-                isDismissing = false
-                if (!effectiveReduced && enterProgress.value < 1f) {
-                    enterProgress.animateTo(
-                        targetValue = 1f,
-                        animationSpec = FormMotion.SpringSheet,
-                    )
-                }
-            }
-        }
-    }
-
-    LaunchedEffect(effectiveReduced) {
-        if (effectiveReduced) {
-            enterTriggered = true
-            enterProgress.snapTo(1f)
-            dragOffsetY.snapTo(0f)
-        } else if (!enterTriggered) {
-            snapshotFlow { measuredHeightPx }.first { it > 0 }
-            enterTriggered = true
-            enterProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = FormMotion.SpringSheet,
-            )
-        }
-    }
-
-    if (blurController != null) {
-        DisposableEffect(blurController) {
-            val unregister = blurController.registerProgressProvider {
-                visualProgressFraction()
-            }
-            onDispose { unregister() }
-        }
-    }
-
-    val headerDragModifier = Modifier.pointerInput(effectiveReduced, dismissThresholdPx, slideDistancePx) {
-        val velocityTracker = VelocityTracker()
-        detectVerticalDragGestures(
-            onDragStart = {
-                velocityTracker.resetTracking()
-            },
-            onVerticalDrag = { change, dragAmount ->
-                if (isDismissing) return@detectVerticalDragGestures
-                change.consume()
-                velocityTracker.addPosition(change.uptimeMillis, change.position)
-                val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
-                coroutineScope.launch {
-                    dragOffsetY.snapTo(next)
-                }
-            },
-            onDragEnd = {
-                if (isDismissing) return@detectVerticalDragGestures
-                val velocityY = velocityTracker.calculateVelocity().y
-                val shouldDismiss = dragOffsetY.value >= dismissThresholdPx || velocityY >= dismissVelocityPx
-                coroutineScope.launch {
-                    if (shouldDismiss) {
-                        isDismissing = true
-                        if (!effectiveReduced) {
-                            dragOffsetY.animateTo(
-                                targetValue = slideDistancePx,
-                                animationSpec = FormMotion.SpringSheet,
-                                initialVelocity = velocityY,
-                            )
-                        }
-                        currentOnDismiss()
-                        yield()
-                        isDismissing = false
-                        if (dragOffsetY.value > 0f) {
-                            if (effectiveReduced) {
-                                dragOffsetY.snapTo(0f)
-                            } else {
-                                dragOffsetY.animateTo(0f, animationSpec = FormMotion.SpringSheet)
-                            }
-                        }
-                    } else {
-                        if (effectiveReduced) {
-                            dragOffsetY.snapTo(0f)
-                        } else {
-                            dragOffsetY.animateTo(
-                                targetValue = 0f,
-                                animationSpec = FormMotion.SpringSheet,
-                                initialVelocity = velocityY,
-                            )
-                        }
-                    }
-                }
-            },
-            onDragCancel = {
-                coroutineScope.launch {
-                    if (effectiveReduced) {
-                        dragOffsetY.snapTo(0f)
-                    } else {
-                        dragOffsetY.animateTo(0f, animationSpec = FormMotion.SpringSheet)
-                    }
-                }
-            },
-        )
-    }
-
-    RegisterFormOverlayEffect()
-
-    Dialog(
-        onDismissRequest = requestAnimatedDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-            dismissOnBackPress = dismissOnBackPress,
-            dismissOnClickOutside = dismissOnClickOutside,
-        ),
+    FormFloatingCard(
+        onDismissRequest = onDismissRequest,
+        placement = FormFloatingCardPlacement.BOTTOM,
+        maxWidth = FormTokens.sheetMaxWidth,
+        maxHeight = maxCardHeight,
+        dismissOnBackPress = dismissOnBackPress,
+        dismissOnClickOutside = dismissOnClickOutside,
+        enableSwipeToDismiss = true,
+        dragHandle = { FormFloatingCardDragHandle() },
+        header = header,
+        showHeaderDivider = true,
+        footer = footer,
+        showFooterDivider = footer != null,
     ) {
-        ClearDialogWindowDimEffect()
-
-        Box(modifier = Modifier.fillMaxSize()) {
-            // Outside-tap dismiss layer; when FormOverlayBlurHost is absent, fades scrim in 1:1 lockstep
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .drawBehind {
-                        if (blurController == null) {
-                            val progress = visualProgressFraction()
-                            if (progress > 0.002f) {
-                                drawRect(color = Color.Black.copy(alpha = 0.50f * progress))
-                            }
-                        }
-                    }
-                    .then(
-                        if (dismissOnClickOutside) {
-                            Modifier.clickable(
-                                indication = null,
-                                interactionSource = scrimInteraction,
-                                onClick = requestAnimatedDismiss,
-                            )
-                        } else {
-                            Modifier
-                        },
-                    ),
-            )
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .displayCutoutPadding()
-                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
-                    .imePadding(),
-                contentAlignment = Alignment.BottomCenter,
-            ) {
-                Surface(
-                    modifier = Modifier
-                        .widthIn(max = FormTokens.sheetMaxWidth)
-                        .fillMaxWidth()
-                        .heightIn(max = maxCardHeight)
-                        .onSizeChanged { layoutSize ->
-                            if (layoutSize.height > 0 && measuredHeightPx != layoutSize.height) {
-                                measuredHeightPx = layoutSize.height
-                            }
-                        }
-                        .graphicsLayer {
-                            if (!effectiveReduced && measuredHeightPx <= 0) {
-                                alpha = 0f
-                                translationY = slideDistancePx
-                            } else {
-                                val p = enterProgress.value.coerceIn(0f, 1.05f)
-                                alpha = if (enterProgress.value <= 0f && !effectiveReduced) 0f else 1f
-                                translationY = (1f - p) * slideDistancePx + dragOffsetY.value
-                            }
-                        },
-                    shape = RoundedCornerShape(
-                        topStart = FormTokens.sheetCornerRadius,
-                        topEnd = FormTokens.sheetCornerRadius,
-                        bottomStart = 0.dp,
-                        bottomEnd = 0.dp,
-                    ),
-                    color = colors.surfaceCard,
-                    border = BorderStroke(1.dp, colors.borderSubtle),
-                ) {
-                    CompositionLocalProvider(LocalFormSheetDismiss provides requestAnimatedDismiss) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .then(headerDragModifier),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 8.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(36.dp)
-                                            .height(4.dp)
-                                            .clip(CircleShape)
-                                            .background(colors.borderElevated),
-                                    )
-                                }
-                                header()
-                            }
-                            HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f, fill = false)
-                                    .then(if (footer == null) Modifier.navigationBarsPadding() else Modifier),
-                            ) {
-                                body()
-                            }
-
-                            if (footer != null) {
-                                HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .navigationBarsPadding()
-                                        .padding(
-                                            horizontal = FormTokens.sheetContentPaddingHorizontal,
-                                            vertical = FormTokens.sheetFooterPaddingVertical,
-                                        ),
-                                ) {
-                                    footer()
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        body()
     }
 }
 
@@ -505,8 +233,7 @@ fun FormSheetHeader(
 
 /**
  * Centered compact dialog container for confirmations and 2–4 option pickers.
- * Wraps content height with 16dp outer margins, respects systemBars/IME insets,
- * and animates scale+fade in 1:1 lockstep with FormOverlayBlurHost using FormMotion.SpringSheet.
+ * Delegates to the shared [FormFloatingCard] centered on screen with content-wrapped height.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -519,179 +246,83 @@ fun FormCompactDialog(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = FormTheme.colors
-    val effectiveReduced = rememberEffectiveReducedMotion()
-    val screenHeightDp = LocalConfiguration.current.screenHeightDp.toFloat()
-    val maxDialogHeight = (screenHeightDp * 0.85f).dp
-    val scrimInteraction = remember { MutableInteractionSource() }
-    val blurController = LocalFormOverlayBlurController.current
-    var enterTriggered by remember { mutableStateOf(effectiveReduced) }
-    var isDismissing by remember { mutableStateOf(false) }
-    val enterProgress = remember { Animatable(if (effectiveReduced) 1f else 0f) }
-    val coroutineScope = rememberCoroutineScope()
-    val currentOnDismiss by rememberUpdatedState(onDismissRequest)
 
-    fun visualProgressFraction(): Float = enterProgress.value.coerceIn(0f, 1f)
-
-    val requestAnimatedDismiss: () -> Unit = {
-        if (!isDismissing) {
-            isDismissing = true
-            coroutineScope.launch {
-                if (!effectiveReduced) {
-                    enterProgress.animateTo(
-                        targetValue = 0f,
-                        animationSpec = FormMotion.SpringSheet,
-                    )
+    FormFloatingCard(
+        onDismissRequest = onDismissRequest,
+        placement = FormFloatingCardPlacement.CENTER,
+        maxWidth = FormTokens.compactDialogMaxWidth,
+        maxHeightFraction = FORM_FLOATING_CARD_MAX_HEIGHT_FRACTION,
+        shape = RoundedCornerShape(FormTokens.dialogCornerRadius),
+        containerColor = colors.surfaceCard,
+        contentColor = colors.textPrimary,
+        enableSwipeToDismiss = false,
+        dragHandle = null,
+        showHeaderDivider = false,
+        showFooterDivider = false,
+        header = {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = FormTokens.cardPadding,
+                        end = FormTokens.cardPadding,
+                        top = FormTokens.cardPadding,
+                        bottom = FormTokens.sectionSpacing,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (icon != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(FormTokens.controlCornerRadius))
+                            .background(colors.surfaceElevated)
+                            .border(1.dp, colors.borderElevated, RoundedCornerShape(FormTokens.controlCornerRadius)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = iconTint,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
-                currentOnDismiss()
-                yield()
-                isDismissing = false
-                if (!effectiveReduced && enterProgress.value < 1f) {
-                    enterProgress.animateTo(
-                        targetValue = 1f,
-                        animationSpec = FormMotion.SpringSheet,
-                    )
-                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = colors.textPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-        }
-    }
-
-    LaunchedEffect(effectiveReduced) {
-        if (effectiveReduced) {
-            enterTriggered = true
-            enterProgress.snapTo(1f)
-        } else if (!enterTriggered) {
-            enterTriggered = true
-            enterProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = FormMotion.SpringSheet,
-            )
-        }
-    }
-
-    if (blurController != null) {
-        DisposableEffect(blurController) {
-            val unregister = blurController.registerProgressProvider {
-                visualProgressFraction()
+        },
+        footer = {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                buttons()
             }
-            onDispose { unregister() }
-        }
-    }
-
-    RegisterFormOverlayEffect()
-
-    Dialog(
-        onDismissRequest = requestAnimatedDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-            dismissOnBackPress = true,
-            dismissOnClickOutside = true,
+        },
+        footerContentPadding = PaddingValues(
+            start = FormTokens.cardPadding,
+            end = FormTokens.cardPadding,
+            top = FormTokens.sectionSpacing,
+            bottom = FormTokens.cardPadding,
         ),
     ) {
-        ClearDialogWindowDimEffect()
-
-        Box(modifier = Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .drawBehind {
-                        if (blurController == null) {
-                            val progress = visualProgressFraction()
-                            if (progress > 0.002f) {
-                                drawRect(color = Color.Black.copy(alpha = 0.50f * progress))
-                            }
-                        }
-                    }
-                    .clickable(
-                        indication = null,
-                        interactionSource = scrimInteraction,
-                        onClick = requestAnimatedDismiss,
-                    ),
-            )
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .systemBarsPadding()
-                    .displayCutoutPadding()
-                    .imePadding()
-                    .padding(16.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Surface(
-                    modifier = Modifier
-                        .widthIn(max = FormTokens.compactDialogMaxWidth)
-                        .fillMaxWidth()
-                        .heightIn(max = maxDialogHeight)
-                        .graphicsLayer {
-                            val p = enterProgress.value.coerceIn(0f, 1.05f)
-                            val scale = 0.94f + 0.06f * p
-                            alpha = enterProgress.value.coerceIn(0f, 1f)
-                            scaleX = scale
-                            scaleY = scale
-                        },
-                    shape = RoundedCornerShape(FormTokens.dialogCornerRadius),
-                    color = colors.surfaceCard,
-                    border = BorderStroke(1.dp, colors.borderSubtle),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(FormTokens.cardPadding),
-                        verticalArrangement = Arrangement.spacedBy(FormTokens.sectionSpacing),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            if (icon != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(RoundedCornerShape(FormTokens.controlCornerRadius))
-                                        .background(colors.surfaceElevated)
-                                        .border(1.dp, colors.borderElevated, RoundedCornerShape(FormTokens.controlCornerRadius)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = icon,
-                                        contentDescription = null,
-                                        tint = iconTint,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = colors.textPrimary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f, fill = false)
-                                .miuixOverscroll()
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(FormTokens.itemSpacing),
-                            content = content,
-                        )
-
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            buttons()
-                        }
-                    }
-                }
-            }
-        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = FormTokens.cardPadding)
+                .miuixOverscroll()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(FormTokens.itemSpacing),
+            content = content,
+        )
     }
 }
 
@@ -831,16 +462,17 @@ fun FormFullScreenSheet(
 }
 
 /**
- * Shared Material3 ModalBottomSheet wrapper integrated with FORM Core's root overlay blur
- * and transparent dialog backdrop (no stacked heavy dark dim).
+ * Compatibility wrapper kept for existing callers/tests; renders inside the shared
+ * [FormFloatingCard] instead of an edge-attached Material3 ModalBottomSheet.
  */
+@Suppress("UNUSED_PARAMETER")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FormModalBottomSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    shape: Shape = RoundedCornerShape(FormTokens.sheetCornerRadius),
     containerColor: Color = FormTheme.colors.surfaceCard,
     contentColor: Color = FormTheme.colors.textPrimary,
     dragHandle: (@Composable () -> Unit)? = {
@@ -849,20 +481,21 @@ fun FormModalBottomSheet(
     properties: ModalBottomSheetProperties = ModalBottomSheetDefaults.properties,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    RegisterFormOverlayEffect()
-
-    ModalBottomSheet(
+    FormFloatingCard(
         onDismissRequest = onDismissRequest,
         modifier = modifier,
-        sheetState = sheetState,
-        shape = shape,
+        placement = FormFloatingCardPlacement.BOTTOM,
+        maxWidth = FormTokens.sheetMaxWidth,
+        maxHeightFraction = FORM_FLOATING_CARD_MAX_HEIGHT_FRACTION,
+        shape = RoundedCornerShape(FormTokens.sheetCornerRadius),
         containerColor = containerColor,
         contentColor = contentColor,
-        scrimColor = Color.Transparent,
+        dismissOnBackPress = properties.shouldDismissOnBackPress,
+        dismissOnClickOutside = properties.shouldDismissOnBackPress,
+        enableSwipeToDismiss = true,
         dragHandle = dragHandle,
-        properties = properties,
-    ) {
-        ClearDialogWindowDimEffect()
-        content()
-    }
+        header = null,
+        footer = null,
+        content = content,
+    )
 }

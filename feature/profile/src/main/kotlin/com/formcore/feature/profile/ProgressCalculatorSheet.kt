@@ -13,11 +13,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -31,14 +28,10 @@ import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,8 +51,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.formcore.core.designsystem.FormChoiceChip
+import com.formcore.core.designsystem.FormFloatingCard
+import com.formcore.core.designsystem.FormFloatingCardDragHandle
+import com.formcore.core.designsystem.FormFloatingCardPlacement
 import com.formcore.core.designsystem.FormInlineEmptyState
-import com.formcore.core.designsystem.FormModalBottomSheet
 import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormSection
 import com.formcore.core.designsystem.FormSheetHeader
@@ -94,7 +89,7 @@ private val CalcJson = Json { ignoreUnknownKeys = true }
 internal fun formatStepClean(value: Double): String =
     if (value % 1.0 == 0.0) value.roundToInt().toString() else value.toString()
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProgressCalculatorDialog(
     onDismissRequest: () -> Unit,
@@ -104,7 +99,6 @@ fun ProgressCalculatorDialog(
     val colors = FormTheme.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val initialStepStr = remember(seed.weightStepKg) {
         formatStepClean(
@@ -317,31 +311,13 @@ fun ProgressCalculatorDialog(
         }
     }
 
-    FormModalBottomSheet(
+    FormFloatingCard(
         onDismissRequest = onDismissRequest,
-        sheetState = sheetState,
-        containerColor = colors.surfaceCard,
-        contentColor = colors.textPrimary,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = {
-            BottomSheetDefaults.DragHandle(color = colors.borderElevated)
-        },
-    ) {
-        BackHandler(enabled = true) {
-            if (isPickerOpen) {
-                isPickerOpen = false
-            } else {
-                onDismissRequest()
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.90f)
-                .imePadding()
-                .navigationBarsPadding(),
-        ) {
+        placement = FormFloatingCardPlacement.BOTTOM,
+        maxWidth = FormTokens.sheetMaxWidth,
+        dismissOnBackPress = !isPickerOpen,
+        dragHandle = { FormFloatingCardDragHandle() },
+        header = {
             FormSheetHeader(
                 title = when {
                     isPickerOpen -> "Выбор упражнения"
@@ -368,9 +344,75 @@ fun ProgressCalculatorDialog(
                 },
                 onDismiss = onDismissRequest,
             )
+        },
+        showHeaderDivider = true,
+        footer = if (!isPickerOpen && !showResultView) {
+            {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (validationErrors.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(FormTokens.controlCornerRadius),
+                            color = colors.inspectorSkippedBg,
+                            border = BorderStroke(1.dp, colors.inspectorSkippedBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("calc_validation_hint"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.WarningAmber,
+                                    contentDescription = null,
+                                    tint = colors.inspectorSkippedText,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = validationErrors.first(),
+                                    color = colors.textPrimary,
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
 
-            HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
+                    FormPrimaryMintButton(
+                        onClick = {
+                            if (validationErrors.isEmpty() && builtInput != null) {
+                                showResultView = true
+                                scope.launch { resultListState.scrollToItem(0) }
+                            }
+                        },
+                        enabled = validationErrors.isEmpty() && builtInput != null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("calc_calculate_btn"),
+                    ) {
+                        Text(
+                            text = "Рассчитать план",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                }
+            }
+        } else {
+            null
+        },
+        showFooterDivider = !isPickerOpen && !showResultView,
+    ) {
+        BackHandler(enabled = isPickerOpen) {
+            isPickerOpen = false
+        }
 
+        Column(modifier = Modifier.fillMaxWidth()) {
             when {
                 isPickerOpen -> {
                     CatalogPickerBody(
@@ -941,68 +983,6 @@ fun ProgressCalculatorDialog(
                                     )
                                 }
                             }
-                        }
-                    }
-
-                    HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                horizontal = FormTokens.sheetContentPaddingHorizontal,
-                                vertical = FormTokens.sheetFooterPaddingVertical,
-                            ),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (validationErrors.isNotEmpty()) {
-                            Surface(
-                                shape = RoundedCornerShape(FormTokens.controlCornerRadius),
-                                color = colors.inspectorSkippedBg,
-                                border = BorderStroke(1.dp, colors.inspectorSkippedBorder),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("calc_validation_hint"),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.WarningAmber,
-                                        contentDescription = null,
-                                        tint = colors.inspectorSkippedText,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Text(
-                                        text = validationErrors.first(),
-                                        color = colors.textPrimary,
-                                        fontSize = 11.sp,
-                                        lineHeight = 15.sp,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                            }
-                        }
-
-                        FormPrimaryMintButton(
-                            onClick = {
-                                if (validationErrors.isEmpty() && builtInput != null) {
-                                    showResultView = true
-                                    scope.launch { resultListState.scrollToItem(0) }
-                                }
-                            },
-                            enabled = validationErrors.isEmpty() && builtInput != null,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("calc_calculate_btn"),
-                        ) {
-                            Text(
-                                text = "Рассчитать план",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                            )
                         }
                     }
                 }
