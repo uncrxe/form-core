@@ -28,11 +28,6 @@ captures/
 .DS_Store
 *.log
 
-# Temporary Web / Node tooling
-node_modules/
-dist/
-coverage/
-
 # Environment / local state
 .env*
 !.env.example

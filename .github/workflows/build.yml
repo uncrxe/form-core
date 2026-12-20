@@ -104,6 +104,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          VERSION_CODE: ${{ github.run_number }}
         run: ./gradlew :app:assembleDebug --no-daemon
 
       - name: Verify Signed Debug APK (apksigner & SHA-256)
@@ -113,6 +114,7 @@ jobs:
           APK="app/build/outputs/apk/debug/app-debug.apk"
           BT="$ANDROID_HOME/build-tools/36.0.0"
           test -s "$APK" || { echo "::error::Signed Debug APK not found at $APK"; exit 1; }
+          "$BT/aapt2" dump badging "$APK" | grep -E "package:|application:|sdkVersion|targetSdkVersion"
           VERIFY_OUT=$("$BT/apksigner" verify --verbose --print-certs "$APK")
           echo "$VERIFY_OUT"
           if printf '%s' "$VERIFY_OUT" | grep -qi "CN=Android Debug"; then
@@ -126,6 +128,7 @@ jobs:
           {
             echo "### Debug APK Signing"
             echo "- **Certificate SHA-256**: \`$SHA256\`"
+            echo "- **versionCode**: \`${{ github.run_number }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Debug APK
@@ -138,16 +141,17 @@ jobs:
           retention-days: 14
 
       - name: Build Signed Release APK
-        if: steps.signing_secrets.outputs.available == 'true' && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v'))
+        if: steps.signing_secrets.outputs.available == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v'))
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/formcore.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          VERSION_CODE: ${{ github.run_number }}
         run: ./gradlew :app:assembleRelease --no-daemon
 
       - name: Verify Signed Release APK (zipalign, apksigner, SHA-256, badging)
-        if: steps.signing_secrets.outputs.available == 'true' && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v'))
+        if: steps.signing_secrets.outputs.available == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v'))
         run: |
           set -e
           APK="app/build/outputs/apk/release/app-release.apk"
@@ -175,11 +179,12 @@ jobs:
           {
             echo "### Release APK Signing"
             echo "- **Certificate SHA-256**: \`$SHA256\`"
+            echo "- **versionCode**: \`${{ github.run_number }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
           "$BT/aapt2" dump badging "$APK" | grep -E "package:|application:|sdkVersion|targetSdkVersion|native-code"
 
       - name: Upload Signed Release APK
-        if: steps.signing_secrets.outputs.available == 'true' && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v'))
+        if: steps.signing_secrets.outputs.available == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v'))
         uses: actions/upload-artifact@v7
         with:
           name: FORM-Core-release-${{ github.run_number }}
@@ -188,7 +193,7 @@ jobs:
           retention-days: 30
 
       - name: Upload Release R8 Mapping
-        if: steps.signing_secrets.outputs.available == 'true' && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v'))
+        if: steps.signing_secrets.outputs.available == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v'))
         uses: actions/upload-artifact@v7
         with:
           name: FORM-Core-release-mapping-${{ github.run_number }}
