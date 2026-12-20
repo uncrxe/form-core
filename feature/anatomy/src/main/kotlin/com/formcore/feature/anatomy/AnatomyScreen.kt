@@ -119,6 +119,12 @@ fun AnatomyScreen(
         }
     }
 
+    LaunchedEffect(isPageVisible, viewModel) {
+        if (isPageVisible) {
+            viewModel.refreshRecoveryNow()
+        }
+    }
+
     val topMuscles = remember(state.topTwoMuscles) {
         state.topTwoMuscles.filter { it.percent > 0 || it.setsCount > 0 }
     }

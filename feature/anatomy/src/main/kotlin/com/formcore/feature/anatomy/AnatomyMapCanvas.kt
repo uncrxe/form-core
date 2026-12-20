@@ -132,6 +132,14 @@ fun AnatomyMapCanvas(
     LaunchedEffect(loadedAssets, effectiveTintArgbByRawKey, effectiveReduced) {
         val assets = loadedAssets ?: return@LaunchedEffect
         if (!hasInitializedOverlay || effectiveReduced) {
+            if (!hasInitializedOverlay && effectiveTintArgbByRawKey.isEmpty()) {
+                staticOverlayBitmap = null
+                overlayRevision++
+                settledTintMap = emptyMap()
+                activeTransitions = emptyList()
+                muscleTransitionProgress.snapTo(1f)
+                return@LaunchedEffect
+            }
             val settled = AnatomyAtlasAssetLoader.buildHighlightOverlayBitmap(
                 assets = assets,
                 effectiveTintArgbByRawKey = effectiveTintArgbByRawKey,

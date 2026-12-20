@@ -67,7 +67,7 @@ class AnatomyViewModel private constructor(
     internal var nowMsProvider: () -> Long = { timeProvider.currentTimeMillis() }
     internal var zoneIdProvider: () -> ZoneId = { timeProvider.currentZoneId() }
 
-    private val selectedPeriod = MutableStateFlow(MusclePeriod.DAYS_7)
+    private val selectedPeriod = MutableStateFlow(MusclePeriod.DAYS_30)
     private val controls = MutableStateFlow(AnatomyControls())
     private val isScreenActive = MutableStateFlow(false)
     private val refreshNonce = MutableStateFlow(0L)

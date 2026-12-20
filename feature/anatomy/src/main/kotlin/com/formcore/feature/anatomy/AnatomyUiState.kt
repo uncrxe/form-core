@@ -47,7 +47,7 @@ data class AnatomyMuscleItemUi(
 
 @Immutable
 data class AnatomyUiState(
-    val period: MusclePeriod = MusclePeriod.DAYS_7,
+    val period: MusclePeriod = MusclePeriod.DAYS_30,
     val viewMode: AnatomyAtlasViewMode = AnatomyAtlasViewMode.DUAL,
     val effectivePercentByRawKey: Map<String, Int> = emptyMap(),
     val effectiveTintArgbByRawKey: Map<String, Int> = emptyMap(),

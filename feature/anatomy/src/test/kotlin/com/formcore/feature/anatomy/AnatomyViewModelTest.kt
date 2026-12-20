@@ -165,6 +165,10 @@ class AnatomyViewModelTest {
         val collectJob = backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
 
+        assertEquals(MusclePeriod.DAYS_30, vm.uiState.value.period)
+        vm.onSelectPeriod(MusclePeriod.DAYS_7)
+        runCurrent()
+
         val state7d = vm.uiState.value
         assertEquals(MusclePeriod.DAYS_7, state7d.period)
         assertEquals(2, state7d.topTwoMuscles.size)
