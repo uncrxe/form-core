@@ -40,8 +40,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.formcore.core.designsystem.FormCardSheet
-import com.formcore.core.designsystem.FormCardSheetSize
+import com.formcore.core.designsystem.FORM_FLOATING_CARD_MAX_HEIGHT_FRACTION
+import com.formcore.core.designsystem.FormFloatingCard
+import com.formcore.core.designsystem.FormSheetHeader
 import com.formcore.core.designsystem.FormListRow
 import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormSecondaryButton
@@ -72,12 +73,17 @@ internal fun EquipmentSheet(
     val colors = FormTheme.colors
     var editedItems by remember(equipmentList) { mutableStateOf(equipmentList) }
 
-    FormCardSheet(
+    FormFloatingCard(
         onDismissRequest = onDismiss,
-        title = "Мой инвентарь",
-        subtitle = "Генератор программ и подбор весов учитывают выбранное оборудование",
-        size = FormCardSheetSize.LARGE,
-        leadingIcon = Icons.Rounded.FitnessCenter,
+        maxHeightFraction = FORM_FLOATING_CARD_MAX_HEIGHT_FRACTION,
+        header = {
+            FormSheetHeader(
+                title = "Мой инвентарь",
+                subtitle = "Генератор программ и подбор весов учитывают выбранное оборудование",
+                leadingIcon = Icons.Rounded.FitnessCenter,
+                onDismiss = onDismiss,
+            )
+        },
         footer = {
             FormPrimaryMintButton(onClick = { onSave(editedItems) }) {
                 Text(
@@ -285,12 +291,17 @@ internal fun UserParametersSheet(
         mutableStateOf(userParameters.notes ?: "")
     }
 
-    FormCardSheet(
+    FormFloatingCard(
         onDismissRequest = onDismiss,
-        title = "Мои параметры",
-        subtitle = "Используются в генераторе сплитов, Safety Guard и автоподборе весов",
-        size = FormCardSheetSize.LARGE,
-        leadingIcon = Icons.Rounded.Tune,
+        maxHeightFraction = FORM_FLOATING_CARD_MAX_HEIGHT_FRACTION,
+        header = {
+            FormSheetHeader(
+                title = "Мои параметры",
+                subtitle = "Используются в генераторе сплитов, Safety Guard и автоподборе весов",
+                leadingIcon = Icons.Rounded.Tune,
+                onDismiss = onDismiss,
+            )
+        },
         footer = {
             FormPrimaryMintButton(
                 onClick = {

@@ -47,8 +47,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.formcore.core.designsystem.FormCardSheet
-import com.formcore.core.designsystem.FormCardSheetSize
+import com.formcore.core.designsystem.FORM_FLOATING_CARD_MAX_HEIGHT_FRACTION
+import com.formcore.core.designsystem.FormFloatingCard
 import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormSection
 import com.formcore.core.designsystem.FormSheetHeader
@@ -92,9 +92,9 @@ internal fun DirectionsCatalogSheet(
 
     val currentPreview = previewProgram
 
-    FormCardSheet(
+    FormFloatingCard(
         onDismissRequest = onDismiss,
-        size = FormCardSheetSize.LARGE,
+        maxHeightFraction = FORM_FLOATING_CARD_MAX_HEIGHT_FRACTION,
         header = {
             if (currentPreview == null) {
                 FormSheetHeader(

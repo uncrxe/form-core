@@ -53,8 +53,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.formcore.core.designsystem.FormCardSheet
-import com.formcore.core.designsystem.FormCardSheetSize
+import com.formcore.core.designsystem.FORM_FLOATING_CARD_MAX_HEIGHT_FRACTION
+import com.formcore.core.designsystem.FormFloatingCard
+import com.formcore.core.designsystem.FormSheetHeader
 import com.formcore.core.designsystem.FormChoiceChip
 import com.formcore.core.designsystem.FormCompactDialog
 import com.formcore.core.designsystem.FormSection
@@ -138,12 +139,17 @@ fun SettingsSheet(
         osNotificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
-    FormCardSheet(
+    FormFloatingCard(
         onDismissRequest = onDismiss,
-        title = "Настройки",
-        subtitle = "form core · Native Android",
-        leadingIcon = Icons.Rounded.Tune,
-        size = FormCardSheetSize.LARGE,
+        maxHeightFraction = FORM_FLOATING_CARD_MAX_HEIGHT_FRACTION,
+        header = {
+            FormSheetHeader(
+                title = "Настройки",
+                subtitle = "form core · Native Android",
+                leadingIcon = Icons.Rounded.Tune,
+                onDismiss = onDismiss,
+            )
+        },
         footer = null,
     ) {
         Column(

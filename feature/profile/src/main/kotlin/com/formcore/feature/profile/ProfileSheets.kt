@@ -41,8 +41,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.formcore.core.designsystem.AdditionalSportsSelector
-import com.formcore.core.designsystem.FormCardSheet
-import com.formcore.core.designsystem.FormCardSheetSize
+import com.formcore.core.designsystem.FORM_FLOATING_CARD_MAX_HEIGHT_FRACTION
+import com.formcore.core.designsystem.FormFloatingCard
+import com.formcore.core.designsystem.FormSheetHeader
 import com.formcore.core.designsystem.FormChoiceChip
 import com.formcore.core.designsystem.FormListRow
 import com.formcore.core.designsystem.FormPrimaryMintButton
@@ -107,12 +108,17 @@ fun EditProfileSheet(
         )
     }
 
-    FormCardSheet(
+    FormFloatingCard(
         onDismissRequest = onDismiss,
-        title = "Редактирование профиля",
-        subtitle = "Атлет form core",
-        leadingIcon = Icons.Rounded.Person,
-        size = FormCardSheetSize.MEDIUM,
+        maxHeightFraction = FormTokens.TIER_MEDIUM_MAX_FRACTION,
+        header = {
+            FormSheetHeader(
+                title = "Редактирование профиля",
+                subtitle = "Атлет form core",
+                leadingIcon = Icons.Rounded.Person,
+                onDismiss = onDismiss,
+            )
+        },
         footer = {
             FormPrimaryMintButton(
                 onClick = {
@@ -268,12 +274,17 @@ fun TrainingParametersSheet(
     }
     val sportOptions = remember { OnboardingEngine.additionalSportOptions() }
 
-    FormCardSheet(
+    FormFloatingCard(
         onDismissRequest = onDismiss,
-        title = "Параметры тренировок",
-        subtitle = "Цель, опыт, формат, частота и доп. спорт",
-        leadingIcon = Icons.Rounded.Tune,
-        size = FormCardSheetSize.LARGE,
+        maxHeightFraction = FORM_FLOATING_CARD_MAX_HEIGHT_FRACTION,
+        header = {
+            FormSheetHeader(
+                title = "Параметры тренировок",
+                subtitle = "Цель, опыт, формат, частота и доп. спорт",
+                leadingIcon = Icons.Rounded.Tune,
+                onDismiss = onDismiss,
+            )
+        },
         footer = {
             FormPrimaryMintButton(
                 onClick = {
@@ -384,12 +395,17 @@ fun EquipmentSheet(
         EquipmentPreset.FULL_GYM,
     )
 
-    FormCardSheet(
+    FormFloatingCard(
         onDismissRequest = onDismiss,
-        title = "Мой инвентарь",
-        subtitle = "Используется генератором программ",
-        leadingIcon = Icons.Rounded.FitnessCenter,
-        size = FormCardSheetSize.LARGE,
+        maxHeightFraction = FORM_FLOATING_CARD_MAX_HEIGHT_FRACTION,
+        header = {
+            FormSheetHeader(
+                title = "Мой инвентарь",
+                subtitle = "Используется генератором программ",
+                leadingIcon = Icons.Rounded.FitnessCenter,
+                onDismiss = onDismiss,
+            )
+        },
         footer = {
             FormPrimaryMintButton(onClick = { onSave(draftList) }) {
                 Text(
@@ -571,12 +587,17 @@ fun BodyMeasurementsSheet(
     var notesText by remember { mutableStateOf("") }
     val unitLabel = ProfileEngine.weightUnitLabelRu(weightUnit)
 
-    FormCardSheet(
+    FormFloatingCard(
         onDismissRequest = onDismiss,
-        title = "Замеры тела",
-        subtitle = "Дата: $todayIso",
-        leadingIcon = Icons.Rounded.MonitorWeight,
-        size = FormCardSheetSize.MEDIUM,
+        maxHeightFraction = FormTokens.TIER_MEDIUM_MAX_FRACTION,
+        header = {
+            FormSheetHeader(
+                title = "Замеры тела",
+                subtitle = "Дата: $todayIso",
+                leadingIcon = Icons.Rounded.MonitorWeight,
+                onDismiss = onDismiss,
+            )
+        },
         footer = {
             FormPrimaryMintButton(
                 onClick = {
@@ -748,12 +769,17 @@ fun WellbeingCheckinSheet(
     var jointPain by remember { mutableStateOf(1) }
     var notesText by remember { mutableStateOf("") }
 
-    FormCardSheet(
+    FormFloatingCard(
         onDismissRequest = onDismiss,
-        title = "Чек-ин самочувствия",
-        subtitle = "Учитывается AdaptiveLoadEngine и SafetyGuard",
-        leadingIcon = Icons.Rounded.Bedtime,
-        size = FormCardSheetSize.MEDIUM,
+        maxHeightFraction = FormTokens.TIER_MEDIUM_MAX_FRACTION,
+        header = {
+            FormSheetHeader(
+                title = "Чек-ин самочувствия",
+                subtitle = "Учитывается AdaptiveLoadEngine и SafetyGuard",
+                leadingIcon = Icons.Rounded.Bedtime,
+                onDismiss = onDismiss,
+            )
+        },
         footer = {
             FormPrimaryMintButton(
                 onClick = {

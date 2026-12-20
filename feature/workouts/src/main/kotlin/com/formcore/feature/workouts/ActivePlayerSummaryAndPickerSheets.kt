@@ -51,8 +51,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.formcore.core.designsystem.ActivePlayerTokens
 import com.formcore.core.designsystem.AnimatedCountText
-import com.formcore.core.designsystem.FormCardSheet
-import com.formcore.core.designsystem.FormCardSheetSize
+import com.formcore.core.designsystem.FORM_FLOATING_CARD_MAX_HEIGHT_FRACTION
+import com.formcore.core.designsystem.FormFloatingCard
+import com.formcore.core.designsystem.FormSheetHeader
 import com.formcore.core.designsystem.FormInlineEmptyState
 import com.formcore.core.designsystem.FormListRow
 import com.formcore.core.designsystem.FormMotion
@@ -102,12 +103,17 @@ internal fun AddExerciseToWorkoutBottomSheet(
         }
     }
 
-    FormCardSheet(
+    FormFloatingCard(
         onDismissRequest = onDismiss,
-        title = "Добавить упражнение",
-        subtitle = "Стартовый вес подберётся автоматически",
-        size = FormCardSheetSize.LARGE,
-        leadingIcon = Icons.Rounded.Search,
+        maxHeightFraction = FORM_FLOATING_CARD_MAX_HEIGHT_FRACTION,
+        header = {
+            FormSheetHeader(
+                title = "Добавить упражнение",
+                subtitle = "Стартовый вес подберётся автоматически",
+                leadingIcon = Icons.Rounded.Search,
+                onDismiss = onDismiss,
+            )
+        },
         footer = null,
     ) {
         Column(
@@ -237,12 +243,17 @@ internal fun FinishWorkoutSummaryDialog(
     }
     val hasCompletedSets = metrics.completedSets > 0
 
-    FormCardSheet(
+    FormFloatingCard(
         onDismissRequest = onDismiss,
-        title = "Завершение тренировки",
-        subtitle = session.name,
-        size = FormCardSheetSize.MEDIUM,
-        leadingIcon = Icons.Rounded.Check,
+        maxHeightFraction = FormTokens.TIER_MEDIUM_MAX_FRACTION,
+        header = {
+            FormSheetHeader(
+                title = "Завершение тренировки",
+                subtitle = session.name,
+                leadingIcon = Icons.Rounded.Check,
+                onDismiss = onDismiss,
+            )
+        },
         footer = {
             if (hasCompletedSets) {
                 FormPrimaryMintButton(
@@ -520,12 +531,17 @@ fun WorkoutCompletionDialog(
         }
     }
 
-    FormCardSheet(
+    FormFloatingCard(
         onDismissRequest = onSkip,
-        title = "Тренировка завершена!",
-        subtitle = session.name,
-        size = FormCardSheetSize.MEDIUM,
-        leadingIcon = Icons.Rounded.FitnessCenter,
+        maxHeightFraction = FormTokens.TIER_MEDIUM_MAX_FRACTION,
+        header = {
+            FormSheetHeader(
+                title = "Тренировка завершена!",
+                subtitle = session.name,
+                leadingIcon = Icons.Rounded.FitnessCenter,
+                onDismiss = onSkip,
+            )
+        },
         footer = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FormPrimaryMintButton(onClick = { onSelectWellbeing(selectedRating) }) {

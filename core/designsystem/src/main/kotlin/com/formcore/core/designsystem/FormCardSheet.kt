@@ -1,6 +1,5 @@
 package com.formcore.core.designsystem
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -12,19 +11,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.displayCutoutPadding
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -32,42 +21,25 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheetDefaults
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.yield
 
 /**
  * Floating card container for forms, pickers, details, and catalogs.
@@ -327,8 +299,9 @@ fun FormCompactDialog(
 }
 
 /**
- * Full-screen modal editor container with status-bar, navigation-bar, and IME insets.
- * Header and optional footer stay pinned; body fills remaining vertical space and scrolls.
+ * Legacy full-screen sheet wrapper kept for compatibility; renders inside the shared
+ * [FormFloatingCard] with 16dp outer margins, all-round rounded corners, 85% max height,
+ * dimmed scrim, and tap-outside dismiss.
  */
 @Composable
 fun FormFullScreenSheet(
@@ -342,122 +315,30 @@ fun FormFullScreenSheet(
     footer: (@Composable () -> Unit)? = null,
     body: @Composable () -> Unit,
 ) {
-    val colors = FormTheme.colors
-    val effectiveReduced = rememberEffectiveReducedMotion()
-    val density = LocalDensity.current
-    val screenHeightDp = LocalConfiguration.current.screenHeightDp.toFloat()
-    val fallbackSlideDistancePx = with(density) { (screenHeightDp * 0.12f).dp.toPx() }
-    val blurController = LocalFormOverlayBlurController.current
-    var isDismissing by remember { mutableStateOf(false) }
-    val enterProgress = remember { Animatable(if (effectiveReduced) 1f else 0f) }
-    val coroutineScope = rememberCoroutineScope()
-    val currentOnDismiss by rememberUpdatedState(onDismissRequest)
-
-    val requestAnimatedDismiss: () -> Unit = {
-        if (!isDismissing) {
-            isDismissing = true
-            coroutineScope.launch {
-                if (!effectiveReduced) {
-                    enterProgress.animateTo(
-                        targetValue = 0f,
-                        animationSpec = FormMotion.SpringSheet,
-                    )
-                }
-                currentOnDismiss()
-                yield()
-                isDismissing = false
-            }
-        }
-    }
-
-    LaunchedEffect(effectiveReduced) {
-        if (effectiveReduced) {
-            enterProgress.snapTo(1f)
-        } else {
-            enterProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = FormMotion.SpringSheet,
+    FormFloatingCard(
+        onDismissRequest = onDismissRequest,
+        placement = FormFloatingCardPlacement.BOTTOM,
+        maxWidth = FormTokens.sheetMaxWidth,
+        maxHeightFraction = FORM_FLOATING_CARD_MAX_HEIGHT_FRACTION,
+        dismissOnBackPress = dismissOnBackPress,
+        dismissOnClickOutside = true,
+        enableSwipeToDismiss = true,
+        dragHandle = { FormFloatingCardDragHandle() },
+        header = {
+            FormSheetHeader(
+                title = title,
+                subtitle = subtitle,
+                leadingIcon = leadingIcon,
+                leadingAction = leadingAction,
+                trailingActions = trailingActions,
+                onDismiss = onDismissRequest,
             )
-        }
-    }
-
-    if (blurController != null) {
-        DisposableEffect(blurController) {
-            val unregister = blurController.registerProgressProvider {
-                enterProgress.value.coerceIn(0f, 1f)
-            }
-            onDispose { unregister() }
-        }
-    }
-
-    RegisterFormOverlayEffect()
-
-    Dialog(
-        onDismissRequest = requestAnimatedDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-            dismissOnBackPress = dismissOnBackPress,
-            dismissOnClickOutside = false,
-        ),
+        },
+        showHeaderDivider = true,
+        footer = footer,
+        showFooterDivider = footer != null,
     ) {
-        ClearDialogWindowDimEffect()
-
-        Surface(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val p = enterProgress.value.coerceIn(0f, 1f)
-                    alpha = p
-                    translationY = (1f - p) * fallbackSlideDistancePx
-                },
-            color = colors.canvasBg,
-        ) {
-            CompositionLocalProvider(LocalFormSheetDismiss provides requestAnimatedDismiss) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .statusBarsPadding()
-                        .displayCutoutPadding()
-                        .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
-                        .imePadding(),
-                ) {
-                    FormSheetHeader(
-                        title = title,
-                        subtitle = subtitle,
-                        leadingIcon = leadingIcon,
-                        leadingAction = leadingAction,
-                        trailingActions = trailingActions,
-                        onDismiss = requestAnimatedDismiss,
-                    )
-                    HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .then(if (footer == null) Modifier.navigationBarsPadding() else Modifier),
-                    ) {
-                        body()
-                    }
-
-                    if (footer != null) {
-                        HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .navigationBarsPadding()
-                                .padding(
-                                    horizontal = FormTokens.sheetContentPaddingHorizontal,
-                                    vertical = FormTokens.sheetFooterPaddingVertical,
-                                ),
-                        ) {
-                            footer()
-                        }
-                    }
-                }
-            }
-        }
+        body()
     }
 }
 

@@ -41,15 +41,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.formcore.core.designsystem.FormCardSheet
-import com.formcore.core.designsystem.FormCardSheetSize
+import com.formcore.core.designsystem.FormFloatingCard
+import com.formcore.core.designsystem.FormSheetHeader
+import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.FormCompactDialog
 import com.formcore.core.designsystem.FormListRow
 import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormSection
 import com.formcore.core.designsystem.FormSheetTextField
 import com.formcore.core.designsystem.FormTheme
-import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.MuscleNormalizer
 import com.formcore.core.domain.ProfileEngine
@@ -110,16 +110,21 @@ internal fun ProgramManagementSheet(
         return
     }
 
-    FormCardSheet(
+    FormFloatingCard(
         onDismissRequest = onDismiss,
-        title = program.name,
-        subtitle = if (sheetState.showChangeGoalDialog) {
-            "Изменение цели программы"
-        } else {
-            "Управление статусом, расписанием и копированием"
+        maxHeightFraction = FormTokens.TIER_MEDIUM_MAX_FRACTION,
+        header = {
+            FormSheetHeader(
+                title = program.name,
+                subtitle = if (sheetState.showChangeGoalDialog) {
+                    "Изменение цели программы"
+                } else {
+                    "Управление статусом, расписанием и копированием"
+                },
+                leadingIcon = if (sheetState.showChangeGoalDialog) Icons.Rounded.Tune else Icons.Rounded.Settings,
+                onDismiss = onDismiss,
+            )
         },
-        size = FormCardSheetSize.MEDIUM,
-        leadingIcon = if (sheetState.showChangeGoalDialog) Icons.Rounded.Tune else Icons.Rounded.Settings,
         footer = if (sheetState.showChangeGoalDialog) {
             {
                 FormPrimaryMintButton(
@@ -261,12 +266,17 @@ internal fun WorkoutLaunchPreviewSheet(
     }
     val canTapLaunch = eval.allowed || eval.requiresWellbeingUpdate
 
-    FormCardSheet(
+    FormFloatingCard(
         onDismissRequest = onDismiss,
-        title = preview.day.dayName,
-        subtitle = "${preview.program.name} · ~${preview.day.estimatedDuration} мин",
-        size = FormCardSheetSize.MEDIUM,
-        leadingIcon = Icons.Rounded.FitnessCenter,
+        maxHeightFraction = FormTokens.TIER_MEDIUM_MAX_FRACTION,
+        header = {
+            FormSheetHeader(
+                title = preview.day.dayName,
+                subtitle = "${preview.program.name} · ~${preview.day.estimatedDuration} мин",
+                leadingIcon = Icons.Rounded.FitnessCenter,
+                onDismiss = onDismiss,
+            )
+        },
         footer = {
             FormPrimaryMintButton(
                 enabled = canTapLaunch,

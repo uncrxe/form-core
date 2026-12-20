@@ -42,8 +42,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.formcore.core.designsystem.FormCardSheet
-import com.formcore.core.designsystem.FormCardSheetSize
+import com.formcore.core.designsystem.FORM_FLOATING_CARD_MAX_HEIGHT_FRACTION
+import com.formcore.core.designsystem.FormFloatingCard
+import com.formcore.core.designsystem.FormSheetHeader
 import com.formcore.core.designsystem.FormInlineEmptyState
 import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormTheme
@@ -63,12 +64,17 @@ internal fun MuscleDirectorySheetContent(
 ) {
     val colors = FormTheme.colors
 
-    FormCardSheet(
+    FormFloatingCard(
         onDismissRequest = onClose,
-        title = "Все карточки мышц",
-        subtitle = "Сортировка по убыванию нагрузки (${state.periodShortLabelRu})",
-        leadingIcon = Icons.Rounded.Layers,
-        size = FormCardSheetSize.LARGE,
+        maxHeightFraction = FORM_FLOATING_CARD_MAX_HEIGHT_FRACTION,
+        header = {
+            FormSheetHeader(
+                title = "Все карточки мышц",
+                subtitle = "Сортировка по убыванию нагрузки (${state.periodShortLabelRu})",
+                leadingIcon = Icons.Rounded.Layers,
+                onDismiss = onClose,
+            )
+        },
         footer = null,
     ) {
         Column(

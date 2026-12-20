@@ -37,8 +37,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.formcore.core.designsystem.FormCardSheet
-import com.formcore.core.designsystem.FormCardSheetSize
+import com.formcore.core.designsystem.FORM_FLOATING_CARD_MAX_HEIGHT_FRACTION
+import com.formcore.core.designsystem.FormFloatingCard
+import com.formcore.core.designsystem.FormSheetHeader
 import com.formcore.core.designsystem.FormInlineEmptyState
 import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormSection
@@ -87,12 +88,17 @@ internal fun CustomExerciseCreatorSheet(
     var restText by remember(editingItem) { mutableStateOf((editingItem?.defaultRestSeconds ?: 90).toString()) }
     var technique by remember(editingItem) { mutableStateOf(editingItem?.technique ?: "") }
 
-    FormCardSheet(
+    FormFloatingCard(
         onDismissRequest = onDismiss,
-        title = if (editingItem == null) "Новое упражнение" else "Редактировать упражнение",
-        subtitle = "Добавится в единый каталог и будет доступно в конструкторе",
-        size = FormCardSheetSize.LARGE,
-        leadingIcon = if (editingItem == null) Icons.Rounded.FitnessCenter else Icons.Rounded.Edit,
+        maxHeightFraction = FORM_FLOATING_CARD_MAX_HEIGHT_FRACTION,
+        header = {
+            FormSheetHeader(
+                title = if (editingItem == null) "Новое упражнение" else "Редактировать упражнение",
+                subtitle = "Добавится в единый каталог и будет доступно в конструкторе",
+                leadingIcon = if (editingItem == null) Icons.Rounded.FitnessCenter else Icons.Rounded.Edit,
+                onDismiss = onDismiss,
+            )
+        },
         footer = {
             FormPrimaryMintButton(
                 enabled = name.isNotBlank(),
@@ -293,12 +299,17 @@ internal fun ExercisePickerSheet(
         }
     }
 
-    FormCardSheet(
+    FormFloatingCard(
         onDismissRequest = onDismiss,
-        title = "Добавить упражнение",
-        subtitle = "С проверкой Safety Guard и подбором веса",
-        size = FormCardSheetSize.LARGE,
-        leadingIcon = Icons.Rounded.Search,
+        maxHeightFraction = FORM_FLOATING_CARD_MAX_HEIGHT_FRACTION,
+        header = {
+            FormSheetHeader(
+                title = "Добавить упражнение",
+                subtitle = "С проверкой Safety Guard и подбором веса",
+                leadingIcon = Icons.Rounded.Search,
+                onDismiss = onDismiss,
+            )
+        },
         footer = null,
     ) {
         Column(
