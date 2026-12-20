@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -143,6 +144,8 @@ class WorkoutsUiFixesTest {
         // Switching to MOBILITY resets scroll to top and displays MOBILITY summary card
         composeRule.onNodeWithTag("direction_tab_MOBILITY").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("direction_tab_MOBILITY").assertIsSelected()
+
         var lastFailure: Throwable? = null
         runCatching {
             composeRule.waitUntil(timeoutMillis = 5_000L) {
@@ -154,8 +157,9 @@ class WorkoutsUiFixesTest {
                 check.isSuccess
             }
         }.onFailure { timeout ->
+            val reason = lastFailure?.message?.replace('\n', ' ') ?: timeout.message
             throw AssertionError(
-                "MOBILITY summary card was not displayed after switching tab: ${lastFailure?.message}",
+                "MOBILITY summary card check failed: $reason",
                 lastFailure ?: timeout,
             )
         }
