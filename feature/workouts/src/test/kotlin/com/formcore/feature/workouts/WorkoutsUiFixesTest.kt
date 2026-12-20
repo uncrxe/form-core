@@ -6,15 +6,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.formcore.core.designsystem.FormTheme
@@ -142,9 +144,16 @@ class WorkoutsUiFixesTest {
         }
 
         // Switching to MOBILITY resets scroll to top and displays MOBILITY summary card
-        composeRule.onNodeWithTag("direction_tab_MOBILITY").performClick()
+        composeRule.onNodeWithTag("direction_tab_MOBILITY")
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                composeRule.onNodeWithTag("direction_tab_MOBILITY").assertIsSelected()
+            }.isSuccess
+        }
         composeRule.onNodeWithTag("direction_tab_MOBILITY").assertIsSelected()
+        composeRule.onNodeWithTag("direction_tab_PROGRAMS").assertIsNotSelected()
 
         var lastFailure: Throwable? = null
         runCatching {
@@ -164,6 +173,104 @@ class WorkoutsUiFixesTest {
             )
         }
 
+        composeRule.onNodeWithTag("direction_summary_card").assertIsDisplayed()
+        composeRule.onNodeWithText("Подвижность, осанка и здоровье суставов").assertIsDisplayed()
+    }
+
+    @Test
+    fun directionsCatalogSheet_showsHeaderSwitcherAndSummaryOnOpen() {
+        composeRule.setContent {
+            FormTheme {
+                DirectionsCatalogSheet(
+                    initialDirection = ActiveDirection.PROGRAMS,
+                    preferredDays = listOf("Пн", "Ср", "Пт"),
+                    onAdoptProgram = { _, _, _ -> },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                composeRule.onNodeWithText("Каталог направлений").assertIsDisplayed()
+                composeRule.onNodeWithTag("directions_switcher").assertIsDisplayed()
+                composeRule.onNodeWithTag("direction_summary_card").assertIsDisplayed()
+            }.isSuccess
+        }
+
+        composeRule.onNodeWithText("Каталог направлений").assertIsDisplayed()
+        composeRule.onNodeWithTag("directions_switcher").assertIsDisplayed()
+        composeRule.onNodeWithTag("direction_tab_PROGRAMS").assertIsSelected()
+        composeRule.onNodeWithTag("direction_tab_MOBILITY").assertIsNotSelected()
+        composeRule.onNodeWithTag("direction_summary_card").assertIsDisplayed()
+    }
+
+    @Test
+    fun directionsCatalogSheet_scrollsSummaryCardAway_whileHeaderAndSwitcherStayPinned() {
+        composeRule.setContent {
+            FormTheme {
+                DirectionsCatalogSheet(
+                    initialDirection = ActiveDirection.PROGRAMS,
+                    preferredDays = listOf("Пн", "Ср", "Пт"),
+                    onAdoptProgram = { _, _, _ -> },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                composeRule.onNodeWithTag("direction_summary_card").assertIsDisplayed()
+            }.isSuccess
+        }
+
+        composeRule.onNodeWithTag("directions_lazy_list").performScrollToIndex(6)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Каталог направлений").assertIsDisplayed()
+        composeRule.onNodeWithTag("directions_switcher").assertIsDisplayed()
+        val summaryNode = composeRule.onNodeWithTag("direction_summary_card")
+        runCatching { summaryNode.assertIsNotDisplayed() }.onFailure {
+            // Item may be fully detached from composition once scrolled off-screen in LazyColumn
+            assertFalse(runCatching { summaryNode.assertIsDisplayed() }.isSuccess)
+        }
+    }
+
+    @Test
+    fun directionsCatalogSheet_switchingToMobilityTab_updatesSelectionAndResetsToSummary() {
+        composeRule.setContent {
+            FormTheme {
+                DirectionsCatalogSheet(
+                    initialDirection = ActiveDirection.PROGRAMS,
+                    preferredDays = listOf("Пн", "Ср", "Пт"),
+                    onAdoptProgram = { _, _, _ -> },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                composeRule.onNodeWithTag("direction_summary_card").assertIsDisplayed()
+            }.isSuccess
+        }
+
+        composeRule.onNodeWithTag("directions_lazy_list").performScrollToIndex(6)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("direction_tab_MOBILITY")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                composeRule.onNodeWithTag("direction_tab_MOBILITY").assertIsSelected()
+            }.isSuccess
+        }
+
+        composeRule.onNodeWithTag("direction_tab_MOBILITY").assertIsSelected()
+        composeRule.onNodeWithTag("direction_tab_PROGRAMS").assertIsNotSelected()
+        composeRule.onNodeWithText("Каталог направлений").assertIsDisplayed()
+        composeRule.onNodeWithTag("directions_switcher").assertIsDisplayed()
         composeRule.onNodeWithTag("direction_summary_card").assertIsDisplayed()
         composeRule.onNodeWithText("Подвижность, осанка и здоровье суставов").assertIsDisplayed()
     }

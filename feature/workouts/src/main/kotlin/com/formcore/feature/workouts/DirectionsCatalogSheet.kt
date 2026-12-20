@@ -43,8 +43,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -167,12 +165,12 @@ internal fun DirectionsCatalogSheet(
                         val metaAccent = Color(meta.accentHex)
                         val isSelected = meta.id == activeDirection
                         Surface(
+                            selected = isSelected,
                             onClick = { activeDirection = meta.id },
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .testTag("direction_tab_${meta.id.name}")
-                                .semantics { selected = isSelected },
+                                .testTag("direction_tab_${meta.id.name}"),
                             shape = RoundedCornerShape(FormTokens.cardCornerRadius),
                             color = if (isSelected) colors.inspectorCompletedBg else colors.surfaceElevated,
                             border = BorderStroke(
