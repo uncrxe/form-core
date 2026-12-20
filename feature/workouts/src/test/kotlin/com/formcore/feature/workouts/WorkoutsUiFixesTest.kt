@@ -117,6 +117,13 @@ class WorkoutsUiFixesTest {
             }
         }
 
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                composeRule.onNodeWithText("Каталог направлений").assertIsDisplayed()
+                composeRule.onNodeWithTag("direction_summary_card").assertIsDisplayed()
+            }.isSuccess
+        }
+
         composeRule.onNodeWithText("Каталог направлений").assertIsDisplayed()
         composeRule.onNodeWithTag("directions_switcher").assertIsDisplayed()
         composeRule.onNodeWithTag("direction_summary_card").assertIsDisplayed()
@@ -136,6 +143,12 @@ class WorkoutsUiFixesTest {
         // Switching to MOBILITY resets scroll to top and displays MOBILITY summary card
         composeRule.onNodeWithTag("direction_tab_MOBILITY").performClick()
         composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                composeRule.onNodeWithTag("direction_summary_card").assertIsDisplayed()
+                composeRule.onNodeWithText("Подвижность, осанка и здоровье суставов").assertIsDisplayed()
+            }.isSuccess
+        }
 
         composeRule.onNodeWithTag("direction_summary_card").assertIsDisplayed()
         composeRule.onNodeWithText("Подвижность, осанка и здоровье суставов").assertIsDisplayed()
