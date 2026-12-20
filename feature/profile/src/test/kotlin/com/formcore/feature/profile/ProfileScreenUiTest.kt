@@ -122,14 +122,16 @@ class ProfileScreenUiTest {
 
         composeRule.onNodeWithText("Изменить").assertDoesNotExist()
         composeRule.onNodeWithText("Настройки приложения").assertDoesNotExist()
-        composeRule.onNodeWithText("Интерфейс и оформление").assertDoesNotExist()
+        composeRule.onNodeWithText("Оформление").assertDoesNotExist()
+        composeRule.onNodeWithText("Анимации и экран").assertDoesNotExist()
         composeRule.onNodeWithTag("profile_settings_btn").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Настройки").assertIsDisplayed()
 
         composeRule.onNodeWithTag("profile_settings_btn").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Настройки").assertIsDisplayed()
-        composeRule.onNodeWithText("Интерфейс и оформление").assertIsDisplayed()
+        composeRule.onNodeWithText("Оформление").assertIsDisplayed()
+        composeRule.onNodeWithText("Анимации и экран").assertIsDisplayed()
     }
 
     @Test
