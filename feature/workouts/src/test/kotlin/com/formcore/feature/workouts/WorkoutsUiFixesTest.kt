@@ -143,11 +143,21 @@ class WorkoutsUiFixesTest {
         // Switching to MOBILITY resets scroll to top and displays MOBILITY summary card
         composeRule.onNodeWithTag("direction_tab_MOBILITY").performClick()
         composeRule.waitForIdle()
-        composeRule.waitUntil(timeoutMillis = 5_000L) {
-            runCatching {
-                composeRule.onNodeWithTag("direction_summary_card").assertIsDisplayed()
-                composeRule.onNodeWithText("Подвижность, осанка и здоровье суставов").assertIsDisplayed()
-            }.isSuccess
+        var lastFailure: Throwable? = null
+        runCatching {
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                val check = runCatching {
+                    composeRule.onNodeWithTag("direction_summary_card").assertIsDisplayed()
+                    composeRule.onNodeWithText("Подвижность, осанка и здоровье суставов").assertIsDisplayed()
+                }
+                lastFailure = check.exceptionOrNull()
+                check.isSuccess
+            }
+        }.onFailure { timeout ->
+            throw AssertionError(
+                "MOBILITY summary card was not displayed after switching tab: ${lastFailure?.message}",
+                lastFailure ?: timeout,
+            )
         }
 
         composeRule.onNodeWithTag("direction_summary_card").assertIsDisplayed()

@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -165,12 +165,11 @@ internal fun DirectionsCatalogSheet(
                         val metaAccent = Color(meta.accentHex)
                         val isSelected = meta.id == activeDirection
                         Surface(
+                            onClick = { activeDirection = meta.id },
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .testTag("direction_tab_${meta.id.name}")
-                                .clip(RoundedCornerShape(FormTokens.cardCornerRadius))
-                                .clickable { activeDirection = meta.id },
+                                .testTag("direction_tab_${meta.id.name}"),
                             shape = RoundedCornerShape(FormTokens.cardCornerRadius),
                             color = if (isSelected) colors.inspectorCompletedBg else colors.surfaceElevated,
                             border = BorderStroke(
@@ -202,7 +201,7 @@ internal fun DirectionsCatalogSheet(
                 }
 
                 key(activeDirection) {
-                    val listState = rememberLazyListState()
+                    val listState = remember(activeDirection) { LazyListState() }
                     LazyColumn(
                         state = listState,
                         modifier = Modifier
