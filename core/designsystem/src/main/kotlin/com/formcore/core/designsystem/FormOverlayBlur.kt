@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.TileMode
@@ -116,6 +117,7 @@ object FormOverlayBlurSpec {
 class FormOverlayBlurController internal constructor() {
     private var activeCountState by mutableIntStateOf(0)
     private val progressProviders = mutableStateListOf<() -> Float>()
+    private var hostProgressProvider: (() -> Float)? = null
     private val tracker = FormOverlayCountTracker { nextCount ->
         activeCountState = nextCount
     }
@@ -141,6 +143,15 @@ class FormOverlayBlurController internal constructor() {
         }
     }
 
+    internal fun registerHostProgressProvider(provider: () -> Float): () -> Unit {
+        hostProgressProvider = provider
+        return {
+            if (hostProgressProvider === provider) {
+                hostProgressProvider = null
+            }
+        }
+    }
+
     internal fun maxDrivenProgressOrNull(): Float? {
         if (progressProviders.isEmpty()) return null
         var maxProgress = 0f
@@ -151,9 +162,16 @@ class FormOverlayBlurController internal constructor() {
         return maxProgress
     }
 
+    fun currentVisualProgress(): Float = if (hasProgressDrivers) {
+        maxDrivenProgressOrNull() ?: 0f
+    } else {
+        hostProgressProvider?.invoke()?.coerceIn(0f, 1f) ?: 0f
+    }
+
     fun reset() {
         tracker.reset()
         progressProviders.clear()
+        hostProgressProvider = null
     }
 }
 
@@ -219,6 +237,13 @@ fun FormOverlayBlurHost(
 
     val blurProgressAnimatable = remember {
         Animatable(if (isBlurred && !hasProgressDrivers) 1f else 0f)
+    }
+
+    DisposableEffect(controller, blurProgressAnimatable) {
+        val unregister = controller.registerHostProgressProvider {
+            blurProgressAnimatable.value
+        }
+        onDispose { unregister() }
     }
 
     LaunchedEffect(controller, isBlurred, hasProgressDrivers, effectiveReduced) {
@@ -299,4 +324,17 @@ fun FormOverlayBlurHost(
 @Composable
 private fun StaticOverlayBlurContentSlot(content: @Composable () -> Unit) {
     content()
+}
+
+/**
+ * Slides and fades a bottom bar (navigation capsule or rest timer) in 1:1 lockstep with the active
+ * modal overlay progress inside graphicsLayer so there is no overlap and no delayed second animation.
+ */
+fun Modifier.formOverlaySyncedBottomBar(): Modifier = composed {
+    val controller = LocalFormOverlayBlurController.current ?: return@composed this
+    this.graphicsLayer {
+        val progress = controller.currentVisualProgress().coerceIn(0f, 1f)
+        alpha = (1f - progress).coerceIn(0f, 1f)
+        translationY = progress * size.height
+    }
 }

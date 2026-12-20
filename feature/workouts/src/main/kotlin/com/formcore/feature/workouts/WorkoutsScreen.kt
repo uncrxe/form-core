@@ -670,17 +670,17 @@ fun ActiveWorkoutPlayerOverlay(
             EnterTransition.None
         } else {
             slideInHorizontally(
-                animationSpec = FormMotion.SpringNavigationIntOffset,
+                animationSpec = FormMotion.SpringSheetOffset,
                 initialOffsetX = { fullWidth -> fullWidth },
-            ) + fadeIn(animationSpec = FormMotion.SpringStandard, initialAlpha = 0.92f)
+            ) + fadeIn(animationSpec = FormMotion.SpringSheet, initialAlpha = 0.92f)
         },
         exit = if (effectiveReduced) {
             ExitTransition.None
         } else {
             slideOutHorizontally(
-                animationSpec = FormMotion.SpringNavigationIntOffset,
+                animationSpec = FormMotion.SpringSheetOffset,
                 targetOffsetX = { fullWidth -> fullWidth },
-            ) + fadeOut(animationSpec = FormMotion.SpringStandard, targetAlpha = 0.92f)
+            ) + fadeOut(animationSpec = FormMotion.SpringSheet, targetAlpha = 0.92f)
         },
     ) {
         ActiveWorkoutPlayerOverlayContent(

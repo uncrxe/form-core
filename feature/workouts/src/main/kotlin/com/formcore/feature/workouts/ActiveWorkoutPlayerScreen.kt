@@ -81,6 +81,7 @@ import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.FormTokens
 import com.formcore.core.designsystem.LocalAnimationMode
 import com.formcore.core.designsystem.allowsFullMotion
+import com.formcore.core.designsystem.formOverlaySyncedBottomBar
 import com.formcore.core.designsystem.isOff
 import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.domain.MuscleNormalizer
@@ -490,7 +491,7 @@ fun ActiveWorkoutPlayerScreen(
                 slideInVertically(
                     animationSpec = FormMotion.SpringSheetOffset,
                     initialOffsetY = { it },
-                ) + fadeIn(animationSpec = FormMotion.SpringStandard)
+                ) + fadeIn(animationSpec = FormMotion.SpringSheet)
             },
             exit = if (activeTimerAnimationMode.isOff) {
                 ExitTransition.None
@@ -498,11 +499,12 @@ fun ActiveWorkoutPlayerScreen(
                 slideOutVertically(
                     animationSpec = FormMotion.SpringSheetOffset,
                     targetOffsetY = { it },
-                ) + fadeOut(animationSpec = FormMotion.SpringStandard)
+                ) + fadeOut(animationSpec = FormMotion.SpringSheet)
             },
         ) {
             lastRestTimer?.let { restTimer ->
                 Surface(
+                    modifier = Modifier.formOverlaySyncedBottomBar(),
                     color = colors.surfaceCard,
                     border = BorderStroke(ActivePlayerTokens.borderThickness, colors.borderSubtle),
                 ) {

@@ -1,6 +1,15 @@
 package com.formcore.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,6 +47,7 @@ import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormNavigationRail
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.LocalFormUseNavigationRail
+import com.formcore.core.designsystem.formOverlaySyncedBottomBar
 import com.formcore.core.designsystem.rememberEffectiveReducedMotion
 import com.formcore.feature.anatomy.AnatomyScreen
 import com.formcore.feature.overview.OverviewScreen
@@ -112,12 +122,32 @@ fun FormAppRoot(
 
         CompositionLocalProvider(LocalFormUseNavigationRail provides useNavRail) {
             Row(modifier = Modifier.fillMaxSize()) {
-                if (useNavRail && !isSwipeBlockedByOverlay) {
-                    FormNavigationRail(
-                        tabs = FORM_MAIN_TABS,
-                        currentRoute = settledTab,
-                        onSelectTab = ::navigateToTab,
-                    )
+                if (useNavRail) {
+                    AnimatedVisibility(
+                        visible = !isSwipeBlockedByOverlay,
+                        enter = if (effectiveReduced) {
+                            EnterTransition.None
+                        } else {
+                            slideInHorizontally(
+                                animationSpec = FormMotion.SpringSheetOffset,
+                                initialOffsetX = { -it },
+                            ) + fadeIn(animationSpec = FormMotion.SpringSheet)
+                        },
+                        exit = if (effectiveReduced) {
+                            ExitTransition.None
+                        } else {
+                            slideOutHorizontally(
+                                animationSpec = FormMotion.SpringSheetOffset,
+                                targetOffsetX = { -it },
+                            ) + fadeOut(animationSpec = FormMotion.SpringSheet)
+                        },
+                    ) {
+                        FormNavigationRail(
+                            tabs = FORM_MAIN_TABS,
+                            currentRoute = settledTab,
+                            onSelectTab = ::navigateToTab,
+                        )
+                    }
                 }
 
                 Box(
@@ -196,13 +226,34 @@ fun FormAppRoot(
                         }
                     }
 
-                    if (!useNavRail && !isSwipeBlockedByOverlay) {
-                        FormBottomNavigationBar(
-                            tabs = FORM_MAIN_TABS,
-                            currentRoute = settledTab,
-                            onSelectTab = ::navigateToTab,
+                    if (!useNavRail) {
+                        AnimatedVisibility(
+                            visible = !isSwipeBlockedByOverlay,
+                            enter = if (effectiveReduced) {
+                                EnterTransition.None
+                            } else {
+                                slideInVertically(
+                                    animationSpec = FormMotion.SpringSheetOffset,
+                                    initialOffsetY = { it },
+                                ) + fadeIn(animationSpec = FormMotion.SpringSheet)
+                            },
+                            exit = if (effectiveReduced) {
+                                ExitTransition.None
+                            } else {
+                                slideOutVertically(
+                                    animationSpec = FormMotion.SpringSheetOffset,
+                                    targetOffsetY = { it },
+                                ) + fadeOut(animationSpec = FormMotion.SpringSheet)
+                            },
                             modifier = Modifier.align(Alignment.BottomCenter),
-                        )
+                        ) {
+                            FormBottomNavigationBar(
+                                tabs = FORM_MAIN_TABS,
+                                currentRoute = settledTab,
+                                onSelectTab = ::navigateToTab,
+                                modifier = Modifier.formOverlaySyncedBottomBar(),
+                            )
+                        }
                     }
                 }
             }

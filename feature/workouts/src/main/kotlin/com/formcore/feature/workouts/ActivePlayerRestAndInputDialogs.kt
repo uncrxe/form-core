@@ -20,8 +20,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
@@ -54,7 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.formcore.core.designsystem.ActivePlayerTokens
-import com.formcore.core.designsystem.FormCompactDialog
+import com.formcore.core.designsystem.FormCardSheet
+import com.formcore.core.designsystem.FormCardSheetSize
 import com.formcore.core.designsystem.FormSheetTextField
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.FormTokens
@@ -62,6 +65,7 @@ import com.formcore.core.designsystem.LocalAnimationMode
 import com.formcore.core.designsystem.RollingCounterText
 import com.formcore.core.designsystem.TabularMetricStyle
 import com.formcore.core.designsystem.isOff
+import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.designsystem.pressScale
 import com.formcore.core.domain.RestTimerEngine
 import com.formcore.core.domain.WorkoutDurationCalculator
@@ -299,63 +303,81 @@ internal fun RestDurationPickerDialog(
     val parsed = (customInput.toIntOrNull() ?: currentSeconds)
         .coerceIn(RestTimerEngine.MIN_REST_SECONDS, RestTimerEngine.MAX_REST_SECONDS)
 
-    FormCompactDialog(
+    FormCardSheet(
         onDismissRequest = onDismiss,
         title = when (target) {
             is RestPickerTarget.Exercise -> "Длительность отдыха"
             RestPickerTarget.ActiveTimer -> "Время таймера отдыха"
         },
-        icon = Icons.Rounded.Timer,
-        iconTint = colors.mintPrimary,
-        buttons = {
-            TextButton(
-                onClick = onDismiss,
-                colors = ButtonDefaults.textButtonColors(contentColor = colors.textSecondary),
+        size = FormCardSheetSize.SMALL,
+        leadingIcon = Icons.Rounded.Timer,
+        footer = {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text("Отмена")
-            }
-            if (target is RestPickerTarget.ActiveTimer) {
                 TextButton(
-                    onClick = { onSelectSeconds(parsed) },
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.mintPrimary),
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.textSecondary),
                 ) {
-                    Text("Применить", fontWeight = FontWeight.Bold)
+                    Text("Отмена")
                 }
-            } else {
-                TextButton(
-                    onClick = { onSelectSeconds(parsed) },
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.textPrimary),
-                ) {
-                    Text("Сохранить", fontWeight = FontWeight.SemiBold)
-                }
-                TextButton(
-                    onClick = { onStartTimerWithSeconds(parsed) },
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.mintPrimary),
-                ) {
-                    Text("Запустить", fontWeight = FontWeight.Bold)
+                if (target is RestPickerTarget.ActiveTimer) {
+                    TextButton(
+                        onClick = { onSelectSeconds(parsed) },
+                        colors = ButtonDefaults.textButtonColors(contentColor = colors.mintPrimary),
+                    ) {
+                        Text("Применить", fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    TextButton(
+                        onClick = { onSelectSeconds(parsed) },
+                        colors = ButtonDefaults.textButtonColors(contentColor = colors.textPrimary),
+                    ) {
+                        Text("Сохранить", fontWeight = FontWeight.SemiBold)
+                    }
+                    TextButton(
+                        onClick = { onStartTimerWithSeconds(parsed) },
+                        colors = ButtonDefaults.textButtonColors(contentColor = colors.mintPrimary),
+                    ) {
+                        Text("Запустить", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         },
     ) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .miuixOverscroll()
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    horizontal = FormTokens.sheetContentPaddingHorizontal,
+                    vertical = FormTokens.sheetBodyPaddingVertical,
+                ),
+            verticalArrangement = Arrangement.spacedBy(FormTokens.itemSpacing),
         ) {
-            REST_DURATION_PRESETS_SECONDS.forEach { sec ->
-                val selected = customInput.toIntOrNull() == sec
-                EmeraldSelectChip(
-                    label = if (sec >= 60 && sec % 60 == 0) "${sec / 60} мин" else "${sec}с",
-                    selected = selected,
-                    onClick = { customInput = sec.toString() },
-                )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                REST_DURATION_PRESETS_SECONDS.forEach { sec ->
+                    val selected = customInput.toIntOrNull() == sec
+                    EmeraldSelectChip(
+                        label = if (sec >= 60 && sec % 60 == 0) "${sec / 60} мин" else "${sec}с",
+                        selected = selected,
+                        onClick = { customInput = sec.toString() },
+                    )
+                }
             }
+            FormSheetTextField(
+                value = customInput,
+                onValueChange = { raw -> customInput = raw.filter { it.isDigit() }.take(4) },
+                label = "Секунды (5–3600)",
+                keyboardType = KeyboardType.Number,
+            )
         }
-        FormSheetTextField(
-            value = customInput,
-            onValueChange = { raw -> customInput = raw.filter { it.isDigit() }.take(4) },
-            label = "Секунды (5–3600)",
-            keyboardType = KeyboardType.Number,
-        )
     }
 }
 

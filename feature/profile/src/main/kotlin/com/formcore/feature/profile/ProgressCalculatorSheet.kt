@@ -338,9 +338,9 @@ fun ProgressCalculatorDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.92f)
-                .navigationBarsPadding()
-                .imePadding(),
+                .fillMaxHeight(0.90f)
+                .imePadding()
+                .navigationBarsPadding(),
         ) {
             FormSheetHeader(
                 title = when {

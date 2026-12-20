@@ -38,8 +38,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.formcore.core.designsystem.FormCardSheet
-import com.formcore.core.designsystem.FormCardSheetSize
+import com.formcore.core.designsystem.FormFullScreenSheet
 import com.formcore.core.designsystem.FormPrimaryMintButton
 import com.formcore.core.designsystem.FormSecondaryButton
 import com.formcore.core.designsystem.FormSection
@@ -88,11 +87,10 @@ internal fun ProgramEditorSheet(
     var syncToSchedule by remember(program.id) { mutableStateOf(false) }
     var pickerTargetDayIndex by remember { mutableStateOf<Int?>(null) }
 
-    FormCardSheet(
+    FormFullScreenSheet(
         onDismissRequest = onDismiss,
         title = "Редактор программы",
         subtitle = "Дни, упражнения, подходы, веса и Safety Guard",
-        size = FormCardSheetSize.LARGE,
         leadingIcon = Icons.Rounded.Edit,
         footer = {
             FormPrimaryMintButton(
