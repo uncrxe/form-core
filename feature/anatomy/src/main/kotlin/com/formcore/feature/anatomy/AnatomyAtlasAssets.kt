@@ -303,8 +303,8 @@ object AnatomyAtlasAssetLoader {
                 if (reg.id <= 0) continue
                 if (reg.id in AnatomyAtlasGeometry.IGNORED_HEAD_NECK_IDS) continue
                 if (reg.assignedMuscle != muscleKey) continue
-                val indices = assets.regionPixelIndices[reg.id] ?: continue
-                if (indices.isEmpty()) continue
+                val indices: IntArray = assets.regionPixelIndices[reg.id] ?: continue
+                if (indices.size == 0) continue
                 matchingArrays.add(indices)
                 for (pixelIndex in indices) {
                     val x = pixelIndex % assets.width
