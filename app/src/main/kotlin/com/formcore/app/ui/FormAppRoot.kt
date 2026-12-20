@@ -78,8 +78,8 @@ fun FormAppRoot(
     var pendingWorkoutsRequest by remember { mutableStateOf<WorkoutsExternalRequest?>(null) }
     var pendingStatisticsSubTab by remember { mutableStateOf<StatisticsSubTab?>(null) }
 
-    val settledTab: FormDestination by remember(pagerState) {
-        derivedStateOf { routeForTabIndex(pagerState.settledPage) }
+    val currentTab: FormDestination by remember(pagerState) {
+        derivedStateOf { routeForTabIndex(pagerState.currentPage) }
     }
     val isAnatomyPageCurrent by remember(pagerState) {
         derivedStateOf { routeForTabIndex(pagerState.currentPage) == AnatomyRoute }
@@ -95,7 +95,12 @@ fun FormAppRoot(
 
     fun navigateToTab(route: FormDestination) {
         val targetPage = tabIndexForRoute(route)
-        if (pagerState.currentPage == targetPage && pagerState.settledPage == targetPage) return
+        if (pagerState.currentPage == targetPage &&
+            pagerState.currentPageOffsetFraction == 0f &&
+            !pagerState.isScrollInProgress
+        ) {
+            return
+        }
         coroutineScope.launch {
             if (effectiveReduced) {
                 pagerState.scrollToPage(targetPage)
@@ -143,7 +148,7 @@ fun FormAppRoot(
                     ) {
                         FormNavigationRail(
                             tabs = FORM_MAIN_TABS,
-                            currentRoute = settledTab,
+                            currentRoute = currentTab,
                             onSelectTab = ::navigateToTab,
                         )
                     }
@@ -248,8 +253,11 @@ fun FormAppRoot(
                         ) {
                             FormBottomNavigationBar(
                                 tabs = FORM_MAIN_TABS,
-                                currentRoute = settledTab,
+                                currentRoute = currentTab,
                                 onSelectTab = ::navigateToTab,
+                                pagerPositionProvider = {
+                                    pagerState.currentPage + pagerState.currentPageOffsetFraction
+                                },
                             )
                         }
                     }

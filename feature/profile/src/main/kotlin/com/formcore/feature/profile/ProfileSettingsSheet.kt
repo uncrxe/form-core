@@ -59,6 +59,7 @@ import com.formcore.core.designsystem.FormChoiceChip
 import com.formcore.core.designsystem.FormCompactDialog
 import com.formcore.core.designsystem.FormSection
 import com.formcore.core.designsystem.FormSheetTextField
+import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.FormTile
 import com.formcore.core.designsystem.FormTokens
@@ -154,7 +155,7 @@ fun SettingsSheet(
                     horizontal = FormTokens.sheetContentPaddingHorizontal,
                     vertical = FormTokens.sheetBodyPaddingVertical,
                 ),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             FormSheetTextField(
                 value = searchQuery,
@@ -170,15 +171,27 @@ fun SettingsSheet(
                 },
             )
 
-            // 1. Interface, Theme & Accent
+            // 1. Appearance (theme, accent, font size)
             if (ProfileEngine.matchesSettingsSearch(
                     searchQuery,
-                    "интерфейс", "оформление", "тема", "тёмная", "светлая", "акцент", "цвет",
-                    "изумруд", "мята", "янтарь", "размер шрифта", "шрифт", "текст", "движение", "анимация",
-                    "частота", "гц", "hz", "экран", "обновление", "герцовка", "плавность", "энергосбережение",
+                    "оформление", "интерфейс", "тема", "тёмная", "светлая", "авто",
+                    "акцент", "цвет", "изумруд", "мята", "янтарь", "размер шрифта", "шрифт", "текст",
                 )
             ) {
                 SettingsAppearanceSection(
+                    settings = settings,
+                    onUpdateSettings = onUpdateSettings,
+                )
+            }
+
+            // 2. Animations & display refresh rate
+            if (ProfileEngine.matchesSettingsSearch(
+                    searchQuery,
+                    "анимации", "анимация", "движение", "частота", "гц", "hz",
+                    "экран", "обновление", "герцовка", "плавность", "энергосбережение",
+                )
+            ) {
+                SettingsMotionAndDisplaySection(
                     settings = settings,
                     refreshCapabilities = refreshCapabilities,
                     onUpdateSettings = onUpdateSettings,
@@ -198,151 +211,141 @@ fun SettingsSheet(
                 )
             }
 
-            // 3. Notifications
+            // 4. Notifications
             if (ProfileEngine.matchesSettingsSearch(
                     searchQuery,
                     "уведомления", "напоминания", "время", "силовые", "спорт", "расписание",
                 )
             ) {
                 FormSection(title = "Уведомления") {
-                    Surface(
+                    FormSurfaceCard(
+                        contentPadding = 0.dp,
                         shape = RoundedCornerShape(FormTokens.cardCornerRadius),
-                        color = colors.surfaceElevated,
-                        border = BorderStroke(1.dp, colors.borderSubtle),
-                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            SettingSwitchRow(
-                                icon = Icons.Rounded.Notifications,
-                                title = "Напоминания о тренировках",
-                                subtitle = "Локальные напоминания по расписанию",
-                                checked = settings.notificationsEnabled,
-                                onCheckedChange = { checked ->
-                                    onUpdateSettings { it.copy(notificationsEnabled = checked) }
-                                    if (checked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasPostPermission) {
-                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    }
-                                },
-                            )
+                        SettingsCardSwitchRow(
+                            icon = Icons.Rounded.Notifications,
+                            title = "Напоминания о тренировках",
+                            subtitle = "Локальные напоминания по расписанию",
+                            checked = settings.notificationsEnabled,
+                            onCheckedChange = { checked ->
+                                onUpdateSettings { it.copy(notificationsEnabled = checked) }
+                                if (checked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasPostPermission) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            },
+                        )
 
-                            if (settings.notificationsEnabled && (!hasPostPermission || !osNotificationsEnabled)) {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = colors.warning.copy(alpha = 0.14f),
-                                    border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.45f)),
-                                    modifier = Modifier.fillMaxWidth(),
+                        if (settings.notificationsEnabled && (!hasPostPermission || !osNotificationsEnabled)) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = colors.warning.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.WarningAmber,
-                                            contentDescription = null,
-                                            tint = colors.warning,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                        Text(
-                                            text = if (!hasPostPermission) {
-                                                "Разрешите отправку уведомлений для получения напоминаний."
+                                    Icon(
+                                        imageVector = Icons.Rounded.WarningAmber,
+                                        contentDescription = null,
+                                        tint = colors.warning,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = if (!hasPostPermission) {
+                                            "Разрешите отправку уведомлений для получения напоминаний."
+                                        } else {
+                                            "Уведомления для приложения отключены в системных настройках."
+                                        },
+                                        color = colors.textPrimary,
+                                        fontSize = 11.sp,
+                                        lineHeight = 15.sp,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TextButton(
+                                        onClick = {
+                                            if (!hasPostPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                             } else {
-                                                "Уведомления для приложения отключены в системных настройках."
-                                            },
-                                            color = colors.textPrimary,
-                                            fontSize = 11.sp,
-                                            lineHeight = 15.sp,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        TextButton(
-                                            onClick = {
-                                                if (!hasPostPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                                } else {
-                                                    runCatching {
-                                                        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                                                            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                        }
-                                                        context.startActivity(intent)
+                                                runCatching {
+                                                    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                                     }
+                                                    context.startActivity(intent)
                                                 }
-                                            },
-                                        ) {
-                                            Text(
-                                                text = if (!hasPostPermission) "Разрешить" else "Настройки",
-                                                color = colors.mintPrimary,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                            )
-                                        }
+                                            }
+                                        },
+                                    ) {
+                                        Text(
+                                            text = if (!hasPostPermission) "Разрешить" else "Настройки",
+                                            color = colors.mintPrimary,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
                                     }
                                 }
                             }
+                        }
 
-                            AnimatedVisibility(visible = settings.notificationsEnabled) {
-                                val presetTimes = listOf("09:00", "13:00", "18:00", "20:00")
-                                val isCustomTime = settings.reminderTime !in presetTimes
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    HorizontalDivider(color = colors.borderSubtle)
-                                    SettingSwitchRow(
-                                        icon = Icons.Rounded.FitnessCenter,
-                                        title = "Силовые тренировки",
-                                        subtitle = "Напоминать о силовых сессиях из расписания",
-                                        checked = settings.workoutReminders,
-                                        onCheckedChange = { checked ->
-                                            onUpdateSettings { it.copy(workoutReminders = checked) }
-                                        },
+                        AnimatedVisibility(visible = settings.notificationsEnabled) {
+                            val presetTimes = listOf("09:00", "13:00", "18:00", "20:00")
+                            val isCustomTime = settings.reminderTime !in presetTimes
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
+                                SettingsCardSwitchRow(
+                                    icon = Icons.Rounded.FitnessCenter,
+                                    title = "Силовые тренировки",
+                                    subtitle = "Напоминать о силовых сессиях из расписания",
+                                    checked = settings.workoutReminders,
+                                    onCheckedChange = { checked ->
+                                        onUpdateSettings { it.copy(workoutReminders = checked) }
+                                    },
+                                )
+                                HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
+                                SettingsCardSwitchRow(
+                                    icon = Icons.Rounded.DirectionsRun,
+                                    title = "Спорт и расписание",
+                                    subtitle = "Напоминать о кардио и спортивных занятиях",
+                                    checked = settings.scheduledActivityReminders,
+                                    onCheckedChange = { checked ->
+                                        onUpdateSettings { it.copy(scheduledActivityReminders = checked) }
+                                    },
+                                )
+                                HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    SettingsRowHeader(
+                                        icon = Icons.Rounded.Schedule,
+                                        title = "Время напоминания",
                                     )
-                                    HorizontalDivider(color = colors.borderSubtle)
-                                    SettingSwitchRow(
-                                        icon = Icons.Rounded.DirectionsRun,
-                                        title = "Спорт и расписание",
-                                        subtitle = "Напоминать о кардио и спортивных занятиях",
-                                        checked = settings.scheduledActivityReminders,
-                                        onCheckedChange = { checked ->
-                                            onUpdateSettings { it.copy(scheduledActivityReminders = checked) }
-                                        },
-                                    )
-                                    HorizontalDivider(color = colors.borderSubtle)
-                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Schedule,
-                                                contentDescription = null,
-                                                tint = colors.mintPrimary,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                            Text(
-                                                text = "Время напоминания",
-                                                color = colors.textPrimary,
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.Bold,
-                                            )
-                                        }
-                                        FlowRow(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                                        ) {
-                                            presetTimes.forEach { preset ->
-                                                FormChoiceChip(
-                                                    label = preset,
-                                                    selected = settings.reminderTime == preset,
-                                                    onClick = {
-                                                        onUpdateSettings { it.copy(reminderTime = preset) }
-                                                    },
-                                                )
-                                            }
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        presetTimes.forEach { preset ->
                                             FormChoiceChip(
-                                                label = if (isCustomTime) "${settings.reminderTime} (своё)" else "Другое...",
-                                                selected = isCustomTime,
-                                                onClick = { showCustomTimeDialog = true },
+                                                label = preset,
+                                                selected = settings.reminderTime == preset,
+                                                onClick = {
+                                                    onUpdateSettings { it.copy(reminderTime = preset) }
+                                                },
                                             )
                                         }
+                                        FormChoiceChip(
+                                            label = if (isCustomTime) "${settings.reminderTime} (своё)" else "Другое...",
+                                            selected = isCustomTime,
+                                            onClick = { showCustomTimeDialog = true },
+                                        )
                                     }
                                 }
                             }

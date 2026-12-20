@@ -299,6 +299,7 @@ fun <T> FormBottomNavigationBar(
     currentRoute: T,
     onSelectTab: (T) -> Unit,
     modifier: Modifier = Modifier,
+    pagerPositionProvider: (() -> Float)? = null,
 ) {
     val colors = FormTheme.colors
     val effectiveReduced = rememberEffectiveReducedMotion()
@@ -307,11 +308,15 @@ fun <T> FormBottomNavigationBar(
     val horizontalPad = if (isDenseBar) 6.dp else 10.dp
     val itemGap = if (isDenseBar) 2.dp else 4.dp
 
-    val animatedIndex by animateFloatAsState(
-        targetValue = selectedIndex.toFloat(),
-        animationSpec = FormMotion.springOrSnap(effectiveReduced, FormMotion.SpringPill),
-        label = "navPillPosition",
-    )
+    val animatedIndexState = if (pagerPositionProvider == null) {
+        animateFloatAsState(
+            targetValue = selectedIndex.toFloat(),
+            animationSpec = FormMotion.springOrSnap(effectiveReduced, FormMotion.SpringPill),
+            label = "navPillPosition",
+        )
+    } else {
+        null
+    }
 
     Surface(
         modifier = modifier
@@ -376,7 +381,13 @@ fun <T> FormBottomNavigationBar(
                     .width(slotWidthDp)
                     .fillMaxHeight()
                     .graphicsLayer {
-                        translationX = animatedIndex * (slotWidthPx + gapPx)
+                        val maxIndex = (slotCount - 1).coerceAtLeast(0).toFloat()
+                        val position = (
+                            pagerPositionProvider?.invoke()
+                                ?: animatedIndexState?.value
+                                ?: selectedIndex.toFloat()
+                            ).coerceIn(0f, maxIndex)
+                        translationX = position * (slotWidthPx + gapPx)
                     }
                     .clip(CircleShape)
                     .background(colors.navActivePill)
