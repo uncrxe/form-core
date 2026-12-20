@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -99,7 +101,7 @@ android {
         val targetFile = file("${System.getProperty("java.io.tmpdir")}/formcore-shared-signing.jks")
         val cleaned = rawKeystoreBase64.replace(Regex("\\s+"), "")
         val decoded: ByteArray = try {
-            java.util.Base64.getDecoder().decode(cleaned)
+            Base64.getDecoder().decode(cleaned)
         } catch (e: IllegalArgumentException) {
             throw GradleException("Invalid KEYSTORE_BASE64 value: ${e.message}", e)
         }
