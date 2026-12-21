@@ -313,10 +313,10 @@ fun ProgressCalculatorDialog(
 
     FormFloatingCard(
         onDismissRequest = onDismissRequest,
-        placement = FormFloatingCardPlacement.BOTTOM,
+        placement = FormFloatingCardPlacement.CENTER,
         maxWidth = FormTokens.sheetMaxWidth,
         dismissOnBackPress = !isPickerOpen,
-        dragHandle = { FormFloatingCardDragHandle() },
+        dragHandle = null,
         header = {
             FormSheetHeader(
                 title = when {

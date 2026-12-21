@@ -92,13 +92,13 @@ fun FormCardSheet(
 
     FormFloatingCard(
         onDismissRequest = onDismissRequest,
-        placement = FormFloatingCardPlacement.BOTTOM,
+        placement = FormFloatingCardPlacement.CENTER,
         maxWidth = FormTokens.sheetMaxWidth,
         maxHeight = maxCardHeight,
         dismissOnBackPress = dismissOnBackPress,
         dismissOnClickOutside = dismissOnClickOutside,
-        enableSwipeToDismiss = true,
-        dragHandle = { FormFloatingCardDragHandle() },
+        enableSwipeToDismiss = false,
+        dragHandle = null,
         header = header,
         showHeaderDivider = true,
         footer = footer,
@@ -311,13 +311,13 @@ fun FormFullScreenSheet(
 ) {
     FormFloatingCard(
         onDismissRequest = onDismissRequest,
-        placement = FormFloatingCardPlacement.BOTTOM,
+        placement = FormFloatingCardPlacement.CENTER,
         maxWidth = FormTokens.sheetMaxWidth,
         maxHeightFraction = FORM_FLOATING_CARD_MAX_HEIGHT_FRACTION,
         dismissOnBackPress = dismissOnBackPress,
         dismissOnClickOutside = true,
-        enableSwipeToDismiss = true,
-        dragHandle = { FormFloatingCardDragHandle() },
+        enableSwipeToDismiss = false,
+        dragHandle = null,
         header = {
             FormSheetHeader(
                 title = title,
@@ -354,7 +354,7 @@ fun FormModalBottomSheet(
     FormFloatingCard(
         onDismissRequest = onDismissRequest,
         modifier = modifier,
-        placement = FormFloatingCardPlacement.BOTTOM,
+        placement = FormFloatingCardPlacement.CENTER,
         maxWidth = FormTokens.sheetMaxWidth,
         maxHeightFraction = FORM_FLOATING_CARD_MAX_HEIGHT_FRACTION,
         shape = shape,
@@ -362,8 +362,8 @@ fun FormModalBottomSheet(
         contentColor = contentColor,
         dismissOnBackPress = dismissOnBackPress,
         dismissOnClickOutside = dismissOnClickOutside,
-        enableSwipeToDismiss = true,
-        dragHandle = { FormFloatingCardDragHandle() },
+        enableSwipeToDismiss = false,
+        dragHandle = null,
         header = null,
         footer = null,
         content = content,
