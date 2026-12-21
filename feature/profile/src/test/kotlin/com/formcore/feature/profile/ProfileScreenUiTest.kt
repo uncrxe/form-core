@@ -8,12 +8,14 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.viewModelScope
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.domain.BackupInspectionSummary
 import com.formcore.core.domain.CsvImportResult
 import com.formcore.core.domain.EquipmentPreset
+import com.formcore.core.domain.OnboardingEngine
 import com.formcore.core.domain.ProfileEngine
 import com.formcore.core.domain.ProfileRepository
 import com.formcore.core.domain.ProfileWorkspaceSnapshot
@@ -225,19 +227,20 @@ class ProfileScreenUiTest {
         composeRule.onNodeWithText("16").assertIsDisplayed()
         composeRule.onNodeWithText("62.5").assertIsDisplayed()
         composeRule.onNodeWithTag("profile_minor_notice").assertIsDisplayed()
+        composeRule.onNodeWithText(OnboardingEngine.MINOR_NOTICE_RU).assertIsDisplayed()
 
         // Edit profile sheet shows same parameters and minor notice, validates range
         composeRule.onNodeWithTag("profile_edit_card").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("edit_profile_minor_notice").assertIsDisplayed()
+        composeRule.onNodeWithTag("edit_profile_minor_notice").performScrollTo().assertIsDisplayed()
 
-        composeRule.onNodeWithTag("edit_profile_age_input").performTextReplacement("95")
+        composeRule.onNodeWithTag("edit_profile_age_input").performScrollTo().performTextReplacement("95")
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("edit_profile_age_error").assertIsDisplayed()
+        composeRule.onNodeWithTag("edit_profile_age_error").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("edit_profile_save_btn").assertIsNotEnabled()
 
-        composeRule.onNodeWithTag("edit_profile_age_input").performTextReplacement("20")
-        composeRule.onNodeWithTag("edit_profile_weight_input").performTextReplacement("70")
+        composeRule.onNodeWithTag("edit_profile_age_input").performScrollTo().performTextReplacement("20")
+        composeRule.onNodeWithTag("edit_profile_weight_input").performScrollTo().performTextReplacement("70")
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("edit_profile_minor_notice").assertDoesNotExist()
         composeRule.onNodeWithTag("edit_profile_save_btn").assertIsEnabled().performClick()

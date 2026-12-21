@@ -133,9 +133,9 @@ class OnboardingScreenUiTest {
 
         // Step 10: Summary
         composeRule.onNodeWithText("Шаг 10 из 10").assertIsDisplayed()
-        composeRule.onNodeWithText("Сила").assertIsDisplayed()
-        composeRule.onNodeWithText("Продолжающий").assertIsDisplayed()
-        composeRule.onNodeWithText("Дом").assertIsDisplayed()
+        composeRule.onNodeWithText("Сила").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Продолжающий").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Дом").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("onboarding_summary_row_5").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("onboarding_complete_btn").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
@@ -191,24 +191,24 @@ class OnboardingScreenUiTest {
 
         // Step 4: Age out-of-range -> error; < 18 -> minor notice
         composeRule.onNodeWithText("Шаг 4 из 10").assertIsDisplayed()
-        composeRule.onNodeWithTag("onboarding_age_input").performTextInput("13")
+        composeRule.onNodeWithTag("onboarding_age_input").performScrollTo().performTextInput("13")
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("onboarding_age_error").assertIsDisplayed()
+        composeRule.onNodeWithTag("onboarding_age_error").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("onboarding_minor_notice").assertDoesNotExist()
 
-        composeRule.onNodeWithTag("onboarding_age_input").performTextReplacement("16")
+        composeRule.onNodeWithTag("onboarding_age_input").performScrollTo().performTextReplacement("16")
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("onboarding_minor_notice").assertIsDisplayed()
+        composeRule.onNodeWithTag("onboarding_minor_notice").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("onboarding_next_btn").performClick()
         composeRule.waitForIdle()
 
         // Step 5: Weight out-of-range -> error; valid -> proceed
         composeRule.onNodeWithText("Шаг 5 из 10").assertIsDisplayed()
-        composeRule.onNodeWithTag("onboarding_weight_input").performTextInput("300")
+        composeRule.onNodeWithTag("onboarding_weight_input").performScrollTo().performTextInput("300")
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("onboarding_weight_error").assertIsDisplayed()
+        composeRule.onNodeWithTag("onboarding_weight_error").performScrollTo().assertIsDisplayed()
 
-        composeRule.onNodeWithTag("onboarding_weight_input").performTextReplacement("64.5")
+        composeRule.onNodeWithTag("onboarding_weight_input").performScrollTo().performTextReplacement("64.5")
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("onboarding_next_btn").performClick()
         composeRule.waitForIdle()
@@ -220,8 +220,8 @@ class OnboardingScreenUiTest {
         composeRule.onNodeWithTag("onboarding_skip_btn").performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("16 лет").assertIsDisplayed()
-        composeRule.onNodeWithText("64.5 кг").assertIsDisplayed()
+        composeRule.onNodeWithText("16 лет").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("64.5 кг").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("onboarding_minor_notice").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("onboarding_complete_btn").performClick()
         composeRule.waitForIdle()

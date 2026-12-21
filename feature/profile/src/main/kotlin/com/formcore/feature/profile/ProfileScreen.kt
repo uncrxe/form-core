@@ -75,6 +75,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -485,7 +486,9 @@ fun ProfileScreen(
                             color = colors.textSecondary,
                             fontSize = 11.sp,
                             lineHeight = 15.sp,
-                            modifier = Modifier.testTag("profile_minor_notice"),
+                            modifier = Modifier
+                                .semantics(mergeDescendants = true) {}
+                                .testTag("profile_minor_notice"),
                         )
                     }
                 }
