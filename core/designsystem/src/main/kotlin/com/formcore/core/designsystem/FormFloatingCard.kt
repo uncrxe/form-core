@@ -107,11 +107,11 @@ fun FormFloatingCardDragHandle(
 fun FormFloatingCard(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    placement: FormFloatingCardPlacement = FormFloatingCardPlacement.BOTTOM,
+    placement: FormFloatingCardPlacement = FormFloatingCardPlacement.CENTER,
     maxWidth: Dp = FormTokens.sheetMaxWidth,
     maxHeightFraction: Float = FORM_FLOATING_CARD_MAX_HEIGHT_FRACTION,
     maxHeight: Dp? = null,
-    shape: Shape = RoundedCornerShape(FormTokens.sheetCornerRadius),
+    shape: Shape = RoundedCornerShape(24.dp),
     containerColor: Color = FormTheme.colors.surfaceCard,
     contentColor: Color = FormTheme.colors.textPrimary,
     border: BorderStroke? = BorderStroke(1.dp, FormTheme.colors.borderSubtle),
@@ -349,10 +349,10 @@ fun FormFloatingCard(
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(FormFloatingCardOuterMargin),
-                contentAlignment = contentAlignment,
             ) {
                 Surface(
                     modifier = modifier
+                        .align(contentAlignment)
                         .widthIn(max = maxWidth)
                         .fillMaxWidth()
                         .heightIn(max = resolvedMaxHeight)

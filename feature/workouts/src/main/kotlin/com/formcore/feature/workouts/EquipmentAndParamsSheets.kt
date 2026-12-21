@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.formcore.core.designsystem.FORM_FLOATING_CARD_MAX_HEIGHT_FRACTION
 import com.formcore.core.designsystem.FormFloatingCard
+import com.formcore.core.designsystem.FormFloatingCardPlacement
 import com.formcore.core.designsystem.FormSheetHeader
 import com.formcore.core.designsystem.FormListRow
 import com.formcore.core.designsystem.FormPrimaryMintButton
@@ -293,7 +294,9 @@ internal fun UserParametersSheet(
 
     FormFloatingCard(
         onDismissRequest = onDismiss,
+        placement = FormFloatingCardPlacement.CENTER,
         maxHeightFraction = FORM_FLOATING_CARD_MAX_HEIGHT_FRACTION,
+        shape = RoundedCornerShape(24.dp),
         header = {
             FormSheetHeader(
                 title = "Мои параметры",
