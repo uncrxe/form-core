@@ -30,6 +30,7 @@ data class OnboardingUiState(
     val ageInput: String = "",
     val ageYears: Int? = null,
     val ageError: String? = null,
+    val showChildNotice: Boolean = false,
     val showMinorNotice: Boolean = false,
     val weightInput: String = "",
     val weightKg: Double? = null,
@@ -87,6 +88,7 @@ data class OnboardingUiState(
             val workoutsText = OnboardingEngine.formatWorkoutsPerWeekRu(draft.workoutsPerWeek)
             val sportsText = OnboardingEngine.formatAdditionalSportsRu(draft.additionalSports)
 
+            val isChild = OnboardingEngine.isChildAge(cleanAgeYears)
             return OnboardingUiState(
                 currentStep = step,
                 stepIndex = OnboardingEngine.stepIndex(step),
@@ -97,7 +99,8 @@ data class OnboardingUiState(
                 ageInput = resolvedAgeInput,
                 ageYears = cleanAgeYears,
                 ageError = ageError,
-                showMinorNotice = OnboardingEngine.isMinorAge(cleanAgeYears),
+                showChildNotice = isChild,
+                showMinorNotice = OnboardingEngine.isMinorAge(cleanAgeYears) && !isChild,
                 weightInput = resolvedWeightInput,
                 weightKg = cleanWeightKg,
                 weightError = weightError,

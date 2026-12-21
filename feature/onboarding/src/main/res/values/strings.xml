@@ -15,7 +15,7 @@
     <string name="onboarding_experience_subtitle">Опыт влияет на объём нагрузки, частоту и стартовые рекомендации.</string>
 
     <string name="onboarding_age_title">Сколько вам лет?</string>
-    <string name="onboarding_age_subtitle">Необязательный шаг (14–90 лет) — при желании пропустите, поле останется пустым.</string>
+    <string name="onboarding_age_subtitle">Необязательный шаг (10–90 лет) — при желании пропустите, поле останется пустым.</string>
 
     <string name="onboarding_weight_title">Какой у вас текущий вес тела?</string>
     <string name="onboarding_weight_subtitle">Необязательный шаг (35–250 кг) — при желании пропустите, поле останется пустым.</string>

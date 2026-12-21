@@ -477,10 +477,17 @@ class WorkoutsViewModel private constructor(
         controls.update { it.copy(showGeneratorSheet = false, generatorErrorMessage = null) }
     }
 
-    fun onGenerateLocalProgram(params: GeneratorParams, syncToSchedule: Boolean) {
+    fun onGenerateLocalProgram(
+        params: GeneratorParams,
+        syncToSchedule: Boolean,
+        updatedEquipment: List<EquipmentItem>? = null,
+    ) {
         if (controls.value.isGenerating) return
         launchGuarded("generate_program") {
             controls.update { it.copy(isGenerating = true, generatorErrorMessage = null) }
+            if (updatedEquipment != null) {
+                programUseCases.saveEquipmentList(updatedEquipment)
+            }
             programUseCases.generateLocalProgram(params, syncToSchedule)
                 .onSuccess { generated ->
                     controls.update {

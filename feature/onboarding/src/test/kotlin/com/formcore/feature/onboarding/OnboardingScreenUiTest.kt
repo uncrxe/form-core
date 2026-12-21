@@ -2,6 +2,8 @@ package com.formcore.feature.onboarding
 
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -189,17 +191,28 @@ class OnboardingScreenUiTest {
         composeRule.onNodeWithTag("onboarding_next_btn").performClick()
         composeRule.waitForIdle()
 
-        // Step 4: Age out-of-range -> error; < 18 -> minor notice
+        // Step 4: Age out-of-range (<10) -> error & Next disabled; 10..13 -> child notice & Next enabled; 14..17 -> minor notice
         composeRule.onNodeWithText("Шаг 4 из 10").assertIsDisplayed()
-        composeRule.onNodeWithTag("onboarding_age_input").performScrollTo().performTextInput("13")
+        composeRule.onNodeWithTag("onboarding_age_input").performScrollTo().performTextInput("9")
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("onboarding_age_error").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Укажите возраст от 10 до 90 лет").assertIsDisplayed()
+        composeRule.onNodeWithTag("onboarding_next_btn").assertIsNotEnabled()
+        composeRule.onNodeWithTag("onboarding_child_notice").assertDoesNotExist()
         composeRule.onNodeWithTag("onboarding_minor_notice").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("onboarding_age_input").performScrollTo().performTextReplacement("12")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("onboarding_age_error").assertDoesNotExist()
+        composeRule.onNodeWithTag("onboarding_child_notice").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(OnboardingEngine.CHILD_AGE_NOTICE_RU).assertIsDisplayed()
+        composeRule.onNodeWithTag("onboarding_next_btn").assertIsEnabled()
 
         composeRule.onNodeWithTag("onboarding_age_input").performScrollTo().performTextReplacement("16")
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("onboarding_child_notice").assertDoesNotExist()
         composeRule.onNodeWithTag("onboarding_minor_notice").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("onboarding_next_btn").performClick()
+        composeRule.onNodeWithTag("onboarding_next_btn").assertIsEnabled().performClick()
         composeRule.waitForIdle()
 
         // Step 5: Weight out-of-range -> error; valid -> proceed

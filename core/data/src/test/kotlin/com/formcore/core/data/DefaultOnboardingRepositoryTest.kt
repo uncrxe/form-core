@@ -503,7 +503,7 @@ class DefaultOnboardingRepositoryTest {
                     currentStep = OnboardingStepId.SUMMARY,
                     goal = TrainingGoal.GENERAL_FITNESS,
                     experience = TrainingExperience.INTERMEDIATE,
-                    ageYears = 10, // out-of-range
+                    ageYears = 9, // out-of-range
                     weightKg = 300.0, // out-of-range
                     location = TrainingLocation.HOME,
                 ),

@@ -113,8 +113,8 @@ fun EditProfileSheet(
     val parsedWeight = if (weightText.isBlank()) null else OnboardingEngine.parseWeightInput(weightText)
     val isAgeValid = ageText.isBlank() || parsedAge != null
     val isWeightValid = weightText.isBlank() || parsedWeight != null
-    val rawAgeInt = ageText.toIntOrNull()
-    val showMinorNotice = rawAgeInt != null && rawAgeInt in 1 until OnboardingEngine.MINOR_AGE_THRESHOLD
+    val showChildNotice = parsedAge != null && OnboardingEngine.isChildAge(parsedAge)
+    val showMinorNotice = parsedAge != null && OnboardingEngine.isMinorAge(parsedAge) && !showChildNotice
     val colors = FormTheme.colors
 
     FormFloatingCard(
@@ -211,7 +211,7 @@ fun EditProfileSheet(
 
             if (!isAgeValid) {
                 Text(
-                    text = "Возраст должен быть от ${OnboardingEngine.MIN_AGE_YEARS} до ${OnboardingEngine.MAX_AGE_YEARS} лет.",
+                    text = "Укажите возраст от ${OnboardingEngine.MIN_AGE_YEARS} до ${OnboardingEngine.MAX_AGE_YEARS} лет",
                     color = colors.danger,
                     fontSize = 11.sp,
                     lineHeight = 15.sp,
@@ -225,6 +225,15 @@ fun EditProfileSheet(
                     fontSize = 11.sp,
                     lineHeight = 15.sp,
                     modifier = Modifier.testTag("edit_profile_weight_error"),
+                )
+            }
+            if (showChildNotice) {
+                Text(
+                    text = OnboardingEngine.CHILD_AGE_NOTICE_RU,
+                    color = colors.textSecondary,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    modifier = Modifier.testTag("edit_profile_child_notice"),
                 )
             }
             if (showMinorNotice) {

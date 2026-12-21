@@ -234,6 +234,19 @@ class ProfileScreenUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("edit_profile_minor_notice").performScrollTo().assertIsDisplayed()
 
+        composeRule.onNodeWithTag("edit_profile_age_input").performScrollTo().performTextReplacement("9")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("edit_profile_age_error").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Укажите возраст от 10 до 90 лет").assertIsDisplayed()
+        composeRule.onNodeWithTag("edit_profile_save_btn").assertIsNotEnabled()
+
+        composeRule.onNodeWithTag("edit_profile_age_input").performScrollTo().performTextReplacement("12")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("edit_profile_age_error").assertDoesNotExist()
+        composeRule.onNodeWithTag("edit_profile_child_notice").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(OnboardingEngine.CHILD_AGE_NOTICE_RU).assertIsDisplayed()
+        composeRule.onNodeWithTag("edit_profile_save_btn").assertIsEnabled()
+
         composeRule.onNodeWithTag("edit_profile_age_input").performScrollTo().performTextReplacement("95")
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("edit_profile_age_error").performScrollTo().assertIsDisplayed()
@@ -243,6 +256,7 @@ class ProfileScreenUiTest {
         composeRule.onNodeWithTag("edit_profile_weight_input").performScrollTo().performTextReplacement("70")
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("edit_profile_minor_notice").assertDoesNotExist()
+        composeRule.onNodeWithTag("edit_profile_child_notice").assertDoesNotExist()
         composeRule.onNodeWithTag("edit_profile_save_btn").assertIsEnabled().performClick()
         composeRule.waitForIdle()
 
@@ -250,5 +264,39 @@ class ProfileScreenUiTest {
         assertEquals(70.0, repo.flow.value.userProfile.weightKg, 0.001)
         composeRule.onNodeWithTag("profile_minor_notice").assertDoesNotExist()
         composeRule.onNodeWithText("20").assertIsDisplayed()
+    }
+
+    @Test
+    fun editProfileSheet_savesChildAgeWithNotice_andAllowsEmptyAgeAsUnset() {
+        val repo = FakeUiProfileRepository()
+        val vm = createVm(repo)
+
+        composeRule.setContent {
+            FormTheme {
+                ProfileScreen(viewModel = vm)
+            }
+        }
+
+        composeRule.onNodeWithTag("profile_edit_card").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("edit_profile_age_input").performScrollTo().performTextReplacement("12")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("edit_profile_child_notice").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("edit_profile_save_btn").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(12, repo.flow.value.userProfile.age)
+        composeRule.onNodeWithTag("profile_child_notice").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("profile_edit_card").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("edit_profile_age_input").performScrollTo().performTextReplacement("")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("edit_profile_age_error").assertDoesNotExist()
+        composeRule.onNodeWithTag("edit_profile_save_btn").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(0, repo.flow.value.userProfile.age)
+        composeRule.onNodeWithTag("profile_child_notice").assertDoesNotExist()
     }
 }

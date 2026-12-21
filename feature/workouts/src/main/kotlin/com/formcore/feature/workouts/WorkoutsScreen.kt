@@ -415,12 +415,18 @@ fun WorkoutsScreen(
             userParameters = state.userParameters,
             profile = state.profile,
             selectedEquipmentCount = state.selectedEquipmentCount,
+            equipmentList = state.equipmentList,
             isGenerating = state.isGenerating,
             errorMessage = state.generatorErrorMessage,
             onOpenEquipment = {
                 viewModel.onOpenEquipmentSheet()
             },
-            onGenerate = viewModel::onGenerateLocalProgram,
+            onGenerate = { params, sync ->
+                viewModel.onGenerateLocalProgram(params, sync)
+            },
+            onGenerateWithEquipment = { params, sync, updatedEquipment ->
+                viewModel.onGenerateLocalProgram(params, sync, updatedEquipment)
+            },
             onDismiss = viewModel::onDismissGeneratorSheet,
         )
     }

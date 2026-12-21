@@ -194,11 +194,20 @@ class OnboardingViewModelTest {
         runCurrent()
 
         assertEquals(OnboardingStepId.AGE, vm.uiState.value.currentStep)
-        vm.onAgeInputChange("13")
+        vm.onAgeInputChange("9")
         runCurrent()
         assertFalse(vm.uiState.value.canProceed)
         assertNull(vm.uiState.value.ageYears)
-        assertNotNull(vm.uiState.value.ageError)
+        assertEquals("Укажите возраст от 10 до 90 лет", vm.uiState.value.ageError)
+        assertFalse(vm.uiState.value.showChildNotice)
+        assertFalse(vm.uiState.value.showMinorNotice)
+
+        vm.onAgeInputChange("12")
+        runCurrent()
+        assertTrue(vm.uiState.value.canProceed)
+        assertEquals(12, vm.uiState.value.ageYears)
+        assertNull(vm.uiState.value.ageError)
+        assertTrue(vm.uiState.value.showChildNotice)
         assertFalse(vm.uiState.value.showMinorNotice)
 
         vm.onAgeInputChange("17")
@@ -206,6 +215,7 @@ class OnboardingViewModelTest {
         assertTrue(vm.uiState.value.canProceed)
         assertEquals(17, vm.uiState.value.ageYears)
         assertNull(vm.uiState.value.ageError)
+        assertFalse(vm.uiState.value.showChildNotice)
         assertTrue(vm.uiState.value.showMinorNotice)
 
         vm.onNextStep()

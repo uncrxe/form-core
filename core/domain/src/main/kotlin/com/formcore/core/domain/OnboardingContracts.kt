@@ -45,11 +45,14 @@ object OnboardingEngine {
     const val MIN_WORKOUTS_PER_WEEK = 2
     const val MAX_WORKOUTS_PER_WEEK = 6
     const val RECOMMENDED_GENERATOR_MAX_WORKOUTS_PER_WEEK = 5
-    const val MIN_AGE_YEARS = 14
+    const val MIN_AGE_YEARS = 10
     const val MAX_AGE_YEARS = 90
+    const val CHILD_MAX_AGE_YEARS = 13
     const val MINOR_AGE_THRESHOLD = 18
     const val MIN_WEIGHT_KG = 35.0
     const val MAX_WEIGHT_KG = 250.0
+    const val CHILD_AGE_NOTICE_RU =
+        "Программы рассчитаны на взрослых. Для детей до 14 лет лучше советоваться с тренером или врачом."
     const val MINOR_NOTICE_RU =
         "Для возраста младше 18 лет коэффициенты восстановления для подростков не применяются, приложение не даёт медицинских рекомендаций."
 
@@ -156,6 +159,9 @@ object OnboardingEngine {
 
     fun sanitizeWeightKg(weightKg: Double?): Double? =
         weightKg?.takeIf { it.isFinite() && it in MIN_WEIGHT_KG..MAX_WEIGHT_KG }
+
+    fun isChildAge(age: Int?): Boolean =
+        age != null && age in MIN_AGE_YEARS..CHILD_MAX_AGE_YEARS
 
     fun isMinorAge(age: Int?): Boolean =
         age != null && age in MIN_AGE_YEARS until MINOR_AGE_THRESHOLD

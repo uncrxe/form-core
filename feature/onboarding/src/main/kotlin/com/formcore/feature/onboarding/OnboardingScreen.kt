@@ -230,6 +230,7 @@ fun OnboardingScreen(
                                 AgeStepContent(
                                     ageInput = state.ageInput,
                                     ageError = state.ageError,
+                                    showChildNotice = state.showChildNotice,
                                     showMinorNotice = state.showMinorNotice,
                                     onAgeInputChange = onAgeInputChange,
                                 )
@@ -285,6 +286,7 @@ fun OnboardingScreen(
                             }
                             OnboardingStepId.SUMMARY -> SummaryStepContent(
                                 items = state.summaryItems,
+                                showChildNotice = state.showChildNotice,
                                 showMinorNotice = state.showMinorNotice,
                             )
                         }
@@ -530,6 +532,7 @@ private fun QuestionStepContainer(
 private fun AgeStepContent(
     ageInput: String,
     ageError: String?,
+    showChildNotice: Boolean,
     showMinorNotice: Boolean,
     onAgeInputChange: (String) -> Unit,
 ) {
@@ -555,6 +558,13 @@ private fun AgeStepContent(
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.danger,
                         modifier = Modifier.testTag("onboarding_age_error"),
+                    )
+                } else if (showChildNotice) {
+                    Text(
+                        text = OnboardingEngine.CHILD_AGE_NOTICE_RU,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                        modifier = Modifier.testTag("onboarding_child_notice"),
                     )
                 } else {
                     Text(
@@ -629,8 +639,29 @@ private fun MinorDisclaimerNoticeCard() {
 }
 
 @Composable
+private fun ChildAgeNoticeCard() {
+    val colors = FormTheme.colors
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("onboarding_child_notice"),
+        shape = RoundedCornerShape(14.dp),
+        color = colors.surfaceElevated,
+        border = BorderStroke(1.dp, colors.borderElevated),
+    ) {
+        Text(
+            text = OnboardingEngine.CHILD_AGE_NOTICE_RU,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textSecondary,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+        )
+    }
+}
+
+@Composable
 private fun SummaryStepContent(
     items: List<OnboardingSummaryItem>,
+    showChildNotice: Boolean = false,
     showMinorNotice: Boolean = false,
 ) {
     val colors = FormTheme.colors
@@ -707,7 +738,9 @@ private fun SummaryStepContent(
             }
         }
 
-        if (showMinorNotice) {
+        if (showChildNotice) {
+            ChildAgeNoticeCard()
+        } else if (showMinorNotice) {
             MinorDisclaimerNoticeCard()
         }
     }

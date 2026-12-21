@@ -479,7 +479,18 @@ fun ProfileScreen(
                         }
                     }
 
-                    if (state.userProfile.age in 1 until OnboardingEngine.MINOR_AGE_THRESHOLD) {
+                    if (OnboardingEngine.isChildAge(state.userProfile.age)) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = OnboardingEngine.CHILD_AGE_NOTICE_RU,
+                            color = colors.textSecondary,
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp,
+                            modifier = Modifier
+                                .semantics(mergeDescendants = true) {}
+                                .testTag("profile_child_notice"),
+                        )
+                    } else if (state.userProfile.age in 1 until OnboardingEngine.MINOR_AGE_THRESHOLD) {
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
                             text = OnboardingEngine.MINOR_NOTICE_RU,
