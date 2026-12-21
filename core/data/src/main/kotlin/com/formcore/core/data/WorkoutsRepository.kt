@@ -901,22 +901,28 @@ class DefaultWorkoutsRepository(
             val isDeload = currentWeekPrescription?.isDeload == true
             val programReps = ex.reps.takeIf { it > 0 } ?: repMin
             val recWeight = rec.recommendedWeightKg.takeIf { it > 0.0 }
-            val recReps = rec.recommendedReps.takeIf { it > 0 } ?: programReps
+            val directRecReps = rec.recommendedReps.takeIf { it > 0 }
+            val recReps = directRecReps ?: programReps
+            val histWeight = lastHistSet?.weightKg?.takeIf { it > 0.0 }
+            val histReps = lastHistSet?.reps?.takeIf { it > 0 }
 
             val setWeight = when {
                 rec.isBodyweightOnly -> 0.0
                 isDeload -> recWeight
-                lastHistSet != null -> lastHistSet.weightKg?.takeIf { it > 0.0 }
+                lastHistSet != null -> {
+                    val baseHistWeight = histWeight ?: 0.0
+                    if (recWeight != null && recWeight > baseHistWeight) recWeight else histWeight
+                }
                 else -> recWeight
             }
             val setReps = when {
                 isDeload -> recReps
-                lastHistSet != null -> lastHistSet.reps.takeIf { it > 0 } ?: recReps
+                lastHistSet != null -> directRecReps ?: histReps ?: programReps
                 else -> recReps
             }
             val hasPrefilledValues = rec.isBodyweightOnly || setWeight != null || setReps > 0
-            val prevWeight = lastHistSet?.weightKg?.takeIf { it > 0.0 }
-            val prevReps = lastHistSet?.reps?.takeIf { it > 0 }
+            val prevWeight = histWeight
+            val prevReps = histReps
             val plannedSets = List(rec.recommendedSets.coerceAtLeast(1)) { sIdx ->
                 ExerciseSet(
                     setNumber = sIdx + 1,

@@ -657,7 +657,7 @@ class DefaultWorkoutsRepositoryTest {
     }
 
     @Test
-    fun `startProgramWorkoutDraftForDate uses history weight and reps with isAutoFilled when history exists`() = runTest {
+    fun `startProgramWorkoutDraftForDate keeps history weight when progression does not exceed it and uses rec reps with isAutoFilled`() = runTest {
         val sessionDao = FakeWorkoutSessionDao()
         val prefs = FakePreferencesGateway()
         sessionDao.upsertSession(
@@ -718,7 +718,124 @@ class DefaultWorkoutsRepositoryTest {
         assertEquals(3, sets.size)
         sets.forEach { set ->
             assertEquals(75.0, set.weightKg!!, 0.01)
-            assertEquals(6, set.reps)
+            assertEquals(10, set.reps)
+            assertEquals(true, set.isAutoFilled)
+        }
+    }
+
+    @Test
+    fun `startProgramWorkoutDraftForDate increases weight by 2_5 kg when all sets completed and keeps weight when sets incomplete`() = runTest {
+        val completedDao = FakeWorkoutSessionDao()
+        completedDao.upsertSession(
+            WorkoutSession(
+                id = "hist_done",
+                name = "Прошлая выполненная",
+                date = "2026-11-20",
+                startTime = "10:00",
+                durationMinutes = 45,
+                exercises = listOf(
+                    WorkoutExercise(
+                        id = "ex_hist_done",
+                        exerciseId = "barbell_bench_press_flat",
+                        name = "Жим штанги лёжа",
+                        targetMuscle = MuscleGroup.CHEST,
+                        requiredEquipment = EquipmentCategory.BARBELL,
+                        sets = listOf(
+                            ExerciseSet(setNumber = 1, weightKg = 75.0, reps = 10, completed = true),
+                            ExerciseSet(setNumber = 2, weightKg = 75.0, reps = 10, completed = true),
+                            ExerciseSet(setNumber = 3, weightKg = 75.0, reps = 10, completed = true),
+                        ),
+                    ),
+                ),
+                status = WorkoutSessionStatus.COMPLETED,
+            ).toEntity(),
+        )
+        val completedRepo = DefaultWorkoutsRepository(
+            workoutProgramDao = FakeWorkoutProgramDao(),
+            workoutSessionDao = completedDao,
+            sportSessionDao = FakeSportSessionDao(),
+            weeklyScheduleDao = FakeWeeklyScheduleDao(),
+            userProfileDao = FakeUserProfileDao(),
+            profileDetailsDao = FakeProfileDetailsDao(),
+            exerciseCatalogDao = FakeExerciseCatalogDao(),
+            preferencesDataStore = FakePreferencesGateway(),
+            persistenceDispatcher = StandardTestDispatcher(testScheduler),
+        )
+
+        val day = ProgramWorkoutDay(
+            id = "day_prog",
+            dayName = "Грудь",
+            targetMuscleGroups = listOf(MuscleGroup.CHEST),
+            exercises = listOf(
+                ProgramExerciseTemplate(
+                    exerciseId = "barbell_bench_press_flat",
+                    name = "Жим штанги лёжа",
+                    targetMuscle = MuscleGroup.CHEST,
+                    requiredEquipment = EquipmentCategory.BARBELL,
+                    sets = 3,
+                    reps = 8,
+                    repsMin = 8,
+                    repsMax = 10,
+                    targetWeight = 0.0,
+                ),
+            ),
+        )
+        val prog = sampleProgram().copy(workouts = listOf(day))
+
+        val progressedDraft = completedRepo.startProgramWorkoutDraftForDate(prog, day, overrideDate = "2026-11-24")
+        val progressedEx = progressedDraft.exercises.single()
+        assertEquals(3, progressedEx.sets.size)
+        progressedEx.sets.forEach { set ->
+            assertEquals(77.5, set.weightKg!!, 0.01)
+            assertEquals(8, set.reps)
+            assertEquals(true, set.isAutoFilled)
+        }
+        assertFalse(progressedEx.progressionRecommendationRu.isNullOrBlank())
+
+        // Incomplete sets: 3rd set not completed -> weight stays 75.0 kg
+        val incompleteDao = FakeWorkoutSessionDao()
+        incompleteDao.upsertSession(
+            WorkoutSession(
+                id = "hist_inc",
+                name = "Прошлая неполная",
+                date = "2026-11-20",
+                startTime = "10:00",
+                durationMinutes = 40,
+                exercises = listOf(
+                    WorkoutExercise(
+                        id = "ex_hist_inc",
+                        exerciseId = "barbell_bench_press_flat",
+                        name = "Жим штанги лёжа",
+                        targetMuscle = MuscleGroup.CHEST,
+                        requiredEquipment = EquipmentCategory.BARBELL,
+                        sets = listOf(
+                            ExerciseSet(setNumber = 1, weightKg = 75.0, reps = 10, completed = true),
+                            ExerciseSet(setNumber = 2, weightKg = 75.0, reps = 10, completed = true),
+                            ExerciseSet(setNumber = 3, weightKg = 75.0, reps = 10, completed = false),
+                        ),
+                    ),
+                ),
+                status = WorkoutSessionStatus.COMPLETED,
+            ).toEntity(),
+        )
+        val incompleteRepo = DefaultWorkoutsRepository(
+            workoutProgramDao = FakeWorkoutProgramDao(),
+            workoutSessionDao = incompleteDao,
+            sportSessionDao = FakeSportSessionDao(),
+            weeklyScheduleDao = FakeWeeklyScheduleDao(),
+            userProfileDao = FakeUserProfileDao(),
+            profileDetailsDao = FakeProfileDetailsDao(),
+            exerciseCatalogDao = FakeExerciseCatalogDao(),
+            preferencesDataStore = FakePreferencesGateway(),
+            persistenceDispatcher = StandardTestDispatcher(testScheduler),
+        )
+
+        val heldDraft = incompleteRepo.startProgramWorkoutDraftForDate(prog, day, overrideDate = "2026-11-24")
+        val heldSets = heldDraft.exercises.single().sets
+        assertEquals(3, heldSets.size)
+        heldSets.forEach { set ->
+            assertEquals(75.0, set.weightKg!!, 0.01)
+            assertEquals(8, set.reps)
             assertEquals(true, set.isAutoFilled)
         }
     }

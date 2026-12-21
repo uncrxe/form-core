@@ -442,6 +442,21 @@ internal fun ActiveWorkoutExerciseCard(
                             overflow = TextOverflow.Ellipsis,
                         )
 
+                        val progressionNote = exercise.progressionRecommendationRu
+                            ?.trim()
+                            ?.takeIf { it.isNotEmpty() }
+                        if (progressionNote != null) {
+                            Text(
+                                text = progressionNote,
+                                color = colors.textSecondary,
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("workout_ex_${exerciseIndex}_progression_note"),
+                            )
+                        }
+
                         Surface(
                             shape = RoundedCornerShape(ActivePlayerTokens.muscleChipCornerRadius),
                             color = colors.activeMintPillBg,
