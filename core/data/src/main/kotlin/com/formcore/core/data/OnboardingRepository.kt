@@ -166,6 +166,8 @@ class DefaultOnboardingRepository @Inject constructor(
         val sanitized = sanitizeDraft(draft)
         val goalKey = sanitized.goal?.rawKey.orEmpty()
         val experienceKey = sanitized.experience?.rawKey.orEmpty()
+        val cleanAge = OnboardingEngine.sanitizeAgeYears(sanitized.ageYears)
+        val cleanWeightKg = OnboardingEngine.sanitizeWeightKg(sanitized.weightKg)
         val locationKey = sanitized.location?.rawKey.orEmpty()
         val daysPerWeek = sanitized.workoutsPerWeek?.coerceIn(1, 7) ?: 0
         val cleanSports = if (sanitized.sportsSelectionTouched || sanitized.additionalSports.isNotEmpty()) {
@@ -179,6 +181,8 @@ class DefaultOnboardingRepository @Inject constructor(
         transactionRunner.runInTransaction {
             val existingProfile = userProfileDao.observeProfile().firstOrNull()?.toDomain() ?: UserProfile()
             val updatedProfile = existingProfile.copy(
+                age = cleanAge ?: existingProfile.age.takeIf { it > 0 } ?: 0,
+                weightKg = cleanWeightKg ?: existingProfile.weightKg.takeIf { it > 0.0 } ?: 0.0,
                 fitnessGoal = goalKey,
                 experienceLevel = experienceKey,
                 priorSports = cleanSports,
@@ -211,6 +215,8 @@ class DefaultOnboardingRepository @Inject constructor(
             ?: OnboardingEngine.resolveTrainingGoal(existingProfile?.fitnessGoal)
         val resolvedExperience = OnboardingEngine.resolveTrainingExperience(existingParams?.level)
             ?: OnboardingEngine.resolveTrainingExperience(existingProfile?.experienceLevel)
+        val cleanAge = OnboardingEngine.sanitizeAgeYears(existingProfile?.age)
+        val cleanWeightKg = OnboardingEngine.sanitizeWeightKg(existingProfile?.weightKg)
         val resolvedLocation = OnboardingEngine.resolveTrainingLocation(existingParams?.location)
         val rawSelectedEquipment = existingEquipment.filter { it.selected }.map { it.id }.toSet()
         val cleanEquipment = OnboardingEngine.sanitizeEquipmentForLocation(rawSelectedEquipment, resolvedLocation)
@@ -221,6 +227,8 @@ class DefaultOnboardingRepository @Inject constructor(
         val prefilledDraft = OnboardingDraft(
             goal = resolvedGoal,
             experience = resolvedExperience,
+            ageYears = cleanAge,
+            weightKg = cleanWeightKg,
             location = resolvedLocation,
             selectedEquipment = cleanEquipment,
             equipmentSelectionTouched = cleanEquipment.isNotEmpty(),
@@ -246,10 +254,14 @@ class DefaultOnboardingRepository @Inject constructor(
     }
 
     private fun sanitizeDraft(draft: OnboardingDraft): OnboardingDraft {
+        val cleanAge = OnboardingEngine.sanitizeAgeYears(draft.ageYears)
+        val cleanWeightKg = OnboardingEngine.sanitizeWeightKg(draft.weightKg)
         val cleanEquipment = OnboardingEngine.sanitizeEquipmentForLocation(draft.selectedEquipment, draft.location)
         val cleanSports = OnboardingEngine.sanitizeAdditionalSports(draft.additionalSports)
         val cleanDays = draft.workoutsPerWeek?.takeIf { it in 1..7 }
         return draft.copy(
+            ageYears = cleanAge,
+            weightKg = cleanWeightKg,
             selectedEquipment = cleanEquipment,
             equipmentSelectionTouched = draft.equipmentSelectionTouched || cleanEquipment.isNotEmpty(),
             workoutsPerWeek = cleanDays,

@@ -445,4 +445,96 @@ class DefaultOnboardingRepositoryTest {
         h.sessionDao.sessions.value = emptyList()
         assertEquals(OnboardingLaunchState.Required(OnboardingDraft()), h.repo.launchState.first())
     }
+
+    @Test
+    fun `completeOnboarding saves valid age and weightKg and reopenOnboarding prefills them`() = runTest {
+        val h = TestHarness()
+        val draft = OnboardingDraft(
+            currentStep = OnboardingStepId.SUMMARY,
+            goal = TrainingGoal.STRENGTH,
+            experience = TrainingExperience.INTERMEDIATE,
+            ageYears = 24,
+            weightKg = 74.5,
+            location = TrainingLocation.GYM,
+        )
+
+        assertTrue(h.repo.completeOnboarding(draft).isSuccess)
+        val profile = h.profileDao.profile.value
+        assertNotNull(profile)
+        assertEquals(24, profile!!.age)
+        assertEquals(74.5, profile.weightKg, 0.001)
+
+        assertTrue(h.repo.reopenOnboarding().isSuccess)
+        val reopened = h.repo.launchState.first() as OnboardingLaunchState.Required
+        assertEquals(24, reopened.draft.ageYears)
+        assertEquals(74.5, reopened.draft.weightKg!!, 0.001)
+    }
+
+    @Test
+    fun `completeOnboarding leaves age and weight empty when skipped and preserves existing populated values`() = runTest {
+        val freshHarness = TestHarness()
+        assertTrue(
+            freshHarness.repo.completeOnboarding(
+                OnboardingDraft(
+                    currentStep = OnboardingStepId.SUMMARY,
+                    goal = TrainingGoal.ENDURANCE,
+                    experience = TrainingExperience.BEGINNER,
+                    ageYears = null,
+                    weightKg = null,
+                    location = TrainingLocation.HOME,
+                ),
+            ).isSuccess,
+        )
+        val freshProfile = freshHarness.profileDao.profile.value
+        assertNotNull(freshProfile)
+        assertEquals(0, freshProfile!!.age)
+        assertEquals(0.0, freshProfile.weightKg, 0.001)
+
+        // Existing user with populated age and weight keeps them if onboarding skips or sends out-of-range
+        val existingHarness = TestHarness()
+        existingHarness.profileDao.profile.value = UserProfile(
+            name = "Анна",
+            age = 29,
+            weightKg = 61.0,
+        ).toEntity()
+        assertTrue(
+            existingHarness.repo.completeOnboarding(
+                OnboardingDraft(
+                    currentStep = OnboardingStepId.SUMMARY,
+                    goal = TrainingGoal.GENERAL_FITNESS,
+                    experience = TrainingExperience.INTERMEDIATE,
+                    ageYears = 10, // out-of-range
+                    weightKg = 300.0, // out-of-range
+                    location = TrainingLocation.HOME,
+                ),
+            ).isSuccess,
+        )
+        val updatedProfile = existingHarness.profileDao.profile.value
+        assertNotNull(updatedProfile)
+        assertEquals(29, updatedProfile!!.age)
+        assertEquals(61.0, updatedProfile.weightKg, 0.001)
+    }
+
+    @Test
+    fun `saveDraft and completeOnboarding drop out-of-range age and weight on fresh profile`() = runTest {
+        val h = TestHarness()
+        val outOfRangeDraft = OnboardingDraft(
+            currentStep = OnboardingStepId.WEIGHT,
+            goal = TrainingGoal.STRENGTH,
+            experience = TrainingExperience.BEGINNER,
+            ageYears = 95,
+            weightKg = 25.0,
+            location = TrainingLocation.HOME,
+        )
+        assertTrue(h.repo.saveDraft(outOfRangeDraft).isSuccess)
+        val restored = h.repo.launchState.first() as OnboardingLaunchState.Required
+        assertNull(restored.draft.ageYears)
+        assertNull(restored.draft.weightKg)
+
+        assertTrue(h.repo.completeOnboarding(outOfRangeDraft).isSuccess)
+        val profile = h.profileDao.profile.value
+        assertNotNull(profile)
+        assertEquals(0, profile!!.age)
+        assertEquals(0.0, profile.weightKg, 0.001)
+    }
 }

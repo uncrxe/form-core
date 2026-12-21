@@ -81,7 +81,7 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun `full 8-step walkthrough, skip clearing, and completion work end-to-end`() = runTest {
+    fun `full 10-step walkthrough, skip clearing, and completion work end-to-end`() = runTest {
         val repo = FakeOnboardingRepository()
         val savedState = SavedStateHandle()
         val vm = OnboardingViewModel(repo, savedState)
@@ -105,7 +105,19 @@ class OnboardingViewModelTest {
         vm.onSelectExperience(TrainingExperience.INTERMEDIATE)
         vm.onNextStep()
         runCurrent()
+        assertEquals(OnboardingStepId.AGE, vm.uiState.value.currentStep)
+        assertTrue(vm.uiState.value.isOptionalStep)
+        vm.onAgeInputChange("25")
+        vm.onSkipStep()
+        runCurrent()
+        assertEquals(OnboardingStepId.WEIGHT, vm.uiState.value.currentStep)
+        assertNull(vm.uiState.value.ageYears)
+        assertTrue(vm.uiState.value.isOptionalStep)
+        vm.onWeightInputChange("75")
+        vm.onSkipStep()
+        runCurrent()
         assertEquals(OnboardingStepId.LOCATION, vm.uiState.value.currentStep)
+        assertNull(vm.uiState.value.weightKg)
 
         // Select GYM + gym-only equipment, then go back and switch to OUTDOOR
         vm.onSelectLocation(TrainingLocation.GYM)
@@ -150,6 +162,8 @@ class OnboardingViewModelTest {
         val summary = vm.uiState.value.summaryItems.associate { it.label to it.value }
         assertEquals("Сила", summary["Основная цель"])
         assertEquals("Продолжающий", summary["Опыт"])
+        assertEquals(OnboardingEngine.UNSET_LABEL_RU, summary["Возраст"])
+        assertEquals(OnboardingEngine.UNSET_LABEL_RU, summary["Вес тела"])
         assertEquals("Улица", summary["Формат / место"])
         assertEquals(OnboardingEngine.UNSET_LABEL_RU, summary["Оборудование"])
         assertEquals(OnboardingEngine.UNSET_LABEL_RU, summary["Тренировок в неделю"])
@@ -159,9 +173,81 @@ class OnboardingViewModelTest {
         runCurrent()
         assertNotNull(repo.lastCompletedDraft)
         assertEquals(TrainingGoal.STRENGTH, repo.lastCompletedDraft!!.goal)
+        assertNull(repo.lastCompletedDraft!!.ageYears)
+        assertNull(repo.lastCompletedDraft!!.weightKg)
         assertTrue(repo.lastCompletedDraft!!.selectedEquipment.isEmpty())
         assertNull(repo.lastCompletedDraft!!.workoutsPerWeek)
         assertEquals(setOf(SportType.RUNNING), repo.lastCompletedDraft!!.additionalSports)
+    }
+
+    @Test
+    fun `age and weight steps validate ranges, display minor notice under 18, and persist valid values`() = runTest {
+        val repo = FakeOnboardingRepository()
+        val vm = OnboardingViewModel(repo, SavedStateHandle())
+        runCurrent()
+
+        vm.onStart()
+        vm.onSelectGoal(TrainingGoal.ENDURANCE)
+        vm.onNextStep()
+        vm.onSelectExperience(TrainingExperience.BEGINNER)
+        vm.onNextStep()
+        runCurrent()
+
+        assertEquals(OnboardingStepId.AGE, vm.uiState.value.currentStep)
+        vm.onAgeInputChange("13")
+        runCurrent()
+        assertFalse(vm.uiState.value.canProceed)
+        assertNull(vm.uiState.value.ageYears)
+        assertNotNull(vm.uiState.value.ageError)
+        assertFalse(vm.uiState.value.showMinorNotice)
+
+        vm.onAgeInputChange("17")
+        runCurrent()
+        assertTrue(vm.uiState.value.canProceed)
+        assertEquals(17, vm.uiState.value.ageYears)
+        assertNull(vm.uiState.value.ageError)
+        assertTrue(vm.uiState.value.showMinorNotice)
+
+        vm.onNextStep()
+        runCurrent()
+        assertEquals(OnboardingStepId.WEIGHT, vm.uiState.value.currentStep)
+
+        vm.onWeightInputChange("34")
+        runCurrent()
+        assertFalse(vm.uiState.value.canProceed)
+        assertNull(vm.uiState.value.weightKg)
+        assertNotNull(vm.uiState.value.weightError)
+
+        vm.onWeightInputChange("251")
+        runCurrent()
+        assertFalse(vm.uiState.value.canProceed)
+        assertNull(vm.uiState.value.weightKg)
+        assertNotNull(vm.uiState.value.weightError)
+
+        vm.onWeightInputChange("68,5")
+        runCurrent()
+        assertTrue(vm.uiState.value.canProceed)
+        assertEquals(68.5, vm.uiState.value.weightKg!!, 0.001)
+        assertNull(vm.uiState.value.weightError)
+
+        vm.onNextStep()
+        vm.onSelectLocation(TrainingLocation.HOME)
+        vm.onNextStep()
+        vm.onSkipStep()
+        vm.onSkipStep()
+        vm.onSkipStep()
+        runCurrent()
+        assertEquals(OnboardingStepId.SUMMARY, vm.uiState.value.currentStep)
+        assertTrue(vm.uiState.value.showMinorNotice)
+
+        val summary = vm.uiState.value.summaryItems.associate { it.label to it.value }
+        assertEquals("17 лет", summary["Возраст"])
+        assertEquals("68.5 кг", summary["Вес тела"])
+
+        vm.onCompleteOnboarding()
+        runCurrent()
+        assertEquals(17, repo.lastCompletedDraft!!.ageYears)
+        assertEquals(68.5, repo.lastCompletedDraft!!.weightKg!!, 0.001)
     }
 
     @Test
@@ -185,7 +271,9 @@ class OnboardingViewModelTest {
         assertEquals(TrainingExperience.BEGINNER, vm2.uiState.value.selectedExperience)
 
         // Advance to summary and simulate persistence failure then retry
-        vm2.onNextStep()
+        vm2.onNextStep() // -> AGE
+        vm2.onSkipStep() // -> WEIGHT
+        vm2.onSkipStep() // -> LOCATION
         vm2.onSelectLocation(TrainingLocation.HOME)
         vm2.onNextStep()
         vm2.onSkipStep()

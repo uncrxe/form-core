@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -108,6 +109,14 @@ fun EditProfileSheet(
         )
     }
 
+    val parsedAge = if (ageText.isBlank()) null else OnboardingEngine.parseAgeInput(ageText)
+    val parsedWeight = if (weightText.isBlank()) null else OnboardingEngine.parseWeightInput(weightText)
+    val isAgeValid = ageText.isBlank() || parsedAge != null
+    val isWeightValid = weightText.isBlank() || parsedWeight != null
+    val rawAgeInt = ageText.toIntOrNull()
+    val showMinorNotice = rawAgeInt != null && rawAgeInt in 1 until OnboardingEngine.MINOR_AGE_THRESHOLD
+    val colors = FormTheme.colors
+
     FormFloatingCard(
         onDismissRequest = onDismiss,
         maxHeightFraction = FormTokens.TIER_MEDIUM_MAX_FRACTION,
@@ -121,6 +130,8 @@ fun EditProfileSheet(
         },
         footer = {
             FormPrimaryMintButton(
+                enabled = isAgeValid && isWeightValid,
+                modifier = Modifier.testTag("edit_profile_save_btn"),
                 onClick = {
                     val normalizedGoal = OnboardingEngine.resolveTrainingGoal(goal)?.rawKey
                         ?: goal.trim().ifBlank { "general_fitness" }
@@ -129,9 +140,9 @@ fun EditProfileSheet(
                     onSave(
                         profile.copy(
                             name = name.trim(),
-                            age = ageText.toIntOrNull() ?: 0,
+                            age = parsedAge ?: 0,
                             heightCm = heightText.toIntOrNull() ?: 0,
-                            weightKg = weightText.toDoubleOrNull() ?: 0.0,
+                            weightKg = parsedWeight ?: 0.0,
                             fitnessGoal = normalizedGoal,
                             experienceLevel = normalizedLevel,
                         ),
@@ -171,10 +182,11 @@ fun EditProfileSheet(
                 FormSheetTextField(
                     label = "Возраст",
                     value = ageText,
-                    onValueChange = { ageText = it.filter { ch -> ch.isDigit() } },
+                    onValueChange = { ageText = it.filter { ch -> ch.isDigit() }.take(3) },
                     placeholder = "—",
                     keyboardType = KeyboardType.Number,
                     modifier = Modifier.weight(1f),
+                    inputModifier = Modifier.testTag("edit_profile_age_input"),
                 )
                 FormSheetTextField(
                     label = "Рост (см)",
@@ -193,6 +205,35 @@ fun EditProfileSheet(
                     placeholder = "—",
                     keyboardType = KeyboardType.Decimal,
                     modifier = Modifier.weight(1f),
+                    inputModifier = Modifier.testTag("edit_profile_weight_input"),
+                )
+            }
+
+            if (!isAgeValid) {
+                Text(
+                    text = "Возраст должен быть от ${OnboardingEngine.MIN_AGE_YEARS} до ${OnboardingEngine.MAX_AGE_YEARS} лет.",
+                    color = colors.danger,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    modifier = Modifier.testTag("edit_profile_age_error"),
+                )
+            }
+            if (!isWeightValid) {
+                Text(
+                    text = "Вес тела должен быть от ${OnboardingEngine.MIN_WEIGHT_KG.toInt()} до ${OnboardingEngine.MAX_WEIGHT_KG.toInt()} кг.",
+                    color = colors.danger,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    modifier = Modifier.testTag("edit_profile_weight_error"),
+                )
+            }
+            if (showMinorNotice) {
+                Text(
+                    text = OnboardingEngine.MINOR_NOTICE_RU,
+                    color = colors.textSecondary,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    modifier = Modifier.testTag("edit_profile_minor_notice"),
                 )
             }
 

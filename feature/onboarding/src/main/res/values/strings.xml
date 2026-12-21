@@ -14,6 +14,14 @@
     <string name="onboarding_experience_title">Какой у вас тренировочный опыт?</string>
     <string name="onboarding_experience_subtitle">Опыт влияет на объём нагрузки, частоту и стартовые рекомендации.</string>
 
+    <string name="onboarding_age_title">Сколько вам лет?</string>
+    <string name="onboarding_age_subtitle">Необязательный шаг (14–90 лет) — при желании пропустите, поле останется пустым.</string>
+
+    <string name="onboarding_weight_title">Какой у вас текущий вес тела?</string>
+    <string name="onboarding_weight_subtitle">Необязательный шаг (35–250 кг) — при желании пропустите, поле останется пустым.</string>
+
+    <string name="onboarding_minor_notice">Для возраста младше 18 лет коэффициенты восстановления для подростков не применяются, приложение не даёт медицинских рекомендаций.</string>
+
     <string name="onboarding_location_title">Где планируете тренироваться?</string>
     <string name="onboarding_location_subtitle">Мы отфильтруем список оборудования и подберём подходящие варианты упражнений.</string>
 

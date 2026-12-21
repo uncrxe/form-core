@@ -47,18 +47,28 @@ class OnboardingViewModel @Inject constructor(
     private var lastLaunchWasRequired: Boolean = restoredFromSavedState != null
 
     private val draftFlow = MutableStateFlow(restoredFromSavedState ?: OnboardingDraft())
+    private val ageInputFlow = MutableStateFlow(
+        OnboardingEngine.sanitizeAgeYears(draftFlow.value.ageYears)?.toString().orEmpty(),
+    )
+    private val weightInputFlow = MutableStateFlow(
+        OnboardingEngine.sanitizeWeightKg(draftFlow.value.weightKg)?.let(::formatWeightForInput).orEmpty(),
+    )
     private val isSubmittingFlow = MutableStateFlow(false)
     private val errorMessageFlow = MutableStateFlow<String?>(null)
     private val transitionForwardFlow = MutableStateFlow(true)
 
     val uiState: StateFlow<OnboardingUiState> = combine(
-        draftFlow,
+        combine(draftFlow, ageInputFlow, weightInputFlow) { draft, ageInput, weightInput ->
+            Triple(draft, ageInput, weightInput)
+        },
         isSubmittingFlow,
         errorMessageFlow,
         transitionForwardFlow,
-    ) { draft, isSubmitting, errorMessage, forward ->
+    ) { (draft, ageInput, weightInput), isSubmitting, errorMessage, forward ->
         OnboardingUiState.fromDraft(
             draft = draft,
+            ageInputText = ageInput,
+            weightInputText = weightInput,
             isSubmitting = isSubmitting,
             errorMessage = errorMessage,
             transitionForward = forward,
@@ -66,7 +76,11 @@ class OnboardingViewModel @Inject constructor(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
-        initialValue = OnboardingUiState.fromDraft(draftFlow.value),
+        initialValue = OnboardingUiState.fromDraft(
+            draft = draftFlow.value,
+            ageInputText = ageInputFlow.value,
+            weightInputText = weightInputFlow.value,
+        ),
     )
 
     init {
@@ -86,6 +100,12 @@ class OnboardingViewModel @Inject constructor(
                             lastLaunchWasRequired = true
                             if (!hasSavedStateDraft) {
                                 draftFlow.value = launchState.draft
+                                ageInputFlow.value = OnboardingEngine.sanitizeAgeYears(launchState.draft.ageYears)
+                                    ?.toString()
+                                    .orEmpty()
+                                weightInputFlow.value = OnboardingEngine.sanitizeWeightKg(launchState.draft.weightKg)
+                                    ?.let(::formatWeightForInput)
+                                    .orEmpty()
                                 savedStateHandle[SAVED_DRAFT_KEY] = json.encodeToString(launchState.draft)
                                 errorMessageFlow.value = null
                                 transitionForwardFlow.value = true
@@ -110,6 +130,20 @@ class OnboardingViewModel @Inject constructor(
 
     fun onSelectExperience(experience: TrainingExperience) {
         updateDraft(forward = true) { it.copy(experience = experience) }
+    }
+
+    fun onAgeInputChange(raw: String) {
+        val filtered = raw.filter { it.isDigit() }.take(3)
+        ageInputFlow.value = filtered
+        val parsed = OnboardingEngine.parseAgeInput(filtered)
+        updateDraft(forward = true) { it.copy(ageYears = parsed) }
+    }
+
+    fun onWeightInputChange(raw: String) {
+        val normalized = normalizeDecimalInput(raw)
+        weightInputFlow.value = normalized
+        val parsed = OnboardingEngine.parseWeightInput(normalized)
+        updateDraft(forward = true) { it.copy(weightKg = parsed) }
     }
 
     fun onSelectLocation(location: TrainingLocation) {
@@ -174,6 +208,20 @@ class OnboardingViewModel @Inject constructor(
         val next = OnboardingEngine.nextStep(current.currentStep) ?: return
         updateDraft(forward = true) { draft ->
             when (draft.currentStep) {
+                OnboardingStepId.AGE -> {
+                    ageInputFlow.value = ""
+                    draft.copy(
+                        ageYears = null,
+                        currentStep = next,
+                    )
+                }
+                OnboardingStepId.WEIGHT -> {
+                    weightInputFlow.value = ""
+                    draft.copy(
+                        weightKg = null,
+                        currentStep = next,
+                    )
+                }
                 OnboardingStepId.EQUIPMENT -> draft.copy(
                     selectedEquipment = emptySet(),
                     equipmentSelectionTouched = false,
@@ -248,5 +296,26 @@ class OnboardingViewModel @Inject constructor(
         } catch (_: IllegalArgumentException) {
             null
         }
+    }
+
+    private fun normalizeDecimalInput(raw: String): String {
+        val replaced = raw.replace(',', '.')
+        val sb = StringBuilder()
+        var hasDot = false
+        for (ch in replaced) {
+            when {
+                ch.isDigit() -> sb.append(ch)
+                ch == '.' && !hasDot -> {
+                    hasDot = true
+                    sb.append(ch)
+                }
+            }
+        }
+        return sb.toString().take(6)
+    }
+
+    private fun formatWeightForInput(weightKg: Double): String {
+        val rounded = kotlin.math.round(weightKg * 10.0) / 10.0
+        return if (rounded % 1.0 == 0.0) rounded.toInt().toString() else rounded.toString()
     }
 }

@@ -45,6 +45,13 @@ object OnboardingEngine {
     const val MIN_WORKOUTS_PER_WEEK = 2
     const val MAX_WORKOUTS_PER_WEEK = 6
     const val RECOMMENDED_GENERATOR_MAX_WORKOUTS_PER_WEEK = 5
+    const val MIN_AGE_YEARS = 14
+    const val MAX_AGE_YEARS = 90
+    const val MINOR_AGE_THRESHOLD = 18
+    const val MIN_WEIGHT_KG = 35.0
+    const val MAX_WEIGHT_KG = 250.0
+    const val MINOR_NOTICE_RU =
+        "Для возраста младше 18 лет коэффициенты восстановления для подростков не применяются, приложение не даёт медицинских рекомендаций."
 
     val WORKOUT_FREQUENCY_OPTIONS: List<Int> = (MIN_WORKOUTS_PER_WEEK..MAX_WORKOUTS_PER_WEEK).toList()
 
@@ -112,6 +119,8 @@ object OnboardingEngine {
         (stepIndex(step) + 1).toFloat() / totalSteps().toFloat()
 
     fun isOptionalStep(step: OnboardingStepId): Boolean = when (step) {
+        OnboardingStepId.AGE,
+        OnboardingStepId.WEIGHT,
         OnboardingStepId.EQUIPMENT,
         OnboardingStepId.WORKOUTS_PER_WEEK,
         OnboardingStepId.ADDITIONAL_SPORTS,
@@ -133,11 +142,34 @@ object OnboardingEngine {
         OnboardingStepId.WELCOME -> true
         OnboardingStepId.GOAL -> draft.goal != null
         OnboardingStepId.EXPERIENCE -> draft.experience != null
+        OnboardingStepId.AGE -> sanitizeAgeYears(draft.ageYears) != null
+        OnboardingStepId.WEIGHT -> sanitizeWeightKg(draft.weightKg) != null
         OnboardingStepId.LOCATION -> draft.location != null
         OnboardingStepId.EQUIPMENT -> draft.selectedEquipment.isNotEmpty()
         OnboardingStepId.WORKOUTS_PER_WEEK -> draft.workoutsPerWeek != null && draft.workoutsPerWeek in 1..7
         OnboardingStepId.ADDITIONAL_SPORTS -> draft.additionalSports.isNotEmpty() || draft.sportsSelectionTouched
         OnboardingStepId.SUMMARY -> true
+    }
+
+    fun sanitizeAgeYears(age: Int?): Int? =
+        age?.takeIf { it in MIN_AGE_YEARS..MAX_AGE_YEARS }
+
+    fun sanitizeWeightKg(weightKg: Double?): Double? =
+        weightKg?.takeIf { it.isFinite() && it in MIN_WEIGHT_KG..MAX_WEIGHT_KG }
+
+    fun isMinorAge(age: Int?): Boolean =
+        age != null && age in MIN_AGE_YEARS until MINOR_AGE_THRESHOLD
+
+    fun parseAgeInput(raw: String): Int? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        return sanitizeAgeYears(trimmed.toIntOrNull())
+    }
+
+    fun parseWeightInput(raw: String): Double? {
+        val normalized = raw.trim().replace(',', '.')
+        if (normalized.isEmpty()) return null
+        return sanitizeWeightKg(normalized.toDoubleOrNull())
     }
 
     fun resolveTrainingGoal(raw: String?): TrainingGoal? {
@@ -344,5 +376,29 @@ object OnboardingEngine {
         val clean = sanitizeAdditionalSports(sports.toSet())
         if (clean.isEmpty()) return UNSET_LABEL_RU
         return clean.joinToString(", ") { SportDefinitions.of(it).nameRu }
+    }
+
+    fun formatAgeRu(age: Int?): String {
+        val valid = sanitizeAgeYears(age) ?: return UNSET_LABEL_RU
+        val mod100 = valid % 100
+        val mod10 = valid % 10
+        val suffix = when {
+            mod100 in 11..14 -> "лет"
+            mod10 == 1 -> "год"
+            mod10 in 2..4 -> "года"
+            else -> "лет"
+        }
+        return "$valid $suffix"
+    }
+
+    fun formatWeightKgRu(weightKg: Double?): String {
+        val valid = sanitizeWeightKg(weightKg) ?: return UNSET_LABEL_RU
+        val rounded = kotlin.math.round(valid * 10.0) / 10.0
+        val text = if (rounded % 1.0 == 0.0) {
+            rounded.toInt().toString()
+        } else {
+            rounded.toString()
+        }
+        return "$text кг"
     }
 }

@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,6 +71,7 @@ import com.formcore.core.designsystem.AdditionalSportsSelector
 import com.formcore.core.designsystem.FormBrandLogo
 import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormPrimaryMintButton
+import com.formcore.core.designsystem.FormSheetTextField
 import com.formcore.core.designsystem.FormSurfaceCard
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.LocalAnimationMode
@@ -82,6 +84,7 @@ import com.formcore.core.designsystem.TrainingLocationSelector
 import com.formcore.core.designsystem.allowsFullMotion
 import com.formcore.core.designsystem.isOff
 import com.formcore.core.designsystem.miuixOverscroll
+import com.formcore.core.domain.OnboardingEngine
 import com.formcore.core.model.EquipmentCategory
 import com.formcore.core.model.OnboardingStepId
 import com.formcore.core.model.SportType
@@ -100,6 +103,8 @@ fun OnboardingRoute(
         onStart = viewModel::onStart,
         onSelectGoal = viewModel::onSelectGoal,
         onSelectExperience = viewModel::onSelectExperience,
+        onAgeInputChange = viewModel::onAgeInputChange,
+        onWeightInputChange = viewModel::onWeightInputChange,
         onSelectLocation = viewModel::onSelectLocation,
         onToggleEquipment = viewModel::onToggleEquipment,
         onSelectWorkoutsPerWeek = viewModel::onSelectWorkoutsPerWeek,
@@ -127,6 +132,8 @@ fun OnboardingScreen(
     onPreviousStep: () -> Unit,
     onCompleteOnboarding: () -> Unit,
     modifier: Modifier = Modifier,
+    onAgeInputChange: (String) -> Unit = {},
+    onWeightInputChange: (String) -> Unit = {},
 ) {
     val colors = FormTheme.colors
     val animationMode = LocalAnimationMode.current
@@ -216,6 +223,27 @@ fun OnboardingScreen(
                                     onSelectExperience = onSelectExperience,
                                 )
                             }
+                            OnboardingStepId.AGE -> QuestionStepContainer(
+                                title = stringResource(R.string.onboarding_age_title),
+                                subtitle = stringResource(R.string.onboarding_age_subtitle),
+                            ) {
+                                AgeStepContent(
+                                    ageInput = state.ageInput,
+                                    ageError = state.ageError,
+                                    showMinorNotice = state.showMinorNotice,
+                                    onAgeInputChange = onAgeInputChange,
+                                )
+                            }
+                            OnboardingStepId.WEIGHT -> QuestionStepContainer(
+                                title = stringResource(R.string.onboarding_weight_title),
+                                subtitle = stringResource(R.string.onboarding_weight_subtitle),
+                            ) {
+                                WeightStepContent(
+                                    weightInput = state.weightInput,
+                                    weightError = state.weightError,
+                                    onWeightInputChange = onWeightInputChange,
+                                )
+                            }
                             OnboardingStepId.LOCATION -> QuestionStepContainer(
                                 title = stringResource(R.string.onboarding_location_title),
                                 subtitle = stringResource(R.string.onboarding_location_subtitle),
@@ -255,7 +283,10 @@ fun OnboardingScreen(
                                     onToggleSport = onToggleAdditionalSport,
                                 )
                             }
-                            OnboardingStepId.SUMMARY -> SummaryStepContent(items = state.summaryItems)
+                            OnboardingStepId.SUMMARY -> SummaryStepContent(
+                                items = state.summaryItems,
+                                showMinorNotice = state.showMinorNotice,
+                            )
                         }
                     }
                 }
@@ -496,8 +527,111 @@ private fun QuestionStepContainer(
 }
 
 @Composable
+private fun AgeStepContent(
+    ageInput: String,
+    ageError: String?,
+    showMinorNotice: Boolean,
+    onAgeInputChange: (String) -> Unit,
+) {
+    val colors = FormTheme.colors
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        FormSurfaceCard {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FormSheetTextField(
+                    label = "Возраст (лет)",
+                    value = ageInput,
+                    onValueChange = onAgeInputChange,
+                    placeholder = "Например, 25",
+                    keyboardType = KeyboardType.Number,
+                    modifier = Modifier.fillMaxWidth(),
+                    inputModifier = Modifier.testTag("onboarding_age_input"),
+                )
+                if (ageError != null) {
+                    Text(
+                        text = ageError,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.danger,
+                        modifier = Modifier.testTag("onboarding_age_error"),
+                    )
+                } else {
+                    Text(
+                        text = "Допустимый диапазон: ${OnboardingEngine.MIN_AGE_YEARS}–${OnboardingEngine.MAX_AGE_YEARS} лет",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                    )
+                }
+            }
+        }
+
+        if (showMinorNotice) {
+            MinorDisclaimerNoticeCard()
+        }
+    }
+}
+
+@Composable
+private fun WeightStepContent(
+    weightInput: String,
+    weightError: String?,
+    onWeightInputChange: (String) -> Unit,
+) {
+    val colors = FormTheme.colors
+    FormSurfaceCard {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FormSheetTextField(
+                label = "Вес тела (кг)",
+                value = weightInput,
+                onValueChange = onWeightInputChange,
+                placeholder = "Например, 72",
+                keyboardType = KeyboardType.Decimal,
+                modifier = Modifier.fillMaxWidth(),
+                inputModifier = Modifier.testTag("onboarding_weight_input"),
+            )
+            if (weightError != null) {
+                Text(
+                    text = weightError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.danger,
+                    modifier = Modifier.testTag("onboarding_weight_error"),
+                )
+            } else {
+                Text(
+                    text = "Допустимый диапазон: ${OnboardingEngine.MIN_WEIGHT_KG.toInt()}–${OnboardingEngine.MAX_WEIGHT_KG.toInt()} кг",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MinorDisclaimerNoticeCard() {
+    val colors = FormTheme.colors
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("onboarding_minor_notice"),
+        shape = RoundedCornerShape(14.dp),
+        color = colors.surfaceElevated,
+        border = BorderStroke(1.dp, colors.borderElevated),
+    ) {
+        Text(
+            text = stringResource(R.string.onboarding_minor_notice),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textSecondary,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+        )
+    }
+}
+
+@Composable
 private fun SummaryStepContent(
     items: List<OnboardingSummaryItem>,
+    showMinorNotice: Boolean = false,
 ) {
     val colors = FormTheme.colors
     Column(
@@ -571,6 +705,10 @@ private fun SummaryStepContent(
                     }
                 }
             }
+        }
+
+        if (showMinorNotice) {
+            MinorDisclaimerNoticeCard()
         }
     }
 }

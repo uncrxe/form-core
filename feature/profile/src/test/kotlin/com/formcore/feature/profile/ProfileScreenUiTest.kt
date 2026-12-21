@@ -1,11 +1,14 @@
 package com.formcore.feature.profile
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.viewModelScope
 import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.domain.BackupInspectionSummary
@@ -25,6 +28,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -194,5 +198,54 @@ class ProfileScreenUiTest {
 
         assertNull(repo.flow.value.userProfile.avatarPath)
         composeRule.onNodeWithText("Фото профиля").assertDoesNotExist()
+    }
+
+    @Test
+    fun profileBioDisplaysAgeAndWeight_showsMinorNoticeBelow18_andEditSheetValidatesRange() {
+        val repo = FakeUiProfileRepository(
+            initial = ProfileWorkspaceSnapshot(
+                userProfile = UserProfile(
+                    name = "Алексей",
+                    age = 16,
+                    heightCm = 175,
+                    weightKg = 62.5,
+                    fitnessGoal = "strength",
+                    experienceLevel = "beginner",
+                ),
+            ),
+        )
+        val vm = createVm(repo)
+
+        composeRule.setContent {
+            FormTheme {
+                ProfileScreen(viewModel = vm)
+            }
+        }
+
+        composeRule.onNodeWithText("16").assertIsDisplayed()
+        composeRule.onNodeWithText("62.5").assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_minor_notice").assertIsDisplayed()
+
+        // Edit profile sheet shows same parameters and minor notice, validates range
+        composeRule.onNodeWithTag("profile_edit_card").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("edit_profile_minor_notice").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("edit_profile_age_input").performTextReplacement("95")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("edit_profile_age_error").assertIsDisplayed()
+        composeRule.onNodeWithTag("edit_profile_save_btn").assertIsNotEnabled()
+
+        composeRule.onNodeWithTag("edit_profile_age_input").performTextReplacement("20")
+        composeRule.onNodeWithTag("edit_profile_weight_input").performTextReplacement("70")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("edit_profile_minor_notice").assertDoesNotExist()
+        composeRule.onNodeWithTag("edit_profile_save_btn").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(20, repo.flow.value.userProfile.age)
+        assertEquals(70.0, repo.flow.value.userProfile.weightKg, 0.001)
+        composeRule.onNodeWithTag("profile_minor_notice").assertDoesNotExist()
+        composeRule.onNodeWithText("20").assertIsDisplayed()
     }
 }

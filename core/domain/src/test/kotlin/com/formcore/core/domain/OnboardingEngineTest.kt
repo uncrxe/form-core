@@ -97,13 +97,25 @@ class OnboardingEngineTest {
 
     @Test
     fun `canProceed and step navigation enforce mandatory vs optional steps`() {
-        assertEquals(8, OnboardingEngine.totalSteps())
+        assertEquals(10, OnboardingEngine.totalSteps())
+        assertEquals(OnboardingStepId.AGE, OnboardingEngine.nextStep(OnboardingStepId.EXPERIENCE))
+        assertEquals(OnboardingStepId.WEIGHT, OnboardingEngine.nextStep(OnboardingStepId.AGE))
+        assertEquals(OnboardingStepId.LOCATION, OnboardingEngine.nextStep(OnboardingStepId.WEIGHT))
+
         assertTrue(OnboardingEngine.canProceed(OnboardingStepId.WELCOME, OnboardingDraft()))
         assertFalse(OnboardingEngine.canProceed(OnboardingStepId.GOAL, OnboardingDraft()))
         assertTrue(OnboardingEngine.canProceed(OnboardingStepId.GOAL, OnboardingDraft(goal = TrainingGoal.STRENGTH)))
         assertFalse(OnboardingEngine.canProceed(OnboardingStepId.EXPERIENCE, OnboardingDraft()))
+        assertFalse(OnboardingEngine.canProceed(OnboardingStepId.AGE, OnboardingDraft()))
+        assertFalse(OnboardingEngine.canProceed(OnboardingStepId.AGE, OnboardingDraft(ageYears = 13)))
+        assertTrue(OnboardingEngine.canProceed(OnboardingStepId.AGE, OnboardingDraft(ageYears = 18)))
+        assertFalse(OnboardingEngine.canProceed(OnboardingStepId.WEIGHT, OnboardingDraft()))
+        assertFalse(OnboardingEngine.canProceed(OnboardingStepId.WEIGHT, OnboardingDraft(weightKg = 34.0)))
+        assertTrue(OnboardingEngine.canProceed(OnboardingStepId.WEIGHT, OnboardingDraft(weightKg = 70.0)))
         assertFalse(OnboardingEngine.canProceed(OnboardingStepId.LOCATION, OnboardingDraft()))
         assertFalse(OnboardingEngine.canProceed(OnboardingStepId.EQUIPMENT, OnboardingDraft()))
+        assertTrue(OnboardingEngine.isOptionalStep(OnboardingStepId.AGE))
+        assertTrue(OnboardingEngine.isOptionalStep(OnboardingStepId.WEIGHT))
         assertTrue(OnboardingEngine.isOptionalStep(OnboardingStepId.EQUIPMENT))
         assertTrue(OnboardingEngine.isOptionalStep(OnboardingStepId.WORKOUTS_PER_WEEK))
         assertTrue(OnboardingEngine.isOptionalStep(OnboardingStepId.ADDITIONAL_SPORTS))
@@ -200,5 +212,37 @@ class OnboardingEngineTest {
         assertTrue(program.workouts.all { it.exercises.isNotEmpty() })
         val catalogIds = UnifiedExerciseCatalog.getUnifiedCatalog().map { it.id }.toSet()
         assertTrue(program.workouts.flatMap { it.exercises }.all { it.exerciseId in catalogIds })
+    }
+
+    @Test
+    fun `age and weight parsing and sanitization enforce valid bounds and minor check`() {
+        assertNull(OnboardingEngine.parseAgeInput(""))
+        assertNull(OnboardingEngine.parseAgeInput("13"))
+        assertEquals(14, OnboardingEngine.parseAgeInput("14"))
+        assertEquals(17, OnboardingEngine.parseAgeInput("17"))
+        assertEquals(90, OnboardingEngine.parseAgeInput("90"))
+        assertNull(OnboardingEngine.parseAgeInput("91"))
+
+        assertTrue(OnboardingEngine.isMinorAge(14))
+        assertTrue(OnboardingEngine.isMinorAge(17))
+        assertFalse(OnboardingEngine.isMinorAge(18))
+        assertFalse(OnboardingEngine.isMinorAge(13))
+        assertFalse(OnboardingEngine.isMinorAge(null))
+
+        assertNull(OnboardingEngine.parseWeightInput(""))
+        assertNull(OnboardingEngine.parseWeightInput("34.9"))
+        assertEquals(35.0, OnboardingEngine.parseWeightInput("35")!!, 0.001)
+        assertEquals(72.5, OnboardingEngine.parseWeightInput("72,5")!!, 0.001)
+        assertEquals(250.0, OnboardingEngine.parseWeightInput("250")!!, 0.001)
+        assertNull(OnboardingEngine.parseWeightInput("250.1"))
+        assertNull(OnboardingEngine.sanitizeWeightKg(Double.NaN))
+
+        assertEquals(OnboardingEngine.UNSET_LABEL_RU, OnboardingEngine.formatAgeRu(null))
+        assertEquals("21 год", OnboardingEngine.formatAgeRu(21))
+        assertEquals("24 года", OnboardingEngine.formatAgeRu(24))
+        assertEquals("25 лет", OnboardingEngine.formatAgeRu(25))
+        assertEquals(OnboardingEngine.UNSET_LABEL_RU, OnboardingEngine.formatWeightKgRu(null))
+        assertEquals("75 кг", OnboardingEngine.formatWeightKgRu(75.0))
+        assertEquals("75.5 кг", OnboardingEngine.formatWeightKgRu(75.5))
     }
 }

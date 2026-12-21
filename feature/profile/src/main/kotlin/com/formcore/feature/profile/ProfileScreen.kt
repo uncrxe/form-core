@@ -477,6 +477,17 @@ fun ProfileScreen(
                             }
                         }
                     }
+
+                    if (state.userProfile.age in 1 until OnboardingEngine.MINOR_AGE_THRESHOLD) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = OnboardingEngine.MINOR_NOTICE_RU,
+                            color = colors.textSecondary,
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp,
+                            modifier = Modifier.testTag("profile_minor_notice"),
+                        )
+                    }
                 }
             }
 

@@ -374,6 +374,7 @@ fun FormSheetTextField(
     value: String,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
+    inputModifier: Modifier = Modifier,
     label: String? = null,
     placeholder: String = "",
     singleLine: Boolean = true,
@@ -424,7 +425,9 @@ fun FormSheetTextField(
                 unfocusedTextColor = colors.textPrimary,
                 cursorColor = colors.mintPrimary,
             ),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(inputModifier),
         )
     }
 }
