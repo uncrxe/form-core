@@ -19,16 +19,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheetDefaults
-import androidx.compose.material3.ModalBottomSheetProperties
-import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -344,22 +338,17 @@ fun FormFullScreenSheet(
 
 /**
  * Compatibility wrapper kept for existing callers/tests; renders inside the shared
- * [FormFloatingCard] instead of an edge-attached Material3 ModalBottomSheet.
+ * [FormFloatingCard].
  */
-@Suppress("UNUSED_PARAMETER")
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FormModalBottomSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     shape: Shape = RoundedCornerShape(FormTokens.sheetCornerRadius),
     containerColor: Color = FormTheme.colors.surfaceCard,
     contentColor: Color = FormTheme.colors.textPrimary,
-    dragHandle: (@Composable () -> Unit)? = {
-        BottomSheetDefaults.DragHandle(color = FormTheme.colors.borderElevated)
-    },
-    properties: ModalBottomSheetProperties = ModalBottomSheetDefaults.properties,
+    dismissOnBackPress: Boolean = true,
+    dismissOnClickOutside: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     FormFloatingCard(
@@ -368,13 +357,13 @@ fun FormModalBottomSheet(
         placement = FormFloatingCardPlacement.BOTTOM,
         maxWidth = FormTokens.sheetMaxWidth,
         maxHeightFraction = FORM_FLOATING_CARD_MAX_HEIGHT_FRACTION,
-        shape = RoundedCornerShape(FormTokens.sheetCornerRadius),
+        shape = shape,
         containerColor = containerColor,
         contentColor = contentColor,
-        dismissOnBackPress = properties.shouldDismissOnBackPress,
-        dismissOnClickOutside = properties.shouldDismissOnBackPress,
+        dismissOnBackPress = dismissOnBackPress,
+        dismissOnClickOutside = dismissOnClickOutside,
         enableSwipeToDismiss = true,
-        dragHandle = dragHandle,
+        dragHandle = { FormFloatingCardDragHandle() },
         header = null,
         footer = null,
         content = content,
