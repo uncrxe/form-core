@@ -796,6 +796,7 @@ private fun ActiveWorkoutPlayerOverlayContent(
                 soundEnabled = restTimerSoundEnabled,
                 onToggleSound = onToggleSound,
                 storageWarning = state.storageWarning,
+                equipmentList = state.equipmentList,
             )
         }
     }

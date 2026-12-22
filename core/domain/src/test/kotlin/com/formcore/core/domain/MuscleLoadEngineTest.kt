@@ -631,4 +631,93 @@ class MuscleLoadEngineTest {
         assertNull(MuscleLoadEngine.getEffectiveMuscleRecoveryTintArgb(MuscleGroup.CHEST_LOWER, stats))
         assertNull(MuscleLoadEngine.getEffectiveMuscleRecoveryTintArgb(MuscleGroup.BICEPS, stats))
     }
+
+    @Test
+    fun `recovery duration does not change when UI period changes`() {
+        val lightToday = WorkoutExercise(
+            id = "e_today",
+            exerciseId = "bench",
+            name = "Жим лёжа",
+            targetMuscle = MuscleGroup.CHEST_MID,
+            sets = listOf(ExerciseSet(setNumber = 1, weightKg = 80.0, reps = 10, completed = true)), // 800 kg
+        )
+        val heavyHistory = WorkoutExercise(
+            id = "e_old",
+            exerciseId = "bench",
+            name = "Жим лёжа",
+            targetMuscle = MuscleGroup.CHEST_MID,
+            sets = listOf(ExerciseSet(setNumber = 1, weightKg = 100.0, reps = 60, completed = true)), // 6000 kg
+        )
+        val sessions = listOf(
+            makeSession(id = "s_today", date = "2026-11-25", completedAt = nowMs - 3_600_000L, exercises = listOf(lightToday)),
+            makeSession(id = "s_old", date = "2026-10-15", completedAt = nowMs - 41L * 86_400_000L, exercises = listOf(heavyHistory)),
+        )
+
+        val stats7d = MuscleLoadEngine.calculateMuscleStats(
+            workoutSessions = sessions,
+            sportSessions = emptyList(),
+            userProfile = null,
+            period = MusclePeriod.DAYS_7,
+            today = today,
+            nowMs = nowMs,
+            zoneId = zone,
+        ).getValue(MuscleGroup.CHEST_MID)
+
+        val stats90d = MuscleLoadEngine.calculateMuscleStats(
+            workoutSessions = sessions,
+            sportSessions = emptyList(),
+            userProfile = null,
+            period = MusclePeriod.DAYS_90,
+            today = today,
+            nowMs = nowMs,
+            zoneId = zone,
+        ).getValue(MuscleGroup.CHEST_MID)
+
+        assertEquals(800, stats7d.weeklyTonnageKg)
+        assertEquals(6800, stats90d.weeklyTonnageKg)
+        assertEquals(stats7d.recoveryDurationMs, stats90d.recoveryDurationMs)
+        assertEquals(stats7d.remainingRecoveryMs, stats90d.remainingRecoveryMs)
+        assertEquals(stats7d.recoveryProgress, stats90d.recoveryProgress, 0.0001f)
+    }
+
+    @Test
+    fun `sport session honors explicit rpe over legacy intensity fallback`() {
+        val lowRpe = SportSession(
+            id = "sport_rpe_4",
+            sportType = SportType.BOXING,
+            title = "Лёгкая работа",
+            date = "2026-11-25",
+            plannedDurationMinutes = 60,
+            actualDurationMinutes = 60,
+            intensity = ActivityIntensity.HIGH,
+            rpe = 4,
+            status = SportSessionStatus.COMPLETED,
+            completedAt = nowMs - 1_000L,
+        )
+        val highRpe = lowRpe.copy(id = "sport_rpe_10", rpe = 10)
+
+        val lowStats = MuscleLoadEngine.calculateMuscleStats(
+            workoutSessions = emptyList(),
+            sportSessions = listOf(lowRpe),
+            userProfile = null,
+            period = MusclePeriod.DAYS_7,
+            today = today,
+            nowMs = nowMs,
+            zoneId = zone,
+        ).getValue(MuscleGroup.REAR_DELTS)
+
+        val highStats = MuscleLoadEngine.calculateMuscleStats(
+            workoutSessions = emptyList(),
+            sportSessions = listOf(highRpe),
+            userProfile = null,
+            period = MusclePeriod.DAYS_7,
+            today = today,
+            nowMs = nowMs,
+            zoneId = zone,
+        ).getValue(MuscleGroup.REAR_DELTS)
+
+        // rpe 4 -> 60 * 1.0 * 20 = 1200; rpe 10 -> 60 * 2.5 * 20 = 3000
+        assertEquals(1200, lowStats.weeklyTonnageKg)
+        assertEquals(3000, highStats.weeklyTonnageKg)
+    }
 }

@@ -44,6 +44,7 @@ data class FormBackupPayload(
     val programPlans: Map<String, ProgramEnginePlan> = emptyMap(),
     val activeDirection: ActiveDirection? = null,
     val anatomyResetTimeMs: Long? = null,
+    val onboardingCompleted: Boolean? = null,
 )
 
 @Serializable

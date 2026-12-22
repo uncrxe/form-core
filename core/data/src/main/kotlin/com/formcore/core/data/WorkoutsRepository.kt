@@ -84,6 +84,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Collections
 import java.util.UUID
+import java.util.logging.Level
+import java.util.logging.Logger
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.roundToInt
@@ -206,6 +208,7 @@ class DefaultWorkoutsRepository(
         restTimerAlertScheduler = restTimerAlertScheduler,
     )
 
+    private val logger = Logger.getLogger(DefaultWorkoutsRepository::class.java.name)
     private val persistenceScope = CoroutineScope(SupervisorJob() + persistenceDispatcher)
     private val persistenceChannel = Channel<PersistenceCommand>(Channel.UNLIMITED)
     private val closedDraftIds: MutableSet<String> = Collections.synchronizedSet(LinkedHashSet())
@@ -1273,6 +1276,8 @@ class DefaultWorkoutsRepository(
                         } else {
                             restTimerAlertScheduler.cancelRestTimer()
                         }
+                    }.onFailure { scheduleErr ->
+                        logger.log(Level.WARNING, "Failed to schedule or cancel rest timer alert", scheduleErr)
                     }
                     command.result?.complete(Unit)
                 } catch (t: Throwable) {
@@ -1435,8 +1440,14 @@ class DefaultWorkoutsRepository(
                                         }
                                     }
                                 }
-                            } catch (_: Throwable) {
-                                // Non-fatal: session completion already succeeded.
+                            } catch (t: Throwable) {
+                                logger.log(
+                                    Level.WARNING,
+                                    "Program auto-advance failed after completing session ${completedSession.id}",
+                                    t,
+                                )
+                                lastStorageWarning.value =
+                                    "Тренировка сохранена, но не удалось автоматически обновить неделю программы: ${t.message?.takeIf { it.isNotBlank() } ?: "внутренняя ошибка"}"
                             }
                         }
                         reminderCoordinator.syncScheduledReminders()

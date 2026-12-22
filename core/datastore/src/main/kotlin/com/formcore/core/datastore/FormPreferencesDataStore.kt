@@ -68,6 +68,7 @@ data class BackupPreferencesSnapshot(
     val anatomyResetTimeMs: Long? = null,
     val activeDraftJson: String? = null,
     val activeRestTimerJson: String? = null,
+    val onboardingCompleted: Boolean? = null,
 )
 
 interface ProfilePreferencesGateway {
@@ -119,6 +120,7 @@ class FormPreferencesDataStore @Inject constructor(
         val AUTO_REST_TIMER = booleanPreferencesKey("auto_rest_timer")
         val DEFAULT_REST_SECONDS = intPreferencesKey("default_rest_seconds")
         val VIBRATE_ON_TIMER_END = booleanPreferencesKey("vibrate_on_timer_end")
+        val SOUND_ON_TIMER_END = booleanPreferencesKey("sound_on_timer_end")
         val AUTO_ADVANCE_SET = booleanPreferencesKey("auto_advance_set")
         val COMPOUND_WEIGHT_STEP_KG = doublePreferencesKey("compound_weight_step_kg")
         val ISOLATION_WEIGHT_STEP_KG = doublePreferencesKey("isolation_weight_step_kg")
@@ -134,27 +136,9 @@ class FormPreferencesDataStore @Inject constructor(
         val ONBOARDING_DRAFT_JSON = stringPreferencesKey("onboarding_draft_json")
     }
 
-    override val settingsFlow: Flow<AppSettings> = context.formPreferencesDataStore.data.map { prefs ->
-        AppSettings(
-            theme = enumValueOrDefault(prefs[Keys.THEME], ThemeMode.DARK),
-            textSize = enumValueOrDefault(prefs[Keys.TEXT_SIZE], TextSizeMode.NORMAL),
-            accentColor = enumValueOrDefault(prefs[Keys.ACCENT_COLOR], AccentColorMode.EMERALD),
-            animationMode = enumValueOrDefault(prefs[Keys.ANIMATION_MODE], AnimationMode.FULL),
-            reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
-            refreshRateHz = (prefs[Keys.REFRESH_RATE_HZ] ?: 0).coerceAtLeast(0),
-            notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
-            workoutReminders = prefs[Keys.WORKOUT_REMINDERS] ?: true,
-            scheduledActivityReminders = prefs[Keys.SCHEDULED_ACTIVITY_REMINDERS] ?: true,
-            reminderTime = prefs[Keys.REMINDER_TIME] ?: "18:00",
-            weightUnit = enumValueOrDefault(prefs[Keys.WEIGHT_UNIT], WeightUnit.KG),
-            autoRestTimer = prefs[Keys.AUTO_REST_TIMER] ?: true,
-            defaultRestSeconds = prefs[Keys.DEFAULT_REST_SECONDS] ?: 90,
-            vibrateOnTimerEnd = prefs[Keys.VIBRATE_ON_TIMER_END] ?: true,
-            autoAdvanceSet = prefs[Keys.AUTO_ADVANCE_SET] ?: true,
-            compoundWeightStepKg = (prefs[Keys.COMPOUND_WEIGHT_STEP_KG] ?: 2.5).coerceIn(0.5, 10.0),
-            isolationWeightStepKg = (prefs[Keys.ISOLATION_WEIGHT_STEP_KG] ?: 1.25).coerceIn(0.25, 5.0),
-        )
-    }.distinctUntilChanged()
+    override val settingsFlow: Flow<AppSettings> = context.formPreferencesDataStore.data
+        .map { prefs -> readSettings(prefs) }
+        .distinctUntilChanged()
 
     override val activeDirectionFlow: Flow<ActiveDirection?> = context.formPreferencesDataStore.data
         .map { it[Keys.ACTIVE_DIRECTION] }
@@ -208,43 +192,9 @@ class FormPreferencesDataStore @Inject constructor(
 
     override suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {
         context.formPreferencesDataStore.edit { prefs ->
-            val current = AppSettings(
-                theme = enumValueOrDefault(prefs[Keys.THEME], ThemeMode.DARK),
-                textSize = enumValueOrDefault(prefs[Keys.TEXT_SIZE], TextSizeMode.NORMAL),
-                accentColor = enumValueOrDefault(prefs[Keys.ACCENT_COLOR], AccentColorMode.EMERALD),
-                animationMode = enumValueOrDefault(prefs[Keys.ANIMATION_MODE], AnimationMode.FULL),
-                reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
-                refreshRateHz = (prefs[Keys.REFRESH_RATE_HZ] ?: 0).coerceAtLeast(0),
-                notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
-                workoutReminders = prefs[Keys.WORKOUT_REMINDERS] ?: true,
-                scheduledActivityReminders = prefs[Keys.SCHEDULED_ACTIVITY_REMINDERS] ?: true,
-                reminderTime = prefs[Keys.REMINDER_TIME] ?: "18:00",
-                weightUnit = enumValueOrDefault(prefs[Keys.WEIGHT_UNIT], WeightUnit.KG),
-                autoRestTimer = prefs[Keys.AUTO_REST_TIMER] ?: true,
-                defaultRestSeconds = prefs[Keys.DEFAULT_REST_SECONDS] ?: 90,
-                vibrateOnTimerEnd = prefs[Keys.VIBRATE_ON_TIMER_END] ?: true,
-                autoAdvanceSet = prefs[Keys.AUTO_ADVANCE_SET] ?: true,
-                compoundWeightStepKg = (prefs[Keys.COMPOUND_WEIGHT_STEP_KG] ?: 2.5).coerceIn(0.5, 10.0),
-                isolationWeightStepKg = (prefs[Keys.ISOLATION_WEIGHT_STEP_KG] ?: 1.25).coerceIn(0.25, 5.0),
-            )
+            val current = readSettings(prefs)
             val updated = transform(current)
-            prefs[Keys.THEME] = updated.theme.name
-            prefs[Keys.TEXT_SIZE] = updated.textSize.name
-            prefs[Keys.ACCENT_COLOR] = updated.accentColor.name
-            prefs[Keys.ANIMATION_MODE] = updated.animationMode.name
-            prefs[Keys.REDUCED_MOTION] = updated.reducedMotion
-            prefs[Keys.REFRESH_RATE_HZ] = updated.refreshRateHz.coerceAtLeast(0)
-            prefs[Keys.NOTIFICATIONS_ENABLED] = updated.notificationsEnabled
-            prefs[Keys.WORKOUT_REMINDERS] = updated.workoutReminders
-            prefs[Keys.SCHEDULED_ACTIVITY_REMINDERS] = updated.scheduledActivityReminders
-            prefs[Keys.REMINDER_TIME] = updated.reminderTime
-            prefs[Keys.WEIGHT_UNIT] = updated.weightUnit.name
-            prefs[Keys.AUTO_REST_TIMER] = updated.autoRestTimer
-            prefs[Keys.DEFAULT_REST_SECONDS] = updated.defaultRestSeconds
-            prefs[Keys.VIBRATE_ON_TIMER_END] = updated.vibrateOnTimerEnd
-            prefs[Keys.AUTO_ADVANCE_SET] = updated.autoAdvanceSet
-            prefs[Keys.COMPOUND_WEIGHT_STEP_KG] = updated.compoundWeightStepKg.coerceIn(0.5, 10.0)
-            prefs[Keys.ISOLATION_WEIGHT_STEP_KG] = updated.isolationWeightStepKg.coerceIn(0.25, 5.0)
+            writeSettings(prefs, updated)
         }
     }
 
@@ -263,25 +213,7 @@ class FormPreferencesDataStore @Inject constructor(
                 null
             }
         }
-        val settings = AppSettings(
-            theme = enumValueOrDefault(prefs[Keys.THEME], ThemeMode.DARK),
-            textSize = enumValueOrDefault(prefs[Keys.TEXT_SIZE], TextSizeMode.NORMAL),
-            accentColor = enumValueOrDefault(prefs[Keys.ACCENT_COLOR], AccentColorMode.EMERALD),
-            animationMode = enumValueOrDefault(prefs[Keys.ANIMATION_MODE], AnimationMode.FULL),
-            reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
-            refreshRateHz = (prefs[Keys.REFRESH_RATE_HZ] ?: 0).coerceAtLeast(0),
-            notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
-            workoutReminders = prefs[Keys.WORKOUT_REMINDERS] ?: true,
-            scheduledActivityReminders = prefs[Keys.SCHEDULED_ACTIVITY_REMINDERS] ?: true,
-            reminderTime = prefs[Keys.REMINDER_TIME] ?: "18:00",
-            weightUnit = enumValueOrDefault(prefs[Keys.WEIGHT_UNIT], WeightUnit.KG),
-            autoRestTimer = prefs[Keys.AUTO_REST_TIMER] ?: true,
-            defaultRestSeconds = prefs[Keys.DEFAULT_REST_SECONDS] ?: 90,
-            vibrateOnTimerEnd = prefs[Keys.VIBRATE_ON_TIMER_END] ?: true,
-            autoAdvanceSet = prefs[Keys.AUTO_ADVANCE_SET] ?: true,
-            compoundWeightStepKg = (prefs[Keys.COMPOUND_WEIGHT_STEP_KG] ?: 2.5).coerceIn(0.5, 10.0),
-            isolationWeightStepKg = (prefs[Keys.ISOLATION_WEIGHT_STEP_KG] ?: 1.25).coerceIn(0.25, 5.0),
-        )
+        val settings = readSettings(prefs)
         return BackupPreferencesSnapshot(
             settings = settings,
             programPlans = decodeProgramPlans(prefs[Keys.PROGRAM_ENGINE_PLANS_JSON]),
@@ -289,30 +221,15 @@ class FormPreferencesDataStore @Inject constructor(
             anatomyResetTimeMs = prefs[Keys.ANATOMY_RESET_TIME_MS],
             activeDraftJson = prefs[Keys.ACTIVE_WORKOUT_DRAFT_JSON],
             activeRestTimerJson = prefs[Keys.ACTIVE_REST_TIMER_JSON],
+            onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED],
         )
     }
 
     override suspend fun restorePreferencesFromBackup(snapshot: BackupPreferencesSnapshot) {
         context.formPreferencesDataStore.edit { prefs ->
+            val previousOnboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED]
             prefs.clear()
-            val s = snapshot.settings
-            prefs[Keys.THEME] = s.theme.name
-            prefs[Keys.TEXT_SIZE] = s.textSize.name
-            prefs[Keys.ACCENT_COLOR] = s.accentColor.name
-            prefs[Keys.ANIMATION_MODE] = s.animationMode.name
-            prefs[Keys.REDUCED_MOTION] = s.reducedMotion
-            prefs[Keys.REFRESH_RATE_HZ] = s.refreshRateHz.coerceAtLeast(0)
-            prefs[Keys.NOTIFICATIONS_ENABLED] = s.notificationsEnabled
-            prefs[Keys.WORKOUT_REMINDERS] = s.workoutReminders
-            prefs[Keys.SCHEDULED_ACTIVITY_REMINDERS] = s.scheduledActivityReminders
-            prefs[Keys.REMINDER_TIME] = s.reminderTime
-            prefs[Keys.WEIGHT_UNIT] = s.weightUnit.name
-            prefs[Keys.AUTO_REST_TIMER] = s.autoRestTimer
-            prefs[Keys.DEFAULT_REST_SECONDS] = s.defaultRestSeconds
-            prefs[Keys.VIBRATE_ON_TIMER_END] = s.vibrateOnTimerEnd
-            prefs[Keys.AUTO_ADVANCE_SET] = s.autoAdvanceSet
-            prefs[Keys.COMPOUND_WEIGHT_STEP_KG] = s.compoundWeightStepKg.coerceIn(0.5, 10.0)
-            prefs[Keys.ISOLATION_WEIGHT_STEP_KG] = s.isolationWeightStepKg.coerceIn(0.25, 5.0)
+            writeSettings(prefs, snapshot.settings)
             snapshot.activeDirection?.let { prefs[Keys.ACTIVE_DIRECTION] = it.name }
             snapshot.anatomyResetTimeMs?.let { prefs[Keys.ANATOMY_RESET_TIME_MS] = it }
             if (snapshot.programPlans.isNotEmpty()) {
@@ -324,8 +241,54 @@ class FormPreferencesDataStore @Inject constructor(
             snapshot.activeRestTimerJson?.takeIf { it.isNotBlank() }?.let {
                 prefs[Keys.ACTIVE_REST_TIMER_JSON] = it
             }
+            val restoredOnboardingCompleted = snapshot.onboardingCompleted ?: previousOnboardingCompleted
+            if (restoredOnboardingCompleted != null) {
+                prefs[Keys.ONBOARDING_COMPLETED] = restoredOnboardingCompleted
+            }
             prefs[Keys.LEGACY_MIGRATION_DONE] = true
         }
+    }
+
+    private fun readSettings(prefs: Preferences): AppSettings = AppSettings(
+        theme = enumValueOrDefault(prefs[Keys.THEME], ThemeMode.DARK),
+        textSize = enumValueOrDefault(prefs[Keys.TEXT_SIZE], TextSizeMode.NORMAL),
+        accentColor = enumValueOrDefault(prefs[Keys.ACCENT_COLOR], AccentColorMode.EMERALD),
+        animationMode = enumValueOrDefault(prefs[Keys.ANIMATION_MODE], AnimationMode.FULL),
+        reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
+        refreshRateHz = (prefs[Keys.REFRESH_RATE_HZ] ?: 0).coerceAtLeast(0),
+        notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
+        workoutReminders = prefs[Keys.WORKOUT_REMINDERS] ?: true,
+        scheduledActivityReminders = prefs[Keys.SCHEDULED_ACTIVITY_REMINDERS] ?: true,
+        reminderTime = prefs[Keys.REMINDER_TIME] ?: "18:00",
+        weightUnit = enumValueOrDefault(prefs[Keys.WEIGHT_UNIT], WeightUnit.KG),
+        autoRestTimer = prefs[Keys.AUTO_REST_TIMER] ?: true,
+        defaultRestSeconds = prefs[Keys.DEFAULT_REST_SECONDS] ?: 90,
+        vibrateOnTimerEnd = prefs[Keys.VIBRATE_ON_TIMER_END] ?: true,
+        soundOnTimerEnd = prefs[Keys.SOUND_ON_TIMER_END] ?: true,
+        autoAdvanceSet = prefs[Keys.AUTO_ADVANCE_SET] ?: true,
+        compoundWeightStepKg = (prefs[Keys.COMPOUND_WEIGHT_STEP_KG] ?: 2.5).coerceIn(0.5, 10.0),
+        isolationWeightStepKg = (prefs[Keys.ISOLATION_WEIGHT_STEP_KG] ?: 1.25).coerceIn(0.25, 5.0),
+    )
+
+    private fun writeSettings(prefs: androidx.datastore.preferences.core.MutablePreferences, settings: AppSettings) {
+        prefs[Keys.THEME] = settings.theme.name
+        prefs[Keys.TEXT_SIZE] = settings.textSize.name
+        prefs[Keys.ACCENT_COLOR] = settings.accentColor.name
+        prefs[Keys.ANIMATION_MODE] = settings.animationMode.name
+        prefs[Keys.REDUCED_MOTION] = settings.reducedMotion
+        prefs[Keys.REFRESH_RATE_HZ] = settings.refreshRateHz.coerceAtLeast(0)
+        prefs[Keys.NOTIFICATIONS_ENABLED] = settings.notificationsEnabled
+        prefs[Keys.WORKOUT_REMINDERS] = settings.workoutReminders
+        prefs[Keys.SCHEDULED_ACTIVITY_REMINDERS] = settings.scheduledActivityReminders
+        prefs[Keys.REMINDER_TIME] = settings.reminderTime
+        prefs[Keys.WEIGHT_UNIT] = settings.weightUnit.name
+        prefs[Keys.AUTO_REST_TIMER] = settings.autoRestTimer
+        prefs[Keys.DEFAULT_REST_SECONDS] = settings.defaultRestSeconds
+        prefs[Keys.VIBRATE_ON_TIMER_END] = settings.vibrateOnTimerEnd
+        prefs[Keys.SOUND_ON_TIMER_END] = settings.soundOnTimerEnd
+        prefs[Keys.AUTO_ADVANCE_SET] = settings.autoAdvanceSet
+        prefs[Keys.COMPOUND_WEIGHT_STEP_KG] = settings.compoundWeightStepKg.coerceIn(0.5, 10.0)
+        prefs[Keys.ISOLATION_WEIGHT_STEP_KG] = settings.isolationWeightStepKg.coerceIn(0.25, 5.0)
     }
 
     override suspend fun setActiveDirection(direction: ActiveDirection?) {

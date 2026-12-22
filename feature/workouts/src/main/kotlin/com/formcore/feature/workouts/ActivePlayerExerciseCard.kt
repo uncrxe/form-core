@@ -72,6 +72,7 @@ internal fun ActiveWorkoutExerciseCard(
     totalExercises: Int,
     catalogMatch: ExerciseLibraryItem?,
     customExercises: List<ExerciseLibraryItem>,
+    equipmentList: List<com.formcore.core.model.EquipmentItem> = emptyList(),
     appSettings: AppSettings,
     invalidSetIndex: Int?,
     canRemoveExercise: Boolean,
@@ -128,7 +129,7 @@ internal fun ActiveWorkoutExerciseCard(
         ProgressionEngine.resolveWeightStepKg(
             category = category,
             requiredEquipment = exercise.requiredEquipment,
-            equipmentList = emptyList(),
+            equipmentList = equipmentList,
             compoundStepKg = appSettings.compoundWeightStepKg,
             isolationStepKg = appSettings.isolationWeightStepKg,
         ).takeIf { it > 0.0 } ?: appSettings.compoundWeightStepKg

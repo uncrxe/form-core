@@ -385,4 +385,47 @@ class StatisticsEngineTest {
         )
         assertEquals(listOf("sport_sp2", "strength_w2", "sport_sp1", "strength_w1"), byDuration.map { it.id })
     }
+
+    @Test
+    fun `exercise progression does not merge distinct custom exercises sharing substring`() {
+        val shortName = WorkoutSession(
+            id = "s_short",
+            name = "Day 1",
+            date = "2026-11-20",
+            startTime = "10:00",
+            durationMinutes = 40,
+            status = WorkoutSessionStatus.COMPLETED,
+            exercises = listOf(
+                WorkoutExercise(
+                    id = "ex_1",
+                    exerciseId = "custom_press_flat",
+                    name = "Custom Press",
+                    targetMuscle = MuscleGroup.CHEST_MID,
+                    sets = listOf(ExerciseSet(setNumber = 1, weightKg = 60.0, reps = 10, completed = true)),
+                ),
+            ),
+        )
+        val longerName = shortName.copy(
+            id = "s_long",
+            date = "2026-11-24",
+            exercises = listOf(
+                WorkoutExercise(
+                    id = "ex_2",
+                    exerciseId = "custom_press_incline_machine",
+                    name = "Custom Press Incline Machine",
+                    targetMuscle = MuscleGroup.CHEST_UPPER,
+                    sets = listOf(ExerciseSet(setNumber = 1, weightKg = 90.0, reps = 10, completed = true)),
+                ),
+            ),
+        )
+
+        val points = StatisticsEngine.getExerciseProgression(
+            exerciseName = "Custom Press",
+            workoutSessions = listOf(shortName, longerName),
+            userProfile = null,
+        )
+
+        assertEquals(1, points.size)
+        assertEquals("s_short", points.single().sessionId)
+    }
 }

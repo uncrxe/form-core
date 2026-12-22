@@ -536,6 +536,7 @@ object MuscleLoadEngine {
             var strengthHits = 0
             var totalSets = 0
             var latestLoadTimestampMs: Long? = null
+            var latestLoadEffectiveKg = 0.0
             val distinctExercises = LinkedHashSet<String>()
             val historyWithTs = mutableListOf<Pair<Long, MuscleLoadHistoryItem>>()
 
@@ -584,6 +585,7 @@ object MuscleLoadEngine {
                     ) ?: 0L
                     if (sessionTs > 0L && (latestLoadTimestampMs == null || sessionTs > latestLoadTimestampMs)) {
                         latestLoadTimestampMs = sessionTs
+                        latestLoadEffectiveKg = sessionMuscleVol
                     }
                     historyWithTs.add(
                         sessionTs to MuscleLoadHistoryItem(
@@ -610,14 +612,18 @@ object MuscleLoadEngine {
                     sportHits++
                     val rawDuration = sp.actualDurationMinutes ?: sp.plannedDurationMinutes
                     val duration = if (rawDuration > 0) rawDuration else 45
-                    val intensityMult = when (sp.intensity.name) {
-                        "HIGH" -> 2.2
-                        "MEDIUM" -> 1.5
-                        else -> 1.0
-                    }
+                    val intensityMult = sp.rpe
+                        ?.takeIf { it in 1..10 }
+                        ?.let { rpe -> rpe / 4.0 }
+                        ?: when (sp.intensity.name) {
+                            "HIGH" -> 2.2
+                            "MEDIUM" -> 1.5
+                            else -> 1.0
+                        }
                     val weight = if (isPrimary) 1.0 else 0.5
                     val points = duration * intensityMult * weight
                     sportLoadPoints += points
+                    val sportEffectiveKg = points * 20.0
                     val sportTs = resolveSessionTimestampMs(
                         completedAt = sp.completedAt,
                         occurredAtEpochMs = sp.occurredAtEpochMs,
@@ -631,11 +637,12 @@ object MuscleLoadEngine {
                     ) ?: 0L
                     if (sportTs > 0L && (latestLoadTimestampMs == null || sportTs > latestLoadTimestampMs)) {
                         latestLoadTimestampMs = sportTs
+                        latestLoadEffectiveKg = sportEffectiveKg
                     }
                     historyWithTs.add(
                         sportTs to MuscleLoadHistoryItem(
                             date = sp.date,
-                            volumeKg = (points * 20.0).roundToInt(),
+                            volumeKg = sportEffectiveKg.roundToInt(),
                             sets = 1,
                             exerciseName = sp.title.ifBlank { spDef.nameRu },
                         ),
@@ -676,10 +683,15 @@ object MuscleLoadEngine {
                 finalHits = totalHits
 
                 val baseHours = def.recoveryHours
+                val recoveryBasisKg = if (latestLoadEffectiveKg > 0.0) {
+                    latestLoadEffectiveKg.roundToInt()
+                } else {
+                    totalEffectiveKg
+                }
                 val volumeMultiplier = when {
-                    totalEffectiveKg > 6000 -> 1.25
-                    totalEffectiveKg > 3000 -> 1.1
-                    totalEffectiveKg < 1200 -> 0.75
+                    recoveryBasisKg > 6000 -> 1.25
+                    recoveryBasisKg > 3000 -> 1.1
+                    recoveryBasisKg < 1200 -> 0.75
                     else -> 1.0
                 }
                 val totalNeededHours = if (baseHours > 0) {

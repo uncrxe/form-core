@@ -402,6 +402,7 @@ class DefaultProfileRepository @Inject constructor(
             programPlans = prefsSnapshot.programPlans,
             activeDirection = prefsSnapshot.activeDirection,
             anatomyResetTimeMs = prefsSnapshot.anatomyResetTimeMs,
+            onboardingCompleted = prefsSnapshot.onboardingCompleted,
         )
         return payload to prefsSnapshot
     }
@@ -531,6 +532,7 @@ class DefaultProfileRepository @Inject constructor(
                 anatomyResetTimeMs = payload.anatomyResetTimeMs,
                 activeDraftJson = draftJsonStr,
                 activeRestTimerJson = restTimerJsonStr,
+                onboardingCompleted = payload.onboardingCompleted,
             )
 
             // Capture physical + logical safety snapshot BEFORE touching Room or DataStore

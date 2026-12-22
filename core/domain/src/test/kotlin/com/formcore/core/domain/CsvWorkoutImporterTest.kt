@@ -158,4 +158,66 @@ class CsvWorkoutImporterTest {
         assertEquals(4.54, CsvWorkoutImporter.convertLbsToKg(10.0), 0.0)
         assertEquals(10.01, CsvWorkoutImporter.roundWeightKg(10.005), 0.0)
     }
+
+    @Test
+    fun `interleaved superset rows produce unique setIds across exercises`() {
+        val csv = """
+            title,start_time,end_time,description,exercise_title,superset_id,exercise_notes,set_index,set_type,weight_kg,reps,distance_km,duration_seconds,rpe
+            Upper,"14 Feb 2025, 09:00","14 Feb 2025, 09:50",,Custom Alpha,1,,0,normal,50,10,,,
+            Upper,"14 Feb 2025, 09:00","14 Feb 2025, 09:50",,Custom Beta,1,,0,normal,40,12,,,
+            Upper,"14 Feb 2025, 09:00","14 Feb 2025, 09:50",,Custom Alpha,1,,1,normal,50,10,,,
+            Upper,"14 Feb 2025, 09:00","14 Feb 2025, 09:50",,Custom Beta,1,,1,normal,40,12,,,
+        """.trimIndent()
+
+        val plan = CsvWorkoutImporter.buildImportPlan(
+            rawCsv = csv,
+            existingSessions = emptyList(),
+            existingCustomExercises = emptyList(),
+            zoneId = zone,
+        ).getOrThrow()
+
+        val session = plan.sessionsToInsert.single()
+        val allSetIds = session.exercises.flatMap { ex -> ex.sets.mapNotNull { it.setId } }
+        assertEquals(4, allSetIds.size)
+        assertEquals(4, allSetIds.toSet().size)
+        assertEquals(50, session.durationMinutes)
+    }
+
+    @Test
+    fun `hevy end_time overrides per-set duration_seconds for workout duration`() {
+        val csv = """
+            title,start_time,end_time,description,exercise_title,superset_id,exercise_notes,set_index,set_type,weight_kg,reps,distance_km,duration_seconds,rpe
+            Core,"14 Feb 2025, 10:00","14 Feb 2025, 10:42",,Plank,,,0,normal,0,1,,60,
+        """.trimIndent()
+
+        val plan = CsvWorkoutImporter.buildImportPlan(
+            rawCsv = csv,
+            existingSessions = emptyList(),
+            existingCustomExercises = emptyList(),
+            zoneId = zone,
+        ).getOrThrow()
+
+        val session = plan.sessionsToInsert.single()
+        assertEquals(42, session.durationMinutes)
+    }
+
+    @Test
+    fun `offset ISO timestamp converts to target timezone`() {
+        val moscowZone = java.time.ZoneId.of("Europe/Moscow")
+        val csv = """
+            Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps
+            2025-02-14T18:30:00Z,Evening Session,45m,Custom Press,1,60,8
+        """.trimIndent()
+
+        val plan = CsvWorkoutImporter.buildImportPlan(
+            rawCsv = csv,
+            existingSessions = emptyList(),
+            existingCustomExercises = emptyList(),
+            zoneId = moscowZone,
+        ).getOrThrow()
+
+        val session = plan.sessionsToInsert.single()
+        assertEquals("2025-02-14", session.date)
+        assertEquals("21:30", session.startTime)
+    }
 }

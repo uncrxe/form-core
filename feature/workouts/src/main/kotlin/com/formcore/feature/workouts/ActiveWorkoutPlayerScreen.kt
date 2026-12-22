@@ -155,6 +155,7 @@ fun ActiveWorkoutPlayerScreen(
     onToggleSound: () -> Unit = {},
     modifier: Modifier = Modifier,
     storageWarning: String? = null,
+    equipmentList: List<com.formcore.core.model.EquipmentItem> = emptyList(),
 ) {
     val colors = FormTheme.colors
     val animationMode = LocalAnimationMode.current
@@ -422,6 +423,7 @@ fun ActiveWorkoutPlayerScreen(
                         totalExercises = exercises.size,
                         catalogMatch = catalogMatch,
                         customExercises = catalogLookup.customExercises,
+                        equipmentList = equipmentList,
                         appSettings = appSettings,
                         invalidSetIndex = invalidSetPair?.takeIf { it.first == idx }?.second,
                         canRemoveExercise = exercises.size > 1,

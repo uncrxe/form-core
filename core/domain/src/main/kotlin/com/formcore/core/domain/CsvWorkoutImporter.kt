@@ -72,6 +72,7 @@ object CsvWorkoutImporter {
     private data class ColumnMap(
         val format: CsvImportFormat,
         val dateIdx: Int,
+        val endTimeIdx: Int?,
         val workoutNameIdx: Int,
         val exerciseNameIdx: Int,
         val setOrderIdx: Int,
@@ -89,6 +90,7 @@ object CsvWorkoutImporter {
         val dateIso: String,
         val startTimeHHmm: String,
         val startEpochMs: Long,
+        val endEpochMs: Long?,
         val workoutName: String,
         val workoutDurationMinutes: Int,
         val workoutNotes: String?,
@@ -106,6 +108,7 @@ object CsvWorkoutImporter {
     )
 
     private class ExerciseAccumulator(
+        val index: Int,
         val resolvedItem: ExerciseLibraryItem?,
         val resolvedPrimaryMuscle: MuscleGroup,
         val resolvedSecondaryMuscles: List<String>,
@@ -199,8 +202,10 @@ object CsvWorkoutImporter {
                         rawName = row.exerciseName,
                         customPool = customPool,
                     )
+                    val stableIndex = exerciseMap.size + 1
                     if (matchedEntry != null) {
                         ExerciseAccumulator(
+                            index = stableIndex,
                             resolvedItem = null,
                             resolvedPrimaryMuscle = matchedEntry.primaryMuscle,
                             resolvedSecondaryMuscles = matchedEntry.secondaryMuscles.map { it.rawKey },
@@ -216,6 +221,7 @@ object CsvWorkoutImporter {
                             newItem
                         }
                         ExerciseAccumulator(
+                            index = stableIndex,
                             resolvedItem = customItem,
                             resolvedPrimaryMuscle = customItem.primaryMuscle,
                             resolvedSecondaryMuscles = customItem.secondaryMuscles,
@@ -228,7 +234,7 @@ object CsvWorkoutImporter {
                 }
 
                 val setNumber = if (row.setNumber > 0) row.setNumber else acc.sets.size + 1
-                val setId = "${workoutId}_e${exerciseMap.size}_s${acc.sets.size + 1}"
+                val setId = "${workoutId}_e${acc.index}_s${acc.sets.size + 1}"
                 acc.sets.add(
                     ExerciseSet(
                         setNumber = setNumber,
@@ -268,11 +274,17 @@ object CsvWorkoutImporter {
             }
 
             val workoutNotes = workoutRows.firstNotNullOfOrNull { it.workoutNotes }
-            val maxDurationMinutes = workoutRows.maxOfOrNull { it.workoutDurationMinutes } ?: 0
-            val durationMinutes = if (maxDurationMinutes > 0) {
-                maxDurationMinutes
+            val explicitEndEpochMs = workoutRows.mapNotNull { it.endEpochMs }.maxOrNull()
+            val spanDurationMinutes = if (explicitEndEpochMs != null && explicitEndEpochMs > first.startEpochMs) {
+                ((explicitEndEpochMs - first.startEpochMs) / 60_000L).toInt().coerceAtLeast(1)
             } else {
-                (metrics.completedSets * 3).coerceAtLeast(10)
+                0
+            }
+            val maxDurationMinutes = workoutRows.maxOfOrNull { it.workoutDurationMinutes } ?: 0
+            val durationMinutes = when {
+                spanDurationMinutes > 0 -> spanDurationMinutes
+                maxDurationMinutes > 0 -> maxDurationMinutes
+                else -> (metrics.completedSets * 3).coerceAtLeast(10)
             }
 
             totalAddedSets += metrics.completedSets
@@ -334,6 +346,7 @@ object CsvWorkoutImporter {
             return ColumnMap(
                 format = CsvImportFormat.HEVY,
                 dateIdx = hevyStartTime,
+                endTimeIdx = findOptionalIndex("end_time"),
                 workoutNameIdx = hevyTitle,
                 exerciseNameIdx = hevyExercise,
                 setOrderIdx = hevySetIndex,
@@ -341,7 +354,7 @@ object CsvWorkoutImporter {
                 weightIdx = if (hevyWeightKg >= 0) hevyWeightKg else hevyWeightLbs,
                 weightInLbs = hevyWeightKg < 0 && hevyWeightLbs >= 0,
                 repsIdx = hevyReps,
-                durationIdx = findOptionalIndex("duration_seconds"),
+                durationIdx = null,
                 notesIdx = findOptionalIndex("exercise_notes", "notes"),
                 workoutNotesIdx = findOptionalIndex("description"),
             )
@@ -367,6 +380,7 @@ object CsvWorkoutImporter {
             return ColumnMap(
                 format = CsvImportFormat.STRONG,
                 dateIdx = strongDate,
+                endTimeIdx = null,
                 workoutNameIdx = strongWorkoutName,
                 exerciseNameIdx = strongExercise,
                 setOrderIdx = strongSetOrder,
@@ -399,10 +413,14 @@ object CsvWorkoutImporter {
 
         if (rawDate.isEmpty() || rawExerciseName.isEmpty()) return null
 
-        val dateTime = parseDateTime(rawDate) ?: return null
+        val dateTime = parseDateTime(rawDate, zoneId) ?: return null
         val dateIso = DateUtils.formatLocalIsoDate(dateTime.toLocalDate())
         val startTimeHHmm = dateTime.toLocalTime().format(TIME_FORMATTER)
         val startEpochMs = dateTime.atZone(zoneId).toInstant().toEpochMilli()
+        val endEpochMs = columns.endTimeIdx
+            ?.let { idx -> row.getOrNull(idx)?.trim() }
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { rawEnd -> parseDateTime(rawEnd, zoneId)?.atZone(zoneId)?.toInstant()?.toEpochMilli() }
 
         val workoutName = rawWorkoutName.ifBlank { "Импортированная тренировка" }
 
@@ -450,6 +468,7 @@ object CsvWorkoutImporter {
             dateIso = dateIso,
             startTimeHHmm = startTimeHHmm,
             startEpochMs = startEpochMs,
+            endEpochMs = endEpochMs,
             workoutName = workoutName,
             workoutDurationMinutes = durationMinutes,
             workoutNotes = workoutNotes,
@@ -531,13 +550,13 @@ object CsvWorkoutImporter {
         )
     }
 
-    private fun parseDateTime(raw: String): LocalDateTime? {
+    private fun parseDateTime(raw: String, zoneId: ZoneId): LocalDateTime? {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return null
 
-        // Offset / ISO date-time (e.g. 2025-02-14T18:30:00Z)
+        // Offset / ISO date-time (e.g. 2025-02-14T18:30:00Z): convert to target zone instead of dropping offset.
         runCatching {
-            return OffsetDateTime.parse(trimmed).toLocalDateTime()
+            return OffsetDateTime.parse(trimmed).atZoneSameInstant(zoneId).toLocalDateTime()
         }
 
         for (formatter in DATE_TIME_FORMATTERS) {

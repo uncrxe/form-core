@@ -72,13 +72,13 @@ interface WorkoutSessionDao {
     fun observeAllSessions(): Flow<List<WorkoutSessionEntity>>
 
     @Query("SELECT * FROM workout_sessions WHERE status = 'COMPLETED' ORDER BY date DESC, completedAt DESC")
-    fun observeCompletedSessions(): Flow<List<WorkoutSessionEntity>> = observeAllSessions()
+    fun observeCompletedSessions(): Flow<List<WorkoutSessionEntity>>
 
     @Query("SELECT * FROM workout_sessions ORDER BY date DESC, completedAt DESC")
     suspend fun getSessionsSnapshot(): List<WorkoutSessionEntity>
 
     @Query("SELECT * FROM workout_sessions WHERE status = 'COMPLETED' ORDER BY date DESC, completedAt DESC")
-    suspend fun getCompletedSessionsSnapshot(): List<WorkoutSessionEntity> = getSessionsSnapshot()
+    suspend fun getCompletedSessionsSnapshot(): List<WorkoutSessionEntity>
 
     @Query("SELECT * FROM workout_sessions WHERE id = :sessionId LIMIT 1")
     suspend fun getSessionById(sessionId: String): WorkoutSessionEntity?

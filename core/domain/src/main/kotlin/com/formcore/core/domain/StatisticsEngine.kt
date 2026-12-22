@@ -893,8 +893,7 @@ object StatisticsEngine {
                 val exNorm = SafetyGuard.normalizeSafetyToken(ex.name)
                 val isMatch = when {
                     targetCatalog != null && exCatalog != null -> targetCatalog.id == exCatalog.id
-                    else -> exNorm == targetNorm ||
-                        (targetNorm.length >= 6 && (exNorm.contains(targetNorm) || targetNorm.contains(exNorm)))
+                    else -> exNorm.isNotEmpty() && exNorm == targetNorm
                 }
                 if (!isMatch) continue
 

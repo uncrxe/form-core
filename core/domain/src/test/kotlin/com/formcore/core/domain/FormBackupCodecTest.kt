@@ -262,4 +262,19 @@ class FormBackupCodecTest {
         val oversized = " ".repeat(FormBackupCodec.MAX_BACKUP_JSON_CHARS + 1)
         assertTrue(FormBackupCodec.decodeAndValidate(oversized, maxSupportedDbSchemaVersion = 4).isFailure)
     }
+
+    @Test
+    fun `onboardingCompleted and soundOnTimerEnd survive backup round trip`() {
+        val encoded = FormBackupCodec.encode(
+            payload = samplePayload().copy(
+                appSettings = AppSettings(soundOnTimerEnd = false),
+                onboardingCompleted = true,
+            ),
+            dbSchemaVersion = 5,
+            exportedAtMs = 1_700_000_500_000L,
+        )
+        val decoded = FormBackupCodec.decodeAndValidate(encoded, maxSupportedDbSchemaVersion = 5).getOrThrow()
+        assertEquals(false, decoded.envelope.payload.appSettings.soundOnTimerEnd)
+        assertEquals(true, decoded.envelope.payload.onboardingCompleted)
+    }
 }

@@ -102,8 +102,14 @@ class DefaultWorkoutsRepositoryTest {
         override fun observeAllSessions(): Flow<List<WorkoutSessionEntity>> =
             sessions.map { it.values.toList() }
 
+        override fun observeCompletedSessions(): Flow<List<WorkoutSessionEntity>> =
+            sessions.map { map -> map.values.filter { it.status == WorkoutSessionStatus.COMPLETED } }
+
         override suspend fun getSessionsSnapshot(): List<WorkoutSessionEntity> =
             sessions.value.values.toList()
+
+        override suspend fun getCompletedSessionsSnapshot(): List<WorkoutSessionEntity> =
+            sessions.value.values.filter { it.status == WorkoutSessionStatus.COMPLETED }
 
         override suspend fun getSessionById(sessionId: String): WorkoutSessionEntity? =
             sessions.value[sessionId]

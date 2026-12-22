@@ -40,6 +40,7 @@ import com.formcore.core.model.WorkoutSessionStatus
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -107,7 +108,11 @@ class DefaultProfileRepositoryTest {
     private class FakeWorkoutSessionDao : WorkoutSessionDao {
         val sessions = MutableStateFlow<List<WorkoutSessionEntity>>(emptyList())
         override fun observeAllSessions(): Flow<List<WorkoutSessionEntity>> = sessions
+        override fun observeCompletedSessions(): Flow<List<WorkoutSessionEntity>> =
+            sessions.map { list -> list.filter { it.status == WorkoutSessionStatus.COMPLETED } }
         override suspend fun getSessionsSnapshot(): List<WorkoutSessionEntity> = sessions.value
+        override suspend fun getCompletedSessionsSnapshot(): List<WorkoutSessionEntity> =
+            sessions.value.filter { it.status == WorkoutSessionStatus.COMPLETED }
         override suspend fun getSessionById(sessionId: String): WorkoutSessionEntity? =
             sessions.value.firstOrNull { it.id == sessionId }
         override suspend fun getSessionsByStatus(status: WorkoutSessionStatus): List<WorkoutSessionEntity> =
