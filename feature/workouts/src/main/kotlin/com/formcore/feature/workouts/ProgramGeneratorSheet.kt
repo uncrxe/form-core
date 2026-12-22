@@ -88,6 +88,7 @@ import com.formcore.core.model.EquipmentItem
 import com.formcore.core.model.MuscleGroup
 import com.formcore.core.model.UserFitnessParameters
 import com.formcore.core.model.UserProfile
+import com.formcore.core.model.AnimationMode
 
 internal enum class GeneratorWizardStep(
     val stepNumber: Int,
