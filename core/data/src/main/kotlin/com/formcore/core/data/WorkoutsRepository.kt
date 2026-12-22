@@ -131,6 +131,11 @@ private sealed interface PersistenceCommand {
         val result: CompletableDeferred<Unit>? = null,
     ) : PersistenceCommand
 
+    data class UpdateRestTimerSound(
+        val enabled: Boolean,
+        val result: CompletableDeferred<Unit>? = null,
+    ) : PersistenceCommand
+
     data class CompleteSession(
         val draft: WorkoutSession,
         val notes: String?,
@@ -156,6 +161,7 @@ private data class DraftAndPlansBundle(
     val programPlans: Map<String, ProgramEnginePlan>,
     val daoDraftEntity: ActiveWorkoutDraftEntity?,
     val runtimeWarning: String?,
+    val dataStoreWarning: String?,
 )
 
 @Singleton
@@ -321,11 +327,17 @@ class DefaultWorkoutsRepository(
 
         val plansFlow = programPlansGateway?.programPlansFlow ?: flowOf(emptyMap())
         val draftDaoFlow = activeWorkoutDraftDao?.observeActiveDraft() ?: flowOf(null)
-        val draftAndPlansFlow = combine(plansFlow, draftDaoFlow, lastStorageWarning) { plans, daoEntity, warning ->
+        val draftAndPlansFlow = combine(
+            plansFlow,
+            draftDaoFlow,
+            lastStorageWarning,
+            preferencesDataStore.dataStoreWarningFlow,
+        ) { plans, daoEntity, warning, dsWarning ->
             DraftAndPlansBundle(
                 programPlans = plans,
                 daoDraftEntity = daoEntity,
                 runtimeWarning = warning,
+                dataStoreWarning = dsWarning,
             )
         }.distinctUntilChanged()
 
@@ -379,7 +391,12 @@ class DefaultWorkoutsRepository(
                 if (stableExercises === draft.exercises) draft else draft.copy(exercises = stableExercises)
             }
 
-            val combinedStorageWarning = listOfNotNull(prefs.corruptionWarning, daoDecodeWarning, meta.runtimeWarning)
+            val combinedStorageWarning = listOfNotNull(
+                prefs.corruptionWarning,
+                daoDecodeWarning,
+                meta.dataStoreWarning,
+                meta.runtimeWarning,
+            )
                 .distinct()
                 .joinToString(" ")
                 .takeIf { it.isNotBlank() }
@@ -1095,6 +1112,18 @@ class DefaultWorkoutsRepository(
         }
     }
 
+    override suspend fun setRestTimerSoundEnabled(enabled: Boolean) {
+        val deferred = CompletableDeferred<Unit>()
+        val sendResult = persistenceChannel.trySend(
+            PersistenceCommand.UpdateRestTimerSound(enabled = enabled, result = deferred),
+        )
+        if (sendResult.isFailure) {
+            throw sendResult.exceptionOrNull()
+                ?: IllegalStateException("Не удалось поставить изменение звука таймера в очередь сохранения.")
+        }
+        deferred.await()
+    }
+
     override suspend fun completeWorkoutSession(
         draft: WorkoutSession,
         notes: String?,
@@ -1267,23 +1296,7 @@ class DefaultWorkoutsRepository(
                 try {
                     val encoded = command.timer?.let { json.encodeToString(it) }
                     preferencesDataStore.saveActiveRestTimerJson(encoded)
-                    runCatching {
-                        val timer = command.timer
-                        val endMs = timer?.endTimestampMs
-                        if (timer != null && endMs != null && timer.pausedRemainingSeconds == null) {
-                            val settings = preferencesDataStore.settingsFlow.first()
-                            restTimerAlertScheduler.scheduleRestTimer(
-                                endTimestampMs = endMs,
-                                exerciseName = timer.exerciseName,
-                                vibrate = settings.vibrateOnTimerEnd,
-                                sound = settings.soundOnTimerEnd,
-                            )
-                        } else {
-                            restTimerAlertScheduler.cancelRestTimer()
-                        }
-                    }.onFailure { scheduleErr ->
-                        logger.log(Level.WARNING, "Failed to schedule or cancel rest timer alert", scheduleErr)
-                    }
+                    rescheduleRestTimerAlert(command.timer)
                     command.result?.complete(Unit)
                 } catch (t: Throwable) {
                     if (command.result != null) {
@@ -1291,6 +1304,42 @@ class DefaultWorkoutsRepository(
                     } else {
                         lastStorageWarning.value = t.message?.takeIf { it.isNotBlank() }
                             ?: "Ошибка сохранения таймера отдыха."
+                    }
+                }
+            }
+
+            is PersistenceCommand.UpdateRestTimerSound -> {
+                try {
+                    preferencesDataStore.setSoundOnTimerEnd(command.enabled)
+                    val activeTimer = preferencesDataStore.activeRestTimerJsonFlow.first()
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { raw ->
+                            try {
+                                json.decodeFromString<RestTimerState>(raw)
+                            } catch (e: SerializationException) {
+                                logger.log(
+                                    Level.WARNING,
+                                    "Corrupted active rest timer JSON while updating sound setting (${e::class.simpleName})",
+                                    e,
+                                )
+                                null
+                            } catch (e: IllegalArgumentException) {
+                                logger.log(
+                                    Level.WARNING,
+                                    "Invalid active rest timer JSON while updating sound setting (${e::class.simpleName})",
+                                    e,
+                                )
+                                null
+                            }
+                        }
+                    rescheduleRestTimerAlert(activeTimer)
+                    command.result?.complete(Unit)
+                } catch (t: Throwable) {
+                    if (command.result != null) {
+                        command.result.completeExceptionally(t)
+                    } else {
+                        lastStorageWarning.value = t.message?.takeIf { it.isNotBlank() }
+                            ?: "Ошибка сохранения настройки звука таймера."
                     }
                 }
             }
@@ -1556,6 +1605,29 @@ class DefaultWorkoutsRepository(
                     command.result.complete(Result.failure(t))
                 }
             }
+        }
+    }
+
+    private suspend fun rescheduleRestTimerAlert(timer: RestTimerState?) {
+        runCatching {
+            val endMs = timer?.endTimestampMs
+            if (timer != null &&
+                endMs != null &&
+                timer.pausedRemainingSeconds == null &&
+                endMs > System.currentTimeMillis()
+            ) {
+                val settings = preferencesDataStore.settingsFlow.first()
+                restTimerAlertScheduler.scheduleRestTimer(
+                    endTimestampMs = endMs,
+                    exerciseName = timer.exerciseName,
+                    vibrate = settings.vibrateOnTimerEnd,
+                    sound = settings.soundOnTimerEnd,
+                )
+            } else {
+                restTimerAlertScheduler.cancelRestTimer()
+            }
+        }.onFailure { scheduleErr ->
+            logger.log(Level.WARNING, "Failed to schedule or cancel rest timer alert", scheduleErr)
         }
     }
 }

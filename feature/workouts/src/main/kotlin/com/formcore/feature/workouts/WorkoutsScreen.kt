@@ -79,7 +79,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.formcore.core.designsystem.FormCompactDialog
 import com.formcore.core.designsystem.FormMotion
 import com.formcore.core.designsystem.FormTheme
@@ -640,31 +644,50 @@ fun ActiveWorkoutPlayerOverlay(
 ) {
     val overlayState by viewModel.rootOverlayState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val haptic = LocalHapticFeedback.current
     val vibrateOnTimerEnd by rememberUpdatedState(overlayState.vibrateOnTimerEnd)
-    var restTimerSoundOverride by rememberSaveable(overlayState.soundOnTimerEnd) { mutableStateOf<Boolean?>(null) }
-    val restTimerSoundEnabled = restTimerSoundOverride ?: overlayState.soundOnTimerEnd
+    val restTimerSoundEnabled = overlayState.soundOnTimerEnd
     val currentSoundEnabled by rememberUpdatedState(restTimerSoundEnabled)
     val restTimerAudioPlayer = rememberRestTimerAudioPlayer()
 
-    LaunchedEffect(viewModel.effects) {
-        viewModel.effects.collect { effect ->
-            when (effect) {
-                ActiveWorkoutEffect.SetCompletedHaptic -> {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                }
-                ActiveWorkoutEffect.RestTimerFinished -> {
-                    if (vibrateOnTimerEnd) {
-                        val vibrated = triggerRestTimerVibration(context)
-                        if (!vibrated) {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+    DisposableEffect(lifecycleOwner, viewModel) {
+        viewModel.onAppForegroundChanged(
+            lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED),
+        )
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> viewModel.onAppForegroundChanged(true)
+                Lifecycle.Event.ON_STOP -> viewModel.onAppForegroundChanged(false)
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    LaunchedEffect(viewModel.effects, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.effects.collect { effect ->
+                when (effect) {
+                    ActiveWorkoutEffect.SetCompletedHaptic -> {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
+                    ActiveWorkoutEffect.RestTimerFinished -> {
+                        if (vibrateOnTimerEnd) {
+                            val vibrated = triggerRestTimerVibration(context)
+                            if (!vibrated) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                        }
+                        if (currentSoundEnabled) {
+                            restTimerAudioPlayer.playTimerFinishedChime()
                         }
                     }
-                    if (currentSoundEnabled) {
-                        restTimerAudioPlayer.playTimerFinishedChime()
-                    }
+                    is ActiveWorkoutEffect.ValidationError -> Unit
                 }
-                is ActiveWorkoutEffect.ValidationError -> Unit
             }
         }
     }
@@ -692,7 +715,7 @@ fun ActiveWorkoutPlayerOverlay(
         ActiveWorkoutPlayerOverlayContent(
             viewModel = viewModel,
             restTimerSoundEnabled = restTimerSoundEnabled,
-            onToggleSound = { restTimerSoundOverride = !restTimerSoundEnabled },
+            onToggleSound = viewModel::onToggleRestTimerSound,
             modifier = modifier,
         )
     }

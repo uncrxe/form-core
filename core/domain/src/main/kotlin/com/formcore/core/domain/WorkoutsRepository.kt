@@ -124,6 +124,8 @@ interface WorkoutsRepository {
 
     fun enqueueSaveRestTimerState(timer: RestTimerState?)
 
+    suspend fun setRestTimerSoundEnabled(enabled: Boolean) = Unit
+
     suspend fun completeWorkoutSession(
         draft: WorkoutSession,
         notes: String? = draft.notes,

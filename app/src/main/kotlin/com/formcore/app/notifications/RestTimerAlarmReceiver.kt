@@ -26,6 +26,9 @@ class RestTimerAlarmReceiver : BroadcastReceiver() {
         // Foreground UI already triggers in-app VibrationEffect and ToneGenerator chime.
         if (AppForegroundState.isForeground) return
 
+        val timerEndMs = intent.getLongExtra(RestTimerAlarmScheduler.EXTRA_TIMER_END_MS, -1L)
+        if (timerEndMs > 0L && !markAlertDeliveredIfNew(timerEndMs)) return
+
         val exerciseName = intent.getStringExtra(RestTimerAlarmScheduler.EXTRA_EXERCISE_NAME).orEmpty()
         val vibrate = intent.getBooleanExtra(RestTimerAlarmScheduler.EXTRA_VIBRATE, true)
         val sound = intent.getBooleanExtra(RestTimerAlarmScheduler.EXTRA_SOUND, true)
@@ -119,6 +122,27 @@ class RestTimerAlarmReceiver : BroadcastReceiver() {
             ) == PackageManager.PERMISSION_GRANTED
         } else {
             true
+        }
+    }
+
+    companion object {
+        private val deliveredLock = Any()
+        @Volatile
+        private var lastDeliveredTimerEndMs: Long = -1L
+
+        internal fun markAlertDeliveredIfNew(timerEndMs: Long): Boolean = synchronized(deliveredLock) {
+            if (lastDeliveredTimerEndMs == timerEndMs) {
+                false
+            } else {
+                lastDeliveredTimerEndMs = timerEndMs
+                true
+            }
+        }
+
+        internal fun resetDeliveredStateForTest() {
+            synchronized(deliveredLock) {
+                lastDeliveredTimerEndMs = -1L
+            }
         }
     }
 }

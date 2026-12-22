@@ -102,4 +102,8 @@ class WorkoutSessionUseCases @Inject constructor(
     fun enqueueSaveRestTimerState(timer: RestTimerState?) {
         repository.enqueueSaveRestTimerState(timer)
     }
+
+    suspend fun setRestTimerSoundEnabled(enabled: Boolean) {
+        repository.setRestTimerSoundEnabled(enabled)
+    }
 }

@@ -20,12 +20,17 @@ import com.formcore.core.model.ThemeMode
 import com.formcore.core.model.WeightUnit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.util.logging.Level
+import java.util.logging.Logger
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -39,8 +44,11 @@ interface WorkoutsPreferencesGateway {
     val activeDraftJsonFlow: Flow<String?>
     val activeRestTimerJsonFlow: Flow<String?>
     val cancelledDraftIdsFlow: Flow<Set<String>>
+    val dataStoreWarningFlow: Flow<String?>
+        get() = flowOf(null)
 
     suspend fun setActiveDirection(direction: ActiveDirection?)
+    suspend fun setSoundOnTimerEnd(enabled: Boolean) = Unit
     suspend fun saveActiveWorkoutDraftJson(draftJson: String?)
     suspend fun saveActiveRestTimerJson(timerJson: String?)
     suspend fun saveActiveDraftAndClearRestTimer(draftJson: String)
@@ -99,6 +107,10 @@ class FormPreferencesDataStore @Inject constructor(
     private companion object {
         const val MAX_CANCELLED_DRAFT_IDS = 50
     }
+
+    private val logger = Logger.getLogger(FormPreferencesDataStore::class.java.name)
+    private val programPlansWarning = MutableStateFlow<String?>(null)
+    private val cancelledIdsWarning = MutableStateFlow<String?>(null)
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -171,6 +183,16 @@ class FormPreferencesDataStore @Inject constructor(
         .distinctUntilChanged()
         .map { decodeCancelledIds(it).toSet() }
         .distinctUntilChanged()
+
+    override val dataStoreWarningFlow: Flow<String?> = combine(
+        programPlansWarning,
+        cancelledIdsWarning,
+    ) { plansWarning, cancelledWarning ->
+        listOfNotNull(plansWarning, cancelledWarning)
+            .distinct()
+            .joinToString(" ")
+            .takeIf { it.isNotBlank() }
+    }.distinctUntilChanged()
 
     override val programPlansFlow: Flow<Map<String, ProgramEnginePlan>> = context.formPreferencesDataStore.data
         .map { it[Keys.PROGRAM_ENGINE_PLANS_JSON] }
@@ -298,6 +320,12 @@ class FormPreferencesDataStore @Inject constructor(
             } else {
                 prefs[Keys.ACTIVE_DIRECTION] = direction.name
             }
+        }
+    }
+
+    override suspend fun setSoundOnTimerEnd(enabled: Boolean) {
+        updateSettings { current ->
+            if (current.soundOnTimerEnd == enabled) current else current.copy(soundOnTimerEnd = enabled)
         }
     }
 
@@ -439,23 +467,49 @@ class FormPreferencesDataStore @Inject constructor(
     }
 
     private fun decodeProgramPlans(raw: String?): Map<String, ProgramEnginePlan> {
-        if (raw.isNullOrBlank()) return emptyMap()
+        if (raw.isNullOrBlank()) {
+            programPlansWarning.value = null
+            return emptyMap()
+        }
         return try {
-            json.decodeFromString<Map<String, ProgramEnginePlan>>(raw)
-        } catch (_: SerializationException) {
+            val decoded = json.decodeFromString<Map<String, ProgramEnginePlan>>(raw)
+            programPlansWarning.value = null
+            decoded
+        } catch (e: SerializationException) {
+            val reason = e::class.simpleName ?: "SerializationException"
+            logger.log(Level.WARNING, "Corrupted program_engine_plans_json in DataStore ($reason)", e)
+            programPlansWarning.value =
+                "Планы прогрессии программ повреждены ($reason); использованы значения по умолчанию."
             emptyMap()
-        } catch (_: IllegalArgumentException) {
+        } catch (e: IllegalArgumentException) {
+            val reason = e::class.simpleName ?: "IllegalArgumentException"
+            logger.log(Level.WARNING, "Invalid program_engine_plans_json in DataStore ($reason)", e)
+            programPlansWarning.value =
+                "Планы прогрессии программ повреждены ($reason); использованы значения по умолчанию."
             emptyMap()
         }
     }
 
     private fun decodeCancelledIds(raw: String?): List<String> {
-        if (raw.isNullOrBlank()) return emptyList()
+        if (raw.isNullOrBlank()) {
+            cancelledIdsWarning.value = null
+            return emptyList()
+        }
         return try {
-            json.decodeFromString<List<String>>(raw)
-        } catch (_: SerializationException) {
+            val decoded = json.decodeFromString<List<String>>(raw)
+            cancelledIdsWarning.value = null
+            decoded
+        } catch (e: SerializationException) {
+            val reason = e::class.simpleName ?: "SerializationException"
+            logger.log(Level.WARNING, "Corrupted cancelled_draft_ids in DataStore ($reason)", e)
+            cancelledIdsWarning.value =
+                "Список отменённых черновиков повреждён ($reason) и был сброшен."
             emptyList()
-        } catch (_: IllegalArgumentException) {
+        } catch (e: IllegalArgumentException) {
+            val reason = e::class.simpleName ?: "IllegalArgumentException"
+            logger.log(Level.WARNING, "Invalid cancelled_draft_ids in DataStore ($reason)", e)
+            cancelledIdsWarning.value =
+                "Список отменённых черновиков повреждён ($reason) и был сброшен."
             emptyList()
         }
     }

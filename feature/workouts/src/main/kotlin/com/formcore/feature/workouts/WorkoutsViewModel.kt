@@ -125,6 +125,8 @@ class WorkoutsViewModel private constructor(
     private var pendingLaunchDraftId: String? = null
     private var isLaunchingWorkout = false
     private var isCancellingWorkout = false
+    private val isAppInForeground = MutableStateFlow(true)
+    private var lastEmittedExpiredEndMs: Long? = null
     private val inFlightKeys = Collections.synchronizedSet(mutableSetOf<String>())
 
     init {
@@ -139,7 +141,8 @@ class WorkoutsViewModel private constructor(
         }
 
         viewModelScope.launch {
-            combine(localDraft, localRestTimerState) { draft, restState ->
+            combine(localDraft, localRestTimerState, isAppInForeground) { draft, restState, inForeground ->
+                if (!inForeground) return@combine false
                 val needsWorkoutTick = draft != null && draft.pausedAtTimestamp == null
                 val needsRestTick = restState is RestTimerLocalState.Active &&
                     !RestTimerEngine.isPaused(restState.timer)
@@ -160,12 +163,51 @@ class WorkoutsViewModel private constructor(
                         if (currentRest is RestTimerLocalState.Active &&
                             RestTimerEngine.isExpired(currentRest.asMonotonicTimer(), monoNow)
                         ) {
-                            localRestTimerState.value = RestTimerLocalState.Cleared
-                            sessionUseCases.enqueueSaveRestTimerState(null)
-                            _effects.tryEmit(ActiveWorkoutEffect.RestTimerFinished)
+                            expireRestTimerOnce(
+                                timer = currentRest.timer,
+                                emitEffect = isAppInForeground.value,
+                            )
                         }
                     }
                 }
+        }
+    }
+
+    private fun expireRestTimerOnce(timer: RestTimerState, emitEffect: Boolean) {
+        val endKey = timer.endTimestampMs ?: -1L
+        localRestTimerState.value = RestTimerLocalState.Cleared
+        sessionUseCases.enqueueSaveRestTimerState(null)
+        if (emitEffect && (endKey <= 0L || lastEmittedExpiredEndMs != endKey)) {
+            if (endKey > 0L) {
+                lastEmittedExpiredEndMs = endKey
+            }
+            _effects.tryEmit(ActiveWorkoutEffect.RestTimerFinished)
+        }
+    }
+
+    fun onAppForegroundChanged(inForeground: Boolean) {
+        isAppInForeground.value = inForeground
+        if (inForeground) {
+            val wallNow = nowProvider()
+            val monoNow = elapsedRealtimeProvider()
+            clockNowMs.value = wallNow
+            monotonicNowMs.value = monoNow
+            val currentRest = localRestTimerState.value
+            if (currentRest is RestTimerLocalState.Active &&
+                RestTimerEngine.isExpired(currentRest.asMonotonicTimer(), monoNow)
+            ) {
+                // Timer expired while backgrounded: background AlarmReceiver owns the alert,
+                // so clear silently to avoid duplicate chime/vibration.
+                expireRestTimerOnce(timer = currentRest.timer, emitEffect = false)
+            }
+        }
+    }
+
+    fun onToggleRestTimerSound() {
+        val currentEnabled = latestSnapshot.value?.appSettings?.soundOnTimerEnd ?: true
+        val nextEnabled = !currentEnabled
+        viewModelScope.launch {
+            sessionUseCases.setRestTimerSoundEnabled(nextEnabled)
         }
     }
 
@@ -1512,8 +1554,7 @@ class WorkoutsViewModel private constructor(
         monotonicNowMs.value = monoNow
         val monoTimer = currentState.asMonotonicTimer()
         if (RestTimerEngine.isExpired(monoTimer, monoNow)) {
-            setRestTimerState(timer = null, monotonicEndMs = null)
-            _effects.tryEmit(ActiveWorkoutEffect.RestTimerFinished)
+            expireRestTimerOnce(timer = currentState.timer, emitEffect = isAppInForeground.value)
             return
         }
         val nextMono = if (RestTimerEngine.isPaused(monoTimer)) {

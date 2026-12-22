@@ -64,6 +64,8 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.UUID
+import java.util.logging.Level
+import java.util.logging.Logger
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -105,6 +107,7 @@ class DefaultProfileRepository @Inject constructor(
     private val transactionRunner: DatabaseTransactionRunner = NoOpDatabaseTransactionRunner,
     private val safetyBackupGateway: DatabaseSafetyBackupGateway = NoOpDatabaseSafetyBackupGateway,
     private val profileAvatarStorage: ProfileAvatarStorage = NoOpProfileAvatarStorage,
+    private val restTimerAlertScheduler: RestTimerAlertScheduler = NoOpRestTimerAlertScheduler,
 ) : ProfileRepository {
 
     private val backupJson = Json {
@@ -112,6 +115,7 @@ class DefaultProfileRepository @Inject constructor(
         encodeDefaults = true
     }
 
+    private val logger = Logger.getLogger(DefaultProfileRepository::class.java.name)
     private val backupMutex = Mutex()
 
     override fun observeProfileWorkspace(): Flow<ProfileWorkspaceSnapshot> {
@@ -306,7 +310,52 @@ class DefaultProfileRepository @Inject constructor(
     }
 
     override suspend fun updateSettings(transform: (AppSettings) -> AppSettings): Result<Unit> = runCatching {
+        val before = preferencesGateway.settingsFlow.firstOrNull()
         preferencesGateway.updateSettings(transform)
+        val after = preferencesGateway.settingsFlow.firstOrNull()
+        if (after != null &&
+            (before?.soundOnTimerEnd != after.soundOnTimerEnd || before.vibrateOnTimerEnd != after.vibrateOnTimerEnd)
+        ) {
+            runCatching {
+                val activeTimerRaw = preferencesGateway.exportPreferencesForBackup().activeRestTimerJson
+                val activeTimer = activeTimerRaw?.takeIf { it.isNotBlank() }?.let { raw ->
+                    try {
+                        backupJson.decodeFromString<RestTimerState>(raw)
+                    } catch (e: SerializationException) {
+                        logger.log(
+                            Level.WARNING,
+                            "Corrupted active rest timer JSON during settings update (${e::class.simpleName})",
+                            e,
+                        )
+                        null
+                    } catch (e: IllegalArgumentException) {
+                        logger.log(
+                            Level.WARNING,
+                            "Invalid active rest timer JSON during settings update (${e::class.simpleName})",
+                            e,
+                        )
+                        null
+                    }
+                }
+                val endMs = activeTimer?.endTimestampMs
+                if (activeTimer != null &&
+                    endMs != null &&
+                    activeTimer.pausedRemainingSeconds == null &&
+                    endMs > System.currentTimeMillis()
+                ) {
+                    restTimerAlertScheduler.scheduleRestTimer(
+                        endTimestampMs = endMs,
+                        exerciseName = activeTimer.exerciseName,
+                        vibrate = after.vibrateOnTimerEnd,
+                        sound = after.soundOnTimerEnd,
+                    )
+                } else {
+                    restTimerAlertScheduler.cancelRestTimer()
+                }
+            }.onFailure { err ->
+                logger.log(Level.WARNING, "Failed to reschedule rest timer alarm after settings update", err)
+            }
+        }
         reminderCoordinator.syncScheduledReminders()
     }
 

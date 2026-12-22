@@ -48,7 +48,10 @@ class FormDatabaseBackupManager(
             val temp = File(dir, "${file.name}.tmp")
             temp.writeText(jsonContent, StandardCharsets.UTF_8)
             if (temp.exists()) {
-                temp.renameTo(file)
+                if (!temp.renameTo(file)) {
+                    temp.copyTo(file, overwrite = true)
+                    temp.delete()
+                }
             }
             pruneOldFiles(dir, MAX_AUTO_BACKUP_FILES)
         } catch (_: Throwable) {

@@ -104,9 +104,16 @@ class WorkoutsViewModelTest {
         var completeGate: CompletableDeferred<Unit>? = null
         var startDraftCallCount = 0
         var cancelCallCount = 0
+        val soundUpdates = mutableListOf<Boolean>()
 
         override fun observeWorkoutsSnapshot(): Flow<WorkoutsSnapshot> = snapshotFlow
         override suspend fun ensureInitialDataSeeded() = Unit
+        override suspend fun setRestTimerSoundEnabled(enabled: Boolean) {
+            soundUpdates.add(enabled)
+            snapshotFlow.value = snapshotFlow.value.copy(
+                appSettings = snapshotFlow.value.appSettings.copy(soundOnTimerEnd = enabled),
+            )
+        }
         override suspend fun saveProgram(program: WorkoutProgram, makePrimaryActive: Boolean) = Unit
         override suspend fun adoptDirectionProgram(
             template: WorkoutProgram,
@@ -880,5 +887,121 @@ class WorkoutsViewModelTest {
         assertEquals("2026-11-10", source.date)
         collector.cancel()
         vm.viewModelScope.cancel()
+    }
+
+    @Test
+    fun `onToggleRestTimerSound persists through repository and updates rootOverlayState`() = runTest {
+        val repo = FakeWorkoutsRepository()
+        val vm = WorkoutsViewModel(repo, SavedStateHandle(), mainDispatcherRule.testDispatcher)
+        val collector = backgroundScope.launch { vm.rootOverlayState.collect {} }
+        try {
+            runCurrent()
+            assertTrue(vm.rootOverlayState.value.soundOnTimerEnd)
+
+            vm.onToggleRestTimerSound()
+            runCurrent()
+            assertFalse(vm.rootOverlayState.value.soundOnTimerEnd)
+            assertEquals(listOf(false), repo.soundUpdates)
+
+            vm.onToggleRestTimerSound()
+            runCurrent()
+            assertTrue(vm.rootOverlayState.value.soundOnTimerEnd)
+            assertEquals(listOf(false, true), repo.soundUpdates)
+        } finally {
+            collector.cancel()
+            vm.viewModelScope.cancel()
+        }
+    }
+
+    @Test
+    fun `onAppForegroundChanged false pauses foreground expiry and true clears expired timer silently`() = runTest {
+        var fakeWallNow = 5_000_000L
+        var fakeMonoNow = 100_000L
+        val repo = FakeWorkoutsRepository(
+            initialDraft = sampleDraft(startTimestamp = fakeWallNow - 60_000L, pausedAt = null),
+        )
+        val vm = WorkoutsViewModel(
+            repository = repo,
+            savedStateHandle = SavedStateHandle(),
+            computeDispatcher = mainDispatcherRule.testDispatcher,
+            nowProvider = { fakeWallNow },
+            elapsedRealtimeProvider = { fakeMonoNow },
+        )
+        val effects = mutableListOf<ActiveWorkoutEffect>()
+        val uiCollector = backgroundScope.launch { vm.uiState.collect {} }
+        val timersCollector = backgroundScope.launch { vm.timersState.collect {} }
+        val fxCollector = backgroundScope.launch { vm.effects.collect { effects.add(it) } }
+        try {
+            runCurrent()
+            vm.onResumeActiveDraft()
+            vm.onSetRestTimerPreset(seconds = 10)
+            runCurrent()
+            assertNotNull(vm.uiState.value.activePlayerState?.restTimer)
+
+            vm.onAppForegroundChanged(false)
+            fakeWallNow += 15_000L
+            fakeMonoNow += 15_000L
+            advanceTimeBy(3_000L)
+            runCurrent()
+
+            // Ticker paused in background: foreground must not emit RestTimerFinished
+            assertTrue(effects.isEmpty())
+
+            // On return to foreground after expiry, clear silently so AlarmReceiver does not duplicate alert
+            vm.onAppForegroundChanged(true)
+            runCurrent()
+
+            assertNull(vm.uiState.value.activePlayerState?.restTimer)
+            assertTrue(effects.isEmpty())
+            assertTrue(repo.savedRestTimers.contains(null))
+        } finally {
+            uiCollector.cancel()
+            timersCollector.cancel()
+            fxCollector.cancel()
+            vm.viewModelScope.cancel()
+        }
+    }
+
+    @Test
+    fun `repeated expiry ticks for same timer endTimestampMs emit RestTimerFinished only once`() = runTest {
+        var fakeWallNow = 3_000_000L
+        var fakeMonoNow = 50_000L
+        val repo = FakeWorkoutsRepository(
+            initialDraft = sampleDraft(startTimestamp = fakeWallNow - 60_000L, pausedAt = null),
+        )
+        val vm = WorkoutsViewModel(
+            repository = repo,
+            savedStateHandle = SavedStateHandle(),
+            computeDispatcher = mainDispatcherRule.testDispatcher,
+            nowProvider = { fakeWallNow },
+            elapsedRealtimeProvider = { fakeMonoNow },
+        )
+        val effects = mutableListOf<ActiveWorkoutEffect>()
+        val uiCollector = backgroundScope.launch { vm.uiState.collect {} }
+        val timersCollector = backgroundScope.launch { vm.timersState.collect {} }
+        val fxCollector = backgroundScope.launch { vm.effects.collect { effects.add(it) } }
+        try {
+            runCurrent()
+            vm.onResumeActiveDraft()
+            vm.onSetRestTimerPreset(seconds = 5)
+            runCurrent()
+
+            fakeWallNow += 6_000L
+            fakeMonoNow += 6_000L
+            advanceTimeBy(1_000L)
+            runCurrent()
+
+            // Extra ticks and foreground resume after expiration must not re-emit RestTimerFinished
+            advanceTimeBy(3_000L)
+            vm.onAppForegroundChanged(true)
+            runCurrent()
+
+            assertEquals(1, effects.count { it == ActiveWorkoutEffect.RestTimerFinished })
+        } finally {
+            uiCollector.cancel()
+            timersCollector.cancel()
+            fxCollector.cancel()
+            vm.viewModelScope.cancel()
+        }
     }
 }

@@ -38,6 +38,7 @@ import com.formcore.core.model.ProgramExerciseTemplate
 import com.formcore.core.model.ProgramStatus
 import com.formcore.core.model.ProgramType
 import com.formcore.core.model.ProgramWorkoutDay
+import com.formcore.core.model.RestTimerState
 import com.formcore.core.model.UserProfile
 import com.formcore.core.model.WorkoutExercise
 import com.formcore.core.model.WorkoutProgram
@@ -51,6 +52,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -241,6 +244,7 @@ class DefaultWorkoutsRepositoryTest {
         val draftJson = MutableStateFlow<String?>(null)
         val restTimerJson = MutableStateFlow<String?>(null)
         val cancelledDraftIds = MutableStateFlow<Set<String>>(emptySet())
+        val dataStoreWarning = MutableStateFlow<String?>(null)
 
         var failOnSaveDraftJson: Throwable? = null
         var failOnClearActive: Throwable? = null
@@ -251,6 +255,11 @@ class DefaultWorkoutsRepositoryTest {
         override val activeDraftJsonFlow: Flow<String?> = draftJson
         override val activeRestTimerJsonFlow: Flow<String?> = restTimerJson
         override val cancelledDraftIdsFlow: Flow<Set<String>> = cancelledDraftIds
+        override val dataStoreWarningFlow: Flow<String?> = dataStoreWarning
+
+        override suspend fun setSoundOnTimerEnd(enabled: Boolean) {
+            settings.value = settings.value.copy(soundOnTimerEnd = enabled)
+        }
 
         override suspend fun setActiveDirection(direction: ActiveDirection?) {
             this.direction.value = direction
@@ -1033,5 +1042,154 @@ class DefaultWorkoutsRepositoryTest {
             assertEquals(8, set.reps)
             assertEquals(true, set.isAutoFilled)
         }
+    }
+
+    private class RecordingRestTimerAlertScheduler : RestTimerAlertScheduler {
+        data class ScheduledCall(
+            val endTimestampMs: Long,
+            val exerciseName: String,
+            val vibrate: Boolean,
+            val sound: Boolean,
+        )
+
+        val scheduledCalls = mutableListOf<ScheduledCall>()
+        var cancelCallCount = 0
+
+        override fun scheduleRestTimer(
+            endTimestampMs: Long,
+            exerciseName: String,
+            vibrate: Boolean,
+            sound: Boolean,
+        ) {
+            scheduledCalls.add(ScheduledCall(endTimestampMs, exerciseName, vibrate, sound))
+        }
+
+        override fun cancelRestTimer() {
+            cancelCallCount += 1
+        }
+    }
+
+    @Test
+    fun `setRestTimerSoundEnabled persists soundOnTimerEnd and reschedules active future alarm`() = runTest {
+        val prefs = FakePreferencesGateway()
+        val scheduler = RecordingRestTimerAlertScheduler()
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val futureEndMs = System.currentTimeMillis() + 60_000L
+        val timer = RestTimerState(
+            totalSeconds = 60,
+            endTimestampMs = futureEndMs,
+            exerciseId = "bench",
+            exerciseName = "Жим лёжа",
+        )
+        prefs.restTimerJson.value = json.encodeToString(timer)
+
+        val repo = DefaultWorkoutsRepository(
+            workoutProgramDao = FakeWorkoutProgramDao(),
+            workoutSessionDao = FakeWorkoutSessionDao(),
+            sportSessionDao = FakeSportSessionDao(),
+            weeklyScheduleDao = FakeWeeklyScheduleDao(),
+            userProfileDao = FakeUserProfileDao(),
+            profileDetailsDao = FakeProfileDetailsDao(),
+            exerciseCatalogDao = FakeExerciseCatalogDao(),
+            preferencesDataStore = prefs,
+            persistenceDispatcher = StandardTestDispatcher(testScheduler),
+            restTimerAlertScheduler = scheduler,
+        )
+
+        repo.setRestTimerSoundEnabled(false)
+        advanceUntilIdle()
+
+        assertFalse(prefs.settings.value.soundOnTimerEnd)
+        assertEquals(1, scheduler.scheduledCalls.size)
+        val call = scheduler.scheduledCalls.single()
+        assertEquals(futureEndMs, call.endTimestampMs)
+        assertEquals("Жим лёжа", call.exerciseName)
+        assertTrue(call.vibrate)
+        assertFalse(call.sound)
+        assertEquals(0, scheduler.cancelCallCount)
+    }
+
+    @Test
+    fun `setRestTimerSoundEnabled cancels alarm when active timer is paused or expired`() = runTest {
+        val prefs = FakePreferencesGateway()
+        val scheduler = RecordingRestTimerAlertScheduler()
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val pausedTimer = RestTimerState(
+            totalSeconds = 90,
+            endTimestampMs = System.currentTimeMillis() + 45_000L,
+            pausedRemainingSeconds = 45,
+            exerciseId = "squat",
+            exerciseName = "Приседания",
+        )
+        prefs.restTimerJson.value = json.encodeToString(pausedTimer)
+
+        val repo = DefaultWorkoutsRepository(
+            workoutProgramDao = FakeWorkoutProgramDao(),
+            workoutSessionDao = FakeWorkoutSessionDao(),
+            sportSessionDao = FakeSportSessionDao(),
+            weeklyScheduleDao = FakeWeeklyScheduleDao(),
+            userProfileDao = FakeUserProfileDao(),
+            profileDetailsDao = FakeProfileDetailsDao(),
+            exerciseCatalogDao = FakeExerciseCatalogDao(),
+            preferencesDataStore = prefs,
+            persistenceDispatcher = StandardTestDispatcher(testScheduler),
+            restTimerAlertScheduler = scheduler,
+        )
+
+        repo.setRestTimerSoundEnabled(false)
+        advanceUntilIdle()
+        assertFalse(prefs.settings.value.soundOnTimerEnd)
+        assertTrue(scheduler.scheduledCalls.isEmpty())
+        assertEquals(1, scheduler.cancelCallCount)
+
+        val expiredTimer = RestTimerState(
+            totalSeconds = 60,
+            endTimestampMs = System.currentTimeMillis() - 5_000L,
+            exerciseId = "squat",
+            exerciseName = "Приседания",
+        )
+        prefs.restTimerJson.value = json.encodeToString(expiredTimer)
+
+        repo.setRestTimerSoundEnabled(true)
+        advanceUntilIdle()
+        assertTrue(prefs.settings.value.soundOnTimerEnd)
+        assertTrue(scheduler.scheduledCalls.isEmpty())
+        assertEquals(2, scheduler.cancelCallCount)
+    }
+
+    @Test
+    fun `dataStoreWarningFlow surfaces corruption warning in storageWarning without losing settings or draft`() = runTest {
+        val prefs = FakePreferencesGateway()
+        prefs.settings.value = AppSettings(soundOnTimerEnd = false, vibrateOnTimerEnd = true)
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val draft = WorkoutSession(
+            id = "draft_keep",
+            name = "Спина",
+            date = "2026-11-24",
+            startTime = "10:00",
+            startTimestamp = 1_000_000L,
+            durationMinutes = 0,
+            status = WorkoutSessionStatus.IN_PROGRESS,
+        )
+        prefs.draftJson.value = json.encodeToString(draft)
+        prefs.dataStoreWarning.value = "Обнаружено повреждение сохранённых планов программ."
+
+        val repo = DefaultWorkoutsRepository(
+            workoutProgramDao = FakeWorkoutProgramDao(),
+            workoutSessionDao = FakeWorkoutSessionDao(),
+            sportSessionDao = FakeSportSessionDao(),
+            weeklyScheduleDao = FakeWeeklyScheduleDao(),
+            userProfileDao = FakeUserProfileDao(),
+            profileDetailsDao = FakeProfileDetailsDao(),
+            exerciseCatalogDao = FakeExerciseCatalogDao(),
+            preferencesDataStore = prefs,
+            persistenceDispatcher = StandardTestDispatcher(testScheduler),
+        )
+
+        val snapshot = repo.observeWorkoutsSnapshot().first()
+        assertEquals("Обнаружено повреждение сохранённых планов программ.", snapshot.storageWarning)
+        assertFalse(snapshot.appSettings.soundOnTimerEnd)
+        assertTrue(snapshot.appSettings.vibrateOnTimerEnd)
+        assertEquals("draft_keep", snapshot.activeDraft?.id)
     }
 }

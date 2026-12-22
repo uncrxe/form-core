@@ -9,6 +9,8 @@ import android.os.Build
 import android.os.SystemClock
 import com.formcore.core.data.RestTimerAlertScheduler
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.logging.Level
+import java.util.logging.Logger
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -16,6 +18,8 @@ import javax.inject.Singleton
 class RestTimerAlarmScheduler @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : RestTimerAlertScheduler {
+
+    private val logger = Logger.getLogger("RestTimerAlarmScheduler")
 
     override fun scheduleRestTimer(
         endTimestampMs: Long,
@@ -30,6 +34,7 @@ class RestTimerAlarmScheduler @Inject constructor(
         }
         val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
         val pendingIntent = buildReceiverPendingIntent(
+            endTimestampMs = endTimestampMs,
             exerciseName = exerciseName,
             vibrate = vibrate,
             sound = sound,
@@ -52,31 +57,39 @@ class RestTimerAlarmScheduler @Inject constructor(
                     pendingIntent,
                 )
             }
+        }.onFailure { err ->
+            logger.log(Level.WARNING, "Failed to schedule rest timer alarm", err)
         }
     }
 
     override fun cancelRestTimer() {
         val alarmManager = context.getSystemService(AlarmManager::class.java)
+        val cancelIntent = Intent(context, RestTimerAlarmReceiver::class.java).apply {
+            action = ACTION_REST_TIMER_FINISHED
+        }
         val pendingIntent = PendingIntent.getBroadcast(
             context,
             REQUEST_CODE,
-            Intent(context, RestTimerAlarmReceiver::class.java),
+            cancelIntent,
             PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
         )
         if (alarmManager != null && pendingIntent != null) {
             runCatching { alarmManager.cancel(pendingIntent) }
+                .onFailure { err -> logger.log(Level.WARNING, "Failed to cancel rest timer alarm", err) }
             pendingIntent.cancel()
         }
         context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
     }
 
     private fun buildReceiverPendingIntent(
+        endTimestampMs: Long,
         exerciseName: String,
         vibrate: Boolean,
         sound: Boolean,
     ): PendingIntent {
         val intent = Intent(context, RestTimerAlarmReceiver::class.java).apply {
             action = ACTION_REST_TIMER_FINISHED
+            putExtra(EXTRA_TIMER_END_MS, endTimestampMs)
             putExtra(EXTRA_EXERCISE_NAME, exerciseName)
             putExtra(EXTRA_VIBRATE, vibrate)
             putExtra(EXTRA_SOUND, sound)
@@ -91,6 +104,7 @@ class RestTimerAlarmScheduler @Inject constructor(
 
     companion object {
         const val ACTION_REST_TIMER_FINISHED = "com.formcore.app.ACTION_REST_TIMER_FINISHED"
+        const val EXTRA_TIMER_END_MS = "extra_timer_end_ms"
         const val EXTRA_EXERCISE_NAME = "extra_exercise_name"
         const val EXTRA_VIBRATE = "extra_vibrate"
         const val EXTRA_SOUND = "extra_sound"
