@@ -58,7 +58,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.formcore.core.designsystem.AnimationMode
 import com.formcore.core.designsystem.FormCardSheet
 import com.formcore.core.designsystem.FormCardSheetSize
 import com.formcore.core.designsystem.FormMotion
