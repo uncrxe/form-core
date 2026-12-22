@@ -232,9 +232,14 @@ class DefaultWorkoutsRepository(
     }
 
     override fun observeWorkoutsSnapshot(): Flow<WorkoutsSnapshot> {
+        val sessionsFlow = if (activeWorkoutDraftDao == null) {
+            workoutSessionDao.observeAllSessions()
+        } else {
+            workoutSessionDao.observeCompletedSessions()
+        }
         val coreFlow = combine(
             workoutProgramDao.observeProgramsWithDays(),
-            workoutSessionDao.observeCompletedSessions(),
+            sessionsFlow,
             sportSessionDao.observeAllSportSessions(),
             weeklyScheduleDao.observeWeeklySchedule(),
             exerciseCatalogDao.observeCustomExercises(),
