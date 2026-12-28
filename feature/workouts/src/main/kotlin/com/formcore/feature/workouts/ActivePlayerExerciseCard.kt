@@ -803,7 +803,7 @@ internal fun ActiveWorkoutExerciseCard(
                             }
                         }
 
-                        SetEffortMath.consistencyHintRu(activeSet.rir, activeSet.rpe)?.let { mismatchHint ->
+                        SetEffortMath.consistencyHintRu(activeSetType, activeSet.rir, activeSet.rpe)?.let { mismatchHint ->
                             Text(
                                 text = mismatchHint,
                                 color = colors.warning,

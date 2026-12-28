@@ -709,7 +709,7 @@ internal fun EditSetRowCard(
             null -> Unit
         }
 
-        SetEffortMath.consistencyHintRu(set.rir, set.rpe)?.let { hint ->
+        SetEffortMath.consistencyHintRu(resolvedType, set.rir, set.rpe)?.let { hint ->
             Text(
                 text = hint,
                 color = colors.warning,

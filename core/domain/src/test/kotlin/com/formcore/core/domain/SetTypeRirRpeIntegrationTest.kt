@@ -51,16 +51,59 @@ class SetTypeRirRpeIntegrationTest {
         // Only entered fields stay populated; implied helpers never overwrite ExerciseSet
         val rirOnly = ExerciseSet(setNumber = 1, weightKg = 80.0, reps = 8, rir = 2, rpe = null, completed = true)
         assertNull(rirOnly.rpe)
-        assertEquals(8, SetEffortMath.impliedRpeFromRir(rirOnly.rir))
+        assertEquals(8, SetEffortMath.impliedRpeFromRir(requireNotNull(rirOnly.rir)))
         assertEquals(2, SetEffortMath.resolveEffectiveRir(rirOnly.rir, rirOnly.rpe))
         assertEquals(8, SetEffortMath.resolveEffectiveRpe(rirOnly.rir, rirOnly.rpe))
-        assertNull(SetEffortMath.consistencyHintRu(rirOnly.rir, rirOnly.rpe))
+        assertEquals(
+            "Ориентир: RIR 2 ≈ RPE 8",
+            SetEffortMath.consistencyHintRu(rirOnly.setType, rirOnly.rir, rirOnly.rpe),
+        )
+        assertEquals(
+            "Ориентир: RPE 8 ≈ RIR 2",
+            SetEffortMath.consistencyHintRu(SetType.WORKING, rir = null, rpe = 8),
+        )
+        assertNull(SetEffortMath.consistencyHintRu(SetType.WORKING, rir = null, rpe = null))
 
         // Significant mismatch (RIR 9 -> implied RPE 1, entered RPE 9 => diff 8 >= 3)
         assertTrue(SetEffortMath.isSignificantMismatch(rir = 9, rpe = 9))
-        assertNotNull(SetEffortMath.consistencyHintRu(rir = 9, rpe = 9))
+        assertNotNull(SetEffortMath.consistencyHintRu(SetType.WORKING, rir = 9, rpe = 9))
         assertFalse(SetEffortMath.isSignificantMismatch(rir = 2, rpe = 8))
-        assertNull(SetEffortMath.consistencyHintRu(rir = 2, rpe = 8))
+        assertNull(SetEffortMath.consistencyHintRu(SetType.WORKING, rir = 2, rpe = 8))
+
+        // Boundary conversions
+        assertEquals(10, SetEffortMath.impliedRpeFromRir(0))
+        assertEquals(1, SetEffortMath.impliedRpeFromRir(10))
+        assertEquals(9, SetEffortMath.impliedRirFromRpe(1))
+        assertEquals(0, SetEffortMath.impliedRirFromRpe(10))
+
+        // FAILURE warning must take priority over generic RIR/RPE mismatch hint
+        assertEquals(
+            "Подход до отказа обычно соответствует RIR 0 / RPE 9–10",
+            SetEffortMath.consistencyHintRu(SetType.FAILURE, rir = 8, rpe = 10),
+        )
+        assertEquals(
+            "Подход до отказа обычно соответствует RIR 0 / RPE 9–10",
+            SetEffortMath.consistencyHintRu(SetType.FAILURE, rir = 0, rpe = 7),
+        )
+        assertEquals(
+            "Подход до отказа обычно соответствует RIR 0 / RPE 9–10",
+            SetEffortMath.consistencyHintRu(SetType.FAILURE, rir = null, rpe = 8),
+        )
+        assertEquals(
+            "Подход до отказа обычно соответствует RIR 0 / RPE 9–10",
+            SetEffortMath.consistencyHintRu(SetType.FAILURE, rir = 1, rpe = null),
+        )
+        assertNull(SetEffortMath.consistencyHintRu(SetType.FAILURE, rir = 0, rpe = 10))
+        assertNull(SetEffortMath.consistencyHintRu(SetType.FAILURE, rir = -1, rpe = 10))
+        assertNull(SetEffortMath.consistencyHintRu(SetType.FAILURE, rir = null, rpe = null))
+
+        // Out-of-range values are ignored rather than coerced into spurious hints
+        assertFalse(SetEffortMath.isSignificantMismatch(rir = -1, rpe = 10))
+        assertFalse(SetEffortMath.isSignificantMismatch(rir = 11, rpe = 1))
+        assertNull(SetEffortMath.consistencyHintRu(SetType.WORKING, rir = -1, rpe = null))
+        assertNull(SetEffortMath.consistencyHintRu(SetType.WORKING, rir = 11, rpe = null))
+        assertNull(SetEffortMath.consistencyHintRu(SetType.WORKING, rir = null, rpe = 0))
+        assertNull(SetEffortMath.consistencyHintRu(SetType.WORKING, rir = null, rpe = 11))
     }
 
     @Test
@@ -424,5 +467,101 @@ class SetTypeRirRpeIntegrationTest {
         assertEquals(8, sets[1].rpe)
         assertEquals(SetType.DROP_SET, sets[2].setType)
         assertEquals(SetType.FAILURE, sets[3].setType)
+    }
+
+    @Test
+    fun `out-of-range RIR and RPE sanitize to null across engines and CSV import`() {
+        val exercises = listOf(
+            WorkoutExercise(
+                id = "ex_bounds",
+                exerciseId = "barbell_bench_press_flat",
+                name = "Жим штанги лёжа",
+                targetMuscle = MuscleGroup.CHEST,
+                sets = listOf(ExerciseSet(setNumber = 1, weightKg = 80.0, reps = 8, completed = true)),
+            ),
+        )
+
+        val activeOutOfBounds = ActiveWorkoutEngine.updateSetRpe(
+            ActiveWorkoutEngine.updateSetRir(exercises, 0, 0, -1),
+            0,
+            0,
+            0,
+        )
+        assertNull(activeOutOfBounds[0].sets[0].rir)
+        assertNull(activeOutOfBounds[0].sets[0].rpe)
+
+        val activeUpperOutOfBounds = ActiveWorkoutEngine.updateSetRpe(
+            ActiveWorkoutEngine.updateSetRir(exercises, 0, 0, 11),
+            0,
+            0,
+            11,
+        )
+        assertNull(activeUpperOutOfBounds[0].sets[0].rir)
+        assertNull(activeUpperOutOfBounds[0].sets[0].rpe)
+
+        val activeValidBounds = ActiveWorkoutEngine.updateSetRpe(
+            ActiveWorkoutEngine.updateSetRir(exercises, 0, 0, 0),
+            0,
+            0,
+            1,
+        )
+        assertEquals(0, activeValidBounds[0].sets[0].rir)
+        assertEquals(1, activeValidBounds[0].sets[0].rpe)
+
+        val completedSession = WorkoutSession(
+            id = "sess_bounds",
+            name = "Грудь",
+            date = "2026-11-24",
+            startTime = "10:00",
+            durationMinutes = 30,
+            status = WorkoutSessionStatus.COMPLETED,
+            exercises = exercises,
+        )
+        val draft = EditWorkoutSessionEngine.createDraft(completedSession).getOrThrow()
+        val editedOutOfBounds = EditWorkoutSessionEngine.updateSetRpe(
+            EditWorkoutSessionEngine.updateSetRir(draft, 0, 0, 11),
+            0,
+            0,
+            11,
+        )
+        assertNull(editedOutOfBounds.exercises[0].sets[0].rir)
+        assertNull(editedOutOfBounds.exercises[0].sets[0].rpe)
+
+        val editedLowerOutOfBounds = EditWorkoutSessionEngine.updateSetRpe(
+            EditWorkoutSessionEngine.updateSetRir(draft, 0, 0, -1),
+            0,
+            0,
+            0,
+        )
+        assertNull(editedLowerOutOfBounds.exercises[0].sets[0].rir)
+        assertNull(editedLowerOutOfBounds.exercises[0].sets[0].rpe)
+
+        val csvWithInvalidAndBoundaryEffort = """
+            title,start_time,end_time,description,exercise_title,superset_id,exercise_notes,set_index,set_type,weight_kg,reps,rir,rpe
+            Push,"14 Feb 2025, 09:00","14 Feb 2025, 09:40",,Barbell Bench Press,,,0,normal,80,8,-1,0
+            Push,"14 Feb 2025, 09:00","14 Feb 2025, 09:40",,Barbell Bench Press,,,1,normal,80,8,11,11
+            Push,"14 Feb 2025, 09:00","14 Feb 2025, 09:40",,Barbell Bench Press,,,2,normal,80,8,,
+            Push,"14 Feb 2025, 09:00","14 Feb 2025, 09:40",,Barbell Bench Press,,,3,failure,80,8,0,10
+            Push,"14 Feb 2025, 09:00","14 Feb 2025, 09:40",,Barbell Bench Press,,,4,normal,80,8,10,1
+        """.trimIndent()
+        val plan = CsvWorkoutImporter.buildImportPlan(
+            rawCsv = csvWithInvalidAndBoundaryEffort,
+            existingSessions = emptyList(),
+            existingCustomExercises = emptyList(),
+            zoneId = ZoneId.of("UTC"),
+        ).getOrThrow()
+        val importedSets = plan.sessionsToInsert.single().exercises.single().sets
+        assertEquals(5, importedSets.size)
+        assertNull(importedSets[0].rir)
+        assertNull(importedSets[0].rpe)
+        assertNull(importedSets[1].rir)
+        assertNull(importedSets[1].rpe)
+        assertNull(importedSets[2].rir)
+        assertNull(importedSets[2].rpe)
+        assertEquals(SetType.FAILURE, importedSets[3].setType)
+        assertEquals(0, importedSets[3].rir)
+        assertEquals(10, importedSets[3].rpe)
+        assertEquals(10, importedSets[4].rir)
+        assertEquals(1, importedSets[4].rpe)
     }
 }

@@ -23,6 +23,7 @@ import com.formcore.core.model.ProgramExerciseTemplate
 import com.formcore.core.model.ProgramStatus
 import com.formcore.core.model.ProgramWorkoutDay
 import com.formcore.core.model.RestTimerState
+import com.formcore.core.model.SetType
 import com.formcore.core.model.UserFitnessParameters
 import com.formcore.core.model.UserProfile
 import com.formcore.core.model.WellbeingCheckin
@@ -1001,6 +1002,70 @@ class WorkoutsViewModelTest {
             uiCollector.cancel()
             timersCollector.cancel()
             fxCollector.cancel()
+            vm.viewModelScope.cancel()
+        }
+    }
+
+    @Test
+    fun `onSetRirChanged onSetRpeChanged and onSetTypeChanged update draft and sanitize out-of-range values to null`() = runTest {
+        val repo = FakeWorkoutsRepository(initialDraft = sampleDraft())
+        val vm = WorkoutsViewModel(repo, SavedStateHandle(), mainDispatcherRule.testDispatcher)
+        val uiCollector = backgroundScope.launch { vm.uiState.collect {} }
+        try {
+            runCurrent()
+            vm.onResumeActiveDraft()
+            runCurrent()
+
+            vm.onSetTypeChanged(0, 0, SetType.FAILURE)
+            vm.onSetRirChanged(0, 0, 0)
+            vm.onSetRpeChanged(0, 0, 1)
+            runCurrent()
+
+            val minValidSet = vm.uiState.value.activeDraft?.exercises?.firstOrNull()?.sets?.firstOrNull()
+            assertNotNull(minValidSet)
+            assertEquals(SetType.FAILURE, minValidSet?.setType)
+            assertEquals(0, minValidSet?.rir)
+            assertEquals(1, minValidSet?.rpe)
+
+            vm.onSetRirChanged(0, 0, 10)
+            vm.onSetRpeChanged(0, 0, 10)
+            runCurrent()
+
+            val maxValidSet = vm.uiState.value.activeDraft?.exercises?.firstOrNull()?.sets?.firstOrNull()
+            assertEquals(10, maxValidSet?.rir)
+            assertEquals(10, maxValidSet?.rpe)
+
+            vm.onSetRirChanged(0, 0, -1)
+            vm.onSetRpeChanged(0, 0, 11)
+            runCurrent()
+
+            val lowHighInvalidSet = vm.uiState.value.activeDraft?.exercises?.firstOrNull()?.sets?.firstOrNull()
+            assertNull(lowHighInvalidSet?.rir)
+            assertNull(lowHighInvalidSet?.rpe)
+
+            vm.onSetRirChanged(0, 0, 2)
+            vm.onSetRpeChanged(0, 0, 8)
+            runCurrent()
+            vm.onSetRirChanged(0, 0, 11)
+            vm.onSetRpeChanged(0, 0, 0)
+            runCurrent()
+
+            val highLowInvalidSet = vm.uiState.value.activeDraft?.exercises?.firstOrNull()?.sets?.firstOrNull()
+            assertNull(highLowInvalidSet?.rir)
+            assertNull(highLowInvalidSet?.rpe)
+
+            vm.onSetRirChanged(0, 0, 3)
+            vm.onSetRpeChanged(0, 0, 7)
+            runCurrent()
+            vm.onSetRirChanged(0, 0, null)
+            vm.onSetRpeChanged(0, 0, null)
+            runCurrent()
+
+            val clearedSet = vm.uiState.value.activeDraft?.exercises?.firstOrNull()?.sets?.firstOrNull()
+            assertNull(clearedSet?.rir)
+            assertNull(clearedSet?.rpe)
+        } finally {
+            uiCollector.cancel()
             vm.viewModelScope.cancel()
         }
     }

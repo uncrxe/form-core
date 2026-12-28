@@ -1310,7 +1310,7 @@ class WorkoutsViewModel private constructor(
                     exercises = session.exercises,
                     exerciseIndex = exerciseIndex,
                     setIndex = setIndex,
-                    newRir = sanitized,
+                    rir = sanitized,
                 ),
             )
         }
@@ -1324,7 +1324,7 @@ class WorkoutsViewModel private constructor(
                     exercises = session.exercises,
                     exerciseIndex = exerciseIndex,
                     setIndex = setIndex,
-                    newRpe = sanitized,
+                    rpe = sanitized,
                 ),
             )
         }

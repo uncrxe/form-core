@@ -123,9 +123,9 @@ object SetEffortMath {
 
     fun isValidRpe(value: Int?): Boolean = value == null || value in MIN_RPE..MAX_RPE
 
-    fun sanitizeRir(value: Int?): Int? = value?.coerceIn(MIN_RIR, MAX_RIR)
+    fun sanitizeRir(value: Int?): Int? = value?.takeIf { it in MIN_RIR..MAX_RIR }
 
-    fun sanitizeRpe(value: Int?): Int? = value?.coerceIn(MIN_RPE, MAX_RPE)
+    fun sanitizeRpe(value: Int?): Int? = value?.takeIf { it in MIN_RPE..MAX_RPE }
 
     fun impliedRpeFromRir(rir: Int): Int =
         (10 - rir.coerceIn(MIN_RIR, MAX_RIR)).coerceIn(MIN_RPE, MAX_RPE)
@@ -134,9 +134,10 @@ object SetEffortMath {
         (10 - rpe.coerceIn(MIN_RPE, MAX_RPE)).coerceIn(MIN_RIR, MAX_RIR)
 
     fun isSignificantMismatch(rir: Int?, rpe: Int?): Boolean {
-        if (rir == null || rpe == null) return false
-        val expectedRir = impliedRirFromRpe(rpe)
-        return kotlin.math.abs(rir - expectedRir) > 2
+        val cleanRir = sanitizeRir(rir) ?: return false
+        val cleanRpe = sanitizeRpe(rpe) ?: return false
+        val expectedRir = impliedRirFromRpe(cleanRpe)
+        return kotlin.math.abs(cleanRir - expectedRir) > 2
     }
 
     fun resolveEffectiveRir(rir: Int?, rpe: Int?): Int? = when {
@@ -152,17 +153,19 @@ object SetEffortMath {
     }
 
     fun consistencyHintRu(setType: SetType?, rir: Int?, rpe: Int?): String? {
-        if (isSignificantMismatch(rir, rpe) && rir != null && rpe != null) {
-            return "Обычно RIR $rir ≈ RPE ${impliedRpeFromRir(rir)} (указано RPE $rpe)"
-        }
-        if (setType == SetType.FAILURE && ((rir != null && rir > 0) || (rpe != null && rpe < 9))) {
+        val cleanRir = sanitizeRir(rir)
+        val cleanRpe = sanitizeRpe(rpe)
+        if (setType == SetType.FAILURE && ((cleanRir != null && cleanRir > 0) || (cleanRpe != null && cleanRpe < 9))) {
             return "Подход до отказа обычно соответствует RIR 0 / RPE 9–10"
         }
-        if (rir != null && rpe == null) {
-            return "Ориентир: RIR $rir ≈ RPE ${impliedRpeFromRir(rir)}"
+        if (isSignificantMismatch(cleanRir, cleanRpe) && cleanRir != null && cleanRpe != null) {
+            return "Обычно RIR $cleanRir ≈ RPE ${impliedRpeFromRir(cleanRir)} (указано RPE $cleanRpe)"
         }
-        if (rpe != null && rir == null) {
-            return "Ориентир: RPE $rpe ≈ RIR ${impliedRirFromRpe(rpe)}"
+        if (cleanRir != null && cleanRpe == null) {
+            return "Ориентир: RIR $cleanRir ≈ RPE ${impliedRpeFromRir(cleanRir)}"
+        }
+        if (cleanRpe != null && cleanRir == null) {
+            return "Ориентир: RPE $cleanRpe ≈ RIR ${impliedRirFromRpe(cleanRpe)}"
         }
         return null
     }
@@ -180,7 +183,7 @@ data class ExerciseSet(
     val isAutoFilled: Boolean? = null,
     val rir: Int? = null,
     val rpe: Int? = null,
-    val setType: SetType? = null,
+    val setType: SetType? = SetType.WORKING,
     val setId: String? = null,
 )
 
