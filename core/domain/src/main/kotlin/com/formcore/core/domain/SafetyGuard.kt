@@ -994,7 +994,7 @@ object SafetyGuard {
 
                 val completedSets = ex.sets.filter {
                     val w = it.weightKg
-                    it.completed && w != null && w.isFinite() && w >= 0.0
+                    it.completed && CoreMath.isWorkingSet(it) && w != null && w.isFinite() && w >= 0.0
                 }
                 if (completedSets.isEmpty()) continue
                 foundInSession = true

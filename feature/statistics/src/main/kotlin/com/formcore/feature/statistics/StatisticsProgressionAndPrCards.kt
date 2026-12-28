@@ -44,6 +44,7 @@ import com.formcore.core.domain.ExerciseProgressMetric
 import com.formcore.core.domain.ExerciseProgressPoint
 import com.formcore.core.model.MuscleDefinitions
 import com.formcore.core.model.SetType
+import com.formcore.core.model.effectiveType
 
 @Composable
 internal fun ExerciseProgressionCard(
@@ -252,14 +253,24 @@ internal fun ExerciseProgressionCard(
                         st.isBodyweight && st.weightKg > 0.0 -> "СВ + ${formatWeightKgClean(st.weightKg)} кг"
                         else -> "${formatWeightKgClean(st.weightKg)} кг"
                     }
+                    val resolvedType = st.setType.effectiveType()
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Подход #${st.setNumber}" + if (st.setType == SetType.WARMUP) " (разм.)" else "",
-                            color = colors.textSecondary,
+                            text = buildString {
+                                append("Подход #${st.setNumber}")
+                                if (resolvedType != SetType.WORKING) {
+                                    append(" · ${resolvedType.labelRu}")
+                                }
+                            },
+                            color = when (resolvedType) {
+                                SetType.WARMUP -> colors.warning
+                                SetType.FAILURE -> colors.danger
+                                else -> colors.textSecondary
+                            },
                             fontSize = 11.sp,
                             style = TabularMetricStyle,
                         )
@@ -267,6 +278,7 @@ internal fun ExerciseProgressionCard(
                             text = buildString {
                                 append("$weightText × ${st.reps}")
                                 if (st.rir != null) append(" · RIR ${st.rir}")
+                                if (st.rpe != null) append(" · RPE ${st.rpe}")
                             },
                             color = colors.textPrimary,
                             fontSize = 11.sp,

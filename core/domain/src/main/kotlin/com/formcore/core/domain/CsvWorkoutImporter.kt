@@ -6,6 +6,7 @@ import com.formcore.core.model.ExerciseLocation
 import com.formcore.core.model.ExerciseMovementType
 import com.formcore.core.model.ExerciseSet
 import com.formcore.core.model.MuscleGroup
+import com.formcore.core.model.SetEffortMath
 import com.formcore.core.model.SetType
 import com.formcore.core.model.WorkoutExercise
 import com.formcore.core.model.WorkoutSession
@@ -24,6 +25,7 @@ import java.time.format.DateTimeFormatterBuilder
 import java.time.format.DateTimeParseException
 import java.util.Locale
 import kotlin.math.round
+import kotlin.math.roundToInt
 
 enum class CsvImportFormat(val labelRu: String) {
     STRONG("Strong"),
@@ -83,6 +85,8 @@ object CsvWorkoutImporter {
         val durationIdx: Int?,
         val notesIdx: Int?,
         val workoutNotesIdx: Int?,
+        val rirIdx: Int? = null,
+        val rpeIdx: Int? = null,
     )
 
     private data class ParsedRow(
@@ -96,9 +100,11 @@ object CsvWorkoutImporter {
         val workoutNotes: String?,
         val exerciseName: String,
         val setNumber: Int,
-        val isWarmup: Boolean,
+        val setType: SetType,
         val weightKg: Double?,
         val reps: Int,
+        val rir: Int?,
+        val rpe: Int?,
         val setNote: String?,
         val rowOrder: Int,
     )
@@ -240,9 +246,11 @@ object CsvWorkoutImporter {
                         setNumber = setNumber,
                         weightKg = row.weightKg,
                         reps = row.reps,
+                        rir = row.rir,
+                        rpe = row.rpe,
                         completed = true,
                         note = row.setNote,
-                        setType = if (row.isWarmup) SetType.WARMUP else SetType.WORKING,
+                        setType = row.setType,
                         setId = setId,
                     ),
                 )
@@ -264,14 +272,18 @@ object CsvWorkoutImporter {
                 )
             }
 
+            val importedSetsCount = workoutExercises.sumOf { ex ->
+                ex.sets.count { CoreMath.isSetCompletedPure(it) }
+            }
+            if (importedSetsCount <= 0) {
+                skippedRows += workoutRows.size
+                continue
+            }
+
             val metrics = CoreMath.calculateWorkoutMetrics(
                 exercises = workoutExercises,
                 userBodyWeightKg = null,
             )
-            if (metrics.completedSets <= 0) {
-                skippedRows += workoutRows.size
-                continue
-            }
 
             val workoutNotes = workoutRows.firstNotNullOfOrNull { it.workoutNotes }
             val explicitEndEpochMs = workoutRows.mapNotNull { it.endEpochMs }.maxOrNull()
@@ -284,10 +296,10 @@ object CsvWorkoutImporter {
             val durationMinutes = when {
                 spanDurationMinutes > 0 -> spanDurationMinutes
                 maxDurationMinutes > 0 -> maxDurationMinutes
-                else -> (metrics.completedSets * 3).coerceAtLeast(10)
+                else -> (importedSetsCount * 3).coerceAtLeast(10)
             }
 
-            totalAddedSets += metrics.completedSets
+            totalAddedSets += importedSetsCount
             sessionsToInsert.add(
                 WorkoutSession(
                     id = workoutId,
@@ -357,6 +369,8 @@ object CsvWorkoutImporter {
                 durationIdx = null,
                 notesIdx = findOptionalIndex("exercise_notes", "notes"),
                 workoutNotesIdx = findOptionalIndex("description"),
+                rirIdx = findOptionalIndex("rir"),
+                rpeIdx = findOptionalIndex("rpe"),
             )
         }
 
@@ -384,13 +398,15 @@ object CsvWorkoutImporter {
                 workoutNameIdx = strongWorkoutName,
                 exerciseNameIdx = strongExercise,
                 setOrderIdx = strongSetOrder,
-                setTypeIdx = null,
+                setTypeIdx = findOptionalIndex("set_type", "set type"),
                 weightIdx = strongWeightIdx,
                 weightInLbs = weightInLbs,
                 repsIdx = strongReps,
                 durationIdx = findOptionalIndex("duration", "workout duration"),
                 notesIdx = findOptionalIndex("notes"),
                 workoutNotesIdx = findOptionalIndex("workout notes", "workout_notes"),
+                rirIdx = findOptionalIndex("rir"),
+                rpeIdx = findOptionalIndex("rpe"),
             )
         }
 
@@ -430,14 +446,12 @@ object CsvWorkoutImporter {
             return null
         }
 
-        val isWarmup = when (columns.format) {
-            CsvImportFormat.HEVY -> rawSetType.lowercase(Locale.ROOT).let {
-                it == "warmup" || it == "warm up" || it == "warm-up" || it == "w"
-            }
-            CsvImportFormat.STRONG -> normalizedSetOrder.let {
-                it == "w" || it == "warm up" || it == "warmup" || it == "warm-up" || it == "р"
-            }
-        }
+        val setType = parseCsvSetType(
+            rawSetType = rawSetType,
+            normalizedSetOrder = normalizedSetOrder,
+        )
+        val rir = columns.rirIdx?.let { idx -> parseCsvRir(row.getOrNull(idx)) }
+        val rpe = columns.rpeIdx?.let { idx -> parseCsvRpe(row.getOrNull(idx)) }
 
         val parsedSetNumber = when (columns.format) {
             CsvImportFormat.HEVY -> rawSetOrder.toIntOrNull()?.let { it + 1 } ?: 0
@@ -474,12 +488,47 @@ object CsvWorkoutImporter {
             workoutNotes = workoutNotes,
             exerciseName = rawExerciseName,
             setNumber = parsedSetNumber,
-            isWarmup = isWarmup,
+            setType = setType,
             weightKg = weightKg,
             reps = reps,
+            rir = rir,
+            rpe = rpe,
             setNote = setNote,
             rowOrder = rowOrder,
         )
+    }
+
+    private fun parseCsvSetType(
+        rawSetType: String,
+        normalizedSetOrder: String,
+    ): SetType {
+        val candidates = listOf(
+            rawSetType.trim().lowercase(Locale.ROOT),
+            normalizedSetOrder.trim(),
+        ).filter { it.isNotEmpty() }
+        for (token in candidates) {
+            when (token) {
+                "warmup", "warm up", "warm-up", "w", "р" -> return SetType.WARMUP
+                "drop_set", "dropset", "drop set", "drop", "d", "др" -> return SetType.DROP_SET
+                "failure", "fail", "f", "отк", "до отказа" -> return SetType.FAILURE
+                "amrap", "a" -> return SetType.AMRAP
+                "back_off", "backoff", "back off", "b", "ол", "облегченный", "облегчённый" -> return SetType.BACK_OFF
+                "normal", "working", "раб", "рабочий" -> return SetType.WORKING
+            }
+        }
+        return SetType.WORKING
+    }
+
+    private fun parseCsvRir(raw: String?): Int? {
+        val value = raw?.let(::parseNullableDouble) ?: return null
+        if (!value.isFinite()) return null
+        return SetEffortMath.sanitizeRir(value.roundToInt())
+    }
+
+    private fun parseCsvRpe(raw: String?): Int? {
+        val value = raw?.let(::parseNullableDouble) ?: return null
+        if (!value.isFinite()) return null
+        return SetEffortMath.sanitizeRpe(value.roundToInt())
     }
 
     internal fun buildDedupKey(dateIso: String, startTimeHHmm: String, workoutName: String): String {

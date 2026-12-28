@@ -8,6 +8,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -56,8 +58,10 @@ import com.formcore.core.domain.UnifiedExerciseCatalog
 import com.formcore.core.model.ExerciseLibraryItem
 import com.formcore.core.model.ExerciseSet
 import com.formcore.core.model.MuscleDefinitions
+import com.formcore.core.model.SetEffortMath
 import com.formcore.core.model.SetType
 import com.formcore.core.model.WorkoutExercise
+import com.formcore.core.model.effectiveType
 import kotlin.math.round
 
 @Composable
@@ -106,7 +110,9 @@ internal fun EditExerciseCard(
     onUpdateWeight: (Int, Double?) -> Unit,
     onUpdateReps: (Int, Int) -> Unit,
     onToggleCompleted: (Int) -> Unit,
-    onToggleWarmup: (Int) -> Unit,
+    onUpdateSetType: (Int, SetType) -> Unit,
+    onUpdateRir: (Int, Int?) -> Unit,
+    onUpdateRpe: (Int, Int?) -> Unit,
     onUpdateSetNote: (Int, String?) -> Unit,
 ) {
     val colors = FormTheme.colors
@@ -215,7 +221,9 @@ internal fun EditExerciseCard(
                         onUpdateWeight = { w -> onUpdateWeight(setIdx, w) },
                         onUpdateReps = { r -> onUpdateReps(setIdx, r) },
                         onToggleCompleted = { onToggleCompleted(setIdx) },
-                        onToggleWarmup = { onToggleWarmup(setIdx) },
+                        onUpdateSetType = { t -> onUpdateSetType(setIdx, t) },
+                        onUpdateRir = { rir -> onUpdateRir(setIdx, rir) },
+                        onUpdateRpe = { rpe -> onUpdateRpe(setIdx, rpe) },
                         onUpdateNote = { n -> onUpdateSetNote(setIdx, n) },
                         onDeleteSet = { onDeleteSet(setIdx) },
                     )
@@ -255,6 +263,13 @@ internal fun EditExerciseCard(
     }
 }
 
+private enum class EditSetEffortPicker {
+    TYPE,
+    RIR,
+    RPE,
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun EditSetRowCard(
     setIndex: Int,
@@ -264,7 +279,9 @@ internal fun EditSetRowCard(
     onUpdateWeight: (Double?) -> Unit,
     onUpdateReps: (Int) -> Unit,
     onToggleCompleted: () -> Unit,
-    onToggleWarmup: () -> Unit,
+    onUpdateSetType: (SetType) -> Unit,
+    onUpdateRir: (Int?) -> Unit,
+    onUpdateRpe: (Int?) -> Unit,
     onUpdateNote: (String?) -> Unit,
     onDeleteSet: () -> Unit,
 ) {
@@ -278,6 +295,9 @@ internal fun EditSetRowCard(
     }
     var showNoteField by remember(rowKey) {
         mutableStateOf(!set.note.isNullOrBlank())
+    }
+    var activePicker by remember(rowKey) {
+        mutableStateOf<EditSetEffortPicker?>(null)
     }
 
     LaunchedEffect(set.weightKg) {
@@ -297,7 +317,14 @@ internal fun EditSetRowCard(
         }
     }
 
-    val isWarmup = set.setType == SetType.WARMUP
+    val resolvedType = set.setType.effectiveType()
+    val typeAccent = when (resolvedType) {
+        SetType.WARMUP -> colors.warning
+        SetType.FAILURE -> colors.danger
+        SetType.DROP_SET, SetType.AMRAP -> colors.mintPrimary
+        SetType.BACK_OFF -> colors.textSecondary
+        SetType.WORKING -> colors.textPrimary
+    }
 
     Column(
         modifier = Modifier
@@ -320,14 +347,16 @@ internal fun EditSetRowCard(
             Surface(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onToggleWarmup),
+                    .clickable {
+                        activePicker = if (activePicker == EditSetEffortPicker.TYPE) null else EditSetEffortPicker.TYPE
+                    },
                 shape = RoundedCornerShape(8.dp),
-                color = if (isWarmup) colors.surfaceElevatedHover else colors.surfaceElevated,
-                border = BorderStroke(1.dp, if (isWarmup) colors.warning else colors.borderElevated),
+                color = if (resolvedType != SetType.WORKING) colors.surfaceElevatedHover else colors.surfaceElevated,
+                border = BorderStroke(1.dp, if (resolvedType != SetType.WORKING) typeAccent else colors.borderElevated),
             ) {
                 Text(
-                    text = if (isWarmup) "#${setIndex + 1} Разм." else "#${setIndex + 1}",
-                    color = if (isWarmup) colors.warning else colors.textPrimary,
+                    text = if (resolvedType != SetType.WORKING) "#${setIndex + 1} ${resolvedType.shortBadgeRu}" else "#${setIndex + 1}",
+                    color = typeAccent,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
@@ -444,6 +473,249 @@ internal fun EditSetRowCard(
                     modifier = Modifier.size(17.dp),
                 )
             }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                modifier = Modifier
+                    .weight(1.25f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable {
+                        activePicker = if (activePicker == EditSetEffortPicker.TYPE) null else EditSetEffortPicker.TYPE
+                    },
+                shape = RoundedCornerShape(8.dp),
+                color = if (activePicker == EditSetEffortPicker.TYPE || resolvedType != SetType.WORKING) {
+                    colors.surfaceElevatedHover
+                } else {
+                    colors.surfaceElevated
+                },
+                border = BorderStroke(
+                    1.dp,
+                    if (activePicker == EditSetEffortPicker.TYPE || resolvedType != SetType.WORKING) {
+                        typeAccent
+                    } else {
+                        colors.borderElevated
+                    },
+                ),
+            ) {
+                Text(
+                    text = resolvedType.labelRu,
+                    color = typeAccent,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+            }
+
+            Surface(
+                modifier = Modifier
+                    .weight(0.9f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable {
+                        activePicker = if (activePicker == EditSetEffortPicker.RIR) null else EditSetEffortPicker.RIR
+                    },
+                shape = RoundedCornerShape(8.dp),
+                color = if (activePicker == EditSetEffortPicker.RIR || set.rir != null) {
+                    colors.surfaceElevatedHover
+                } else {
+                    colors.surfaceElevated
+                },
+                border = BorderStroke(
+                    1.dp,
+                    if (activePicker == EditSetEffortPicker.RIR || set.rir != null) colors.mintPrimary else colors.borderElevated,
+                ),
+            ) {
+                Text(
+                    text = "RIR ${set.rir?.toString() ?: "—"}",
+                    color = if (set.rir != null) colors.mintPrimary else colors.textSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+            }
+
+            Surface(
+                modifier = Modifier
+                    .weight(0.9f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable {
+                        activePicker = if (activePicker == EditSetEffortPicker.RPE) null else EditSetEffortPicker.RPE
+                    },
+                shape = RoundedCornerShape(8.dp),
+                color = if (activePicker == EditSetEffortPicker.RPE || set.rpe != null) {
+                    colors.surfaceElevatedHover
+                } else {
+                    colors.surfaceElevated
+                },
+                border = BorderStroke(
+                    1.dp,
+                    if (activePicker == EditSetEffortPicker.RPE || set.rpe != null) colors.mintPrimary else colors.borderElevated,
+                ),
+            ) {
+                Text(
+                    text = "RPE ${set.rpe?.toString() ?: "—"}",
+                    color = if (set.rpe != null) colors.mintPrimary else colors.textSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+            }
+        }
+
+        when (activePicker) {
+            EditSetEffortPicker.TYPE -> {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    SetType.entries.forEach { t ->
+                        val selected = t == resolvedType
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    onUpdateSetType(t)
+                                    activePicker = null
+                                },
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (selected) colors.mintPrimary else colors.surfaceElevated,
+                            border = BorderStroke(1.dp, if (selected) colors.mintPrimary else colors.borderElevated),
+                        ) {
+                            Text(
+                                text = t.labelRu,
+                                color = if (selected) colors.canvasBg else colors.textPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            EditSetEffortPicker.RIR -> {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    for (v in SetEffortMath.MIN_RIR..SetEffortMath.MAX_RIR) {
+                        val selected = set.rir == v
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    onUpdateRir(if (selected) null else v)
+                                    activePicker = null
+                                },
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (selected) colors.mintPrimary else colors.surfaceElevated,
+                            border = BorderStroke(1.dp, if (selected) colors.mintPrimary else colors.borderElevated),
+                        ) {
+                            Text(
+                                text = v.toString(),
+                                color = if (selected) colors.canvasBg else colors.textPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
+                    if (set.rir != null) {
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    onUpdateRir(null)
+                                    activePicker = null
+                                },
+                            shape = RoundedCornerShape(8.dp),
+                            color = colors.surfaceElevated,
+                            border = BorderStroke(1.dp, colors.danger),
+                        ) {
+                            Text(
+                                text = "Сброс",
+                                color = colors.danger,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            EditSetEffortPicker.RPE -> {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    for (v in SetEffortMath.MIN_RPE..SetEffortMath.MAX_RPE) {
+                        val selected = set.rpe == v
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    onUpdateRpe(if (selected) null else v)
+                                    activePicker = null
+                                },
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (selected) colors.mintPrimary else colors.surfaceElevated,
+                            border = BorderStroke(1.dp, if (selected) colors.mintPrimary else colors.borderElevated),
+                        ) {
+                            Text(
+                                text = v.toString(),
+                                color = if (selected) colors.canvasBg else colors.textPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
+                    if (set.rpe != null) {
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    onUpdateRpe(null)
+                                    activePicker = null
+                                },
+                            shape = RoundedCornerShape(8.dp),
+                            color = colors.surfaceElevated,
+                            border = BorderStroke(1.dp, colors.danger),
+                        ) {
+                            Text(
+                                text = "Сброс",
+                                color = colors.danger,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            null -> Unit
+        }
+
+        SetEffortMath.consistencyHintRu(set.rir, set.rpe)?.let { hint ->
+            Text(
+                text = hint,
+                color = colors.warning,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+            )
         }
 
         if (showNoteField) {

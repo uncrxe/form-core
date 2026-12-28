@@ -2,8 +2,10 @@ package com.formcore.core.domain
 
 import com.formcore.core.model.ActivityIntensity
 import com.formcore.core.model.ExerciseSet
+import com.formcore.core.model.SetEffortMath
 import com.formcore.core.model.SetType
 import com.formcore.core.model.WorkoutExercise
+import com.formcore.core.model.isWorkingSetType
 import kotlin.math.roundToInt
 
 enum class SetClassificationStatus {
@@ -74,6 +76,8 @@ data class WorkoutLoadMetrics(
 object CoreMath {
     fun isSetCompletedPure(set: ExerciseSet): Boolean = set.completed
 
+    fun isWorkingSet(set: ExerciseSet): Boolean = set.setType.isWorkingSetType()
+
     fun classifySet(set: ExerciseSet): SetClassificationResult {
         if (!isSetCompletedPure(set)) {
             return SetClassificationResult(
@@ -93,40 +97,45 @@ object CoreMath {
             )
         }
 
-        val rir = set.rir
-            ?: return SetClassificationResult(
-                status = SetClassificationStatus.UNRATED_LEGACY,
-                isCounted = false,
-                isFailure = false,
-                reason = "Без оценки запаса повторений (RIR не указан)",
-            )
-
-        if (rir < 0) {
+        if (!SetEffortMath.isValidRir(set.rir) || !SetEffortMath.isValidRpe(set.rpe)) {
             return SetClassificationResult(
                 status = SetClassificationStatus.INVALID_RIR,
                 isCounted = false,
                 isFailure = false,
-                reason = "Некорректное значение RIR (ожидается целое неотрицательное число)",
+                reason = "Некорректное значение RIR (0–10) или RPE (1–10)",
             )
         }
 
-        if (rir > TrainingEngineConfig.CountedSet.MAX_RIR_INCLUDED) {
+        val effectiveRir = SetEffortMath.resolveEffectiveRir(set.rir, set.rpe)
+            ?: if (set.setType == SetType.FAILURE) 0 else null
+            ?: return SetClassificationResult(
+                status = SetClassificationStatus.UNRATED_LEGACY,
+                isCounted = false,
+                isFailure = false,
+                reason = "Без оценки запаса повторений (RIR/RPE не указаны)",
+            )
+
+        if (effectiveRir > TrainingEngineConfig.CountedSet.MAX_RIR_INCLUDED) {
             return SetClassificationResult(
                 status = SetClassificationStatus.TOO_EASY_WORKING,
                 isCounted = false,
                 isFailure = false,
-                reason = "Запас $rir+ повторений слишком велик для зачётного стимула",
+                reason = "Запас $effectiveRir+ повторений слишком велик для зачётного стимула",
             )
         }
+
+        val isFailure = effectiveRir == TrainingEngineConfig.CountedSet.WARN_ON_FAILURE_RIR ||
+            set.setType == SetType.FAILURE ||
+            set.rpe == SetEffortMath.MAX_RPE
 
         return SetClassificationResult(
             status = SetClassificationStatus.COUNTED,
             isCounted = true,
-            isFailure = rir == TrainingEngineConfig.CountedSet.WARN_ON_FAILURE_RIR,
-            reason = if (rir == 0) {
-                "Зачётный рабочий подход (запас 0 / отказ — записывается, но не рекомендуется)"
+            isFailure = isFailure,
+            reason = if (isFailure) {
+                "Зачётный рабочий подход (отказ / RIR 0 — учитывается с осторожностью)"
             } else {
-                "Зачётный рабочий подход (запас $rir)"
+                "Зачётный рабочий подход (запас $effectiveRir)"
             },
         )
     }
@@ -269,7 +278,7 @@ object CoreMath {
 
         var total = 0.0
         for (st in exercise.sets) {
-            if (!isSetCompletedPure(st)) continue
+            if (!isSetCompletedPure(st) || !isWorkingSet(st)) continue
             total += calculateSetLoad(
                 isBodyweight = exercise.isBodyweight,
                 weightKg = st.weightKg,
@@ -295,7 +304,7 @@ object CoreMath {
         for (ex in exercises) {
             if (ex.skipped == true) continue
             for (st in ex.sets) {
-                if (!isSetCompletedPure(st)) continue
+                if (!isSetCompletedPure(st) || !isWorkingSet(st)) continue
                 completedSets += 1
                 val load = calculateSetLoad(
                     isBodyweight = ex.isBodyweight,

@@ -30,6 +30,7 @@ import com.formcore.core.model.MuscleGroup
 import com.formcore.core.model.ProgramStatus
 import com.formcore.core.model.ProgramWorkoutDay
 import com.formcore.core.model.RestTimerState
+import com.formcore.core.model.SetType
 import com.formcore.core.model.UserFitnessParameters
 import com.formcore.core.model.UserProfile
 import com.formcore.core.model.WorkoutExercise
@@ -465,4 +466,94 @@ class ActiveWorkoutPlayerUiTest {
         assertTrue(confirmedRecSet?.completed == true)
         assertFalse(confirmedRecSet?.isAutoFilled == true)
     }
+
+    @Test
+    fun setTypeRirRpe_andEditingCompletedSet_persistInDraftWithoutInventingValues() {
+        val initialDraft = WorkoutSession(
+            id = "draft_ui_effort",
+            name = "Силовая RIR/RPE",
+            date = "2026-11-25",
+            startTime = "10:00",
+            startTimestamp = 1_000_000L,
+            pausedAtTimestamp = 1_060_000L,
+            durationMinutes = 0,
+            exercises = listOf(
+                WorkoutExercise(
+                    id = "ex_effort",
+                    exerciseId = "barbell_bench_press_flat",
+                    name = "Жим штанги лёжа",
+                    targetMuscle = MuscleGroup.CHEST,
+                    requiredEquipment = EquipmentCategory.BARBELL,
+                    restSeconds = 90,
+                    sets = listOf(
+                        ExerciseSet(setNumber = 1, weightKg = 60.0, reps = 10, completed = false, setId = "s1"),
+                        ExerciseSet(setNumber = 2, weightKg = 80.0, reps = 8, completed = false, setId = "s2"),
+                    ),
+                ),
+            ),
+            status = WorkoutSessionStatus.IN_PROGRESS,
+        )
+        val repo = FakePlayerRepository(initialDraft)
+        val vm = WorkoutsViewModel(
+            repository = repo,
+            savedStateHandle = SavedStateHandle(mapOf("active_player_open" to true)),
+            computeDispatcher = Dispatchers.Unconfined,
+        )
+        activeVm = vm
+
+        composeRule.setContent {
+            FormTheme {
+                ActiveWorkoutPlayerOverlay(
+                    viewModel = vm,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            vm.uiState.value.activePlayerState != null
+        }
+
+        // Select WARMUP, RIR 9, RPE 9 -> mismatch hint must show without overwriting values
+        composeRule.onNodeWithTag("workout_ex_0_set_type_pill").performClick()
+        composeRule.onNodeWithTag("workout_ex_0_set_type_option_WARMUP").performClick()
+        composeRule.onNodeWithTag("workout_ex_0_rir_pill").performClick()
+        composeRule.onNodeWithTag("workout_ex_0_rir_option_9").performClick()
+        composeRule.onNodeWithTag("workout_ex_0_rpe_pill").performClick()
+        composeRule.onNodeWithTag("workout_ex_0_rpe_option_9").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("workout_ex_0_effort_hint").assertIsDisplayed()
+
+        // Complete set 0 -> advances selection automatically to set 1
+        composeRule.onNodeWithTag("workout_ex_0_set_0_toggle").performClick()
+        composeRule.waitForIdle()
+
+        // Tap completed set 0 in selector strip to edit weight, reps, SetType, RIR, RPE AFTER completion
+        composeRule.onNodeWithTag("workout_ex_0_select_set_0").performClick()
+        composeRule.onNodeWithTag("workout_ex_0_weight_plus").performClick()
+        composeRule.onNodeWithTag("workout_ex_0_reps_plus").performClick()
+        composeRule.onNodeWithTag("workout_ex_0_set_type_pill").performClick()
+        composeRule.onNodeWithTag("workout_ex_0_set_type_option_FAILURE").performClick()
+        composeRule.onNodeWithTag("workout_ex_0_rir_pill").performClick()
+        composeRule.onNodeWithTag("workout_ex_0_rir_option_0").performClick()
+        composeRule.onNodeWithTag("workout_ex_0_rpe_pill").performClick()
+        composeRule.onNodeWithTag("workout_ex_0_rpe_option_10").performClick()
+        composeRule.waitForIdle()
+
+        val sets = vm.uiState.value.activePlayerState?.session?.exercises?.first()?.sets.orEmpty()
+        assertEquals(2, sets.size)
+        assertTrue(sets[0].completed)
+        assertEquals(62.5, sets[0].weightKg ?: 0.0, 0.01)
+        assertEquals(11, sets[0].reps)
+        assertEquals(SetType.FAILURE, sets[0].setType)
+        assertEquals(0, sets[0].rir)
+        assertEquals(10, sets[0].rpe)
+
+        // Set 1 must keep nullable RIR/RPE uninvented
+        assertNull(sets[1].rir)
+        assertNull(sets[1].rpe)
+        assertEquals(SetType.WORKING, sets[1].setType)
+    }
 }
+

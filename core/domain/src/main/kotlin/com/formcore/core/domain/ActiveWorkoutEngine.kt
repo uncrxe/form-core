@@ -6,6 +6,7 @@ import com.formcore.core.model.MuscleGroup
 import com.formcore.core.model.PersonalRecordInfo
 import com.formcore.core.model.ProgramExerciseTemplate
 import com.formcore.core.model.RestTimerState
+import com.formcore.core.model.SetEffortMath
 import com.formcore.core.model.SetType
 import com.formcore.core.model.WorkoutExercise
 import com.formcore.core.model.WorkoutSession
@@ -281,6 +282,62 @@ object ActiveWorkoutEngine {
         }
     }
 
+    fun updateSetRir(
+        exercises: List<WorkoutExercise>,
+        exerciseIndex: Int,
+        setIndex: Int,
+        rir: Int?,
+    ): List<WorkoutExercise> {
+        val targetEx = exercises.getOrNull(exerciseIndex) ?: return exercises
+        if (setIndex !in targetEx.sets.indices) return exercises
+        val sanitized = SetEffortMath.sanitizeRir(rir)
+        return exercises.mapIndexed { idx, ex ->
+            if (idx != exerciseIndex) ex
+            else ex.copy(
+                sets = ex.sets.mapIndexed { sIdx, st ->
+                    if (sIdx != setIndex) st else st.copy(rir = sanitized, isAutoFilled = false)
+                },
+            )
+        }
+    }
+
+    fun updateSetRpe(
+        exercises: List<WorkoutExercise>,
+        exerciseIndex: Int,
+        setIndex: Int,
+        rpe: Int?,
+    ): List<WorkoutExercise> {
+        val targetEx = exercises.getOrNull(exerciseIndex) ?: return exercises
+        if (setIndex !in targetEx.sets.indices) return exercises
+        val sanitized = SetEffortMath.sanitizeRpe(rpe)
+        return exercises.mapIndexed { idx, ex ->
+            if (idx != exerciseIndex) ex
+            else ex.copy(
+                sets = ex.sets.mapIndexed { sIdx, st ->
+                    if (sIdx != setIndex) st else st.copy(rpe = sanitized, isAutoFilled = false)
+                },
+            )
+        }
+    }
+
+    fun updateSetType(
+        exercises: List<WorkoutExercise>,
+        exerciseIndex: Int,
+        setIndex: Int,
+        setType: SetType,
+    ): List<WorkoutExercise> {
+        val targetEx = exercises.getOrNull(exerciseIndex) ?: return exercises
+        if (setIndex !in targetEx.sets.indices) return exercises
+        return exercises.mapIndexed { idx, ex ->
+            if (idx != exerciseIndex) ex
+            else ex.copy(
+                sets = ex.sets.mapIndexed { sIdx, st ->
+                    if (sIdx != setIndex) st else st.copy(setType = setType, isAutoFilled = false)
+                },
+            )
+        }
+    }
+
     fun addSet(
         exercises: List<WorkoutExercise>,
         exerciseIndex: Int,
@@ -291,6 +348,11 @@ object ActiveWorkoutEngine {
         val bwOnly = isExerciseBodyweightOnly(targetEx, customExercises)
         val sourceSet = targetEx.sets.lastOrNull() ?: previousWorkoutSets?.lastOrNull()
         val copiedReps = sourceSet?.reps?.takeIf { it > 0 } ?: 0
+        val inheritedType = if (sourceSet?.setType == SetType.WARMUP) {
+            SetType.WORKING
+        } else {
+            sourceSet?.setType ?: SetType.WORKING
+        }
         val newSet = ExerciseSet(
             setNumber = targetEx.sets.size + 1,
             weightKg = if (bwOnly) 0.0 else sourceSet?.weightKg,
@@ -299,6 +361,9 @@ object ActiveWorkoutEngine {
             previousWeightKg = sourceSet?.weightKg,
             previousReps = sourceSet?.reps?.takeIf { it > 0 },
             isAutoFilled = false,
+            rir = null,
+            rpe = null,
+            setType = inheritedType,
             setId = newSetId(),
         )
         return exercises.mapIndexed { idx, ex ->
@@ -580,7 +645,7 @@ object ActiveWorkoutEngine {
                     }
                     if (!sameExercise) continue
                     for (st in histEx.sets) {
-                        if (!st.completed) continue
+                        if (!st.completed || st.setType == SetType.WARMUP) continue
                         val w = st.weightKg?.takeIf { it.isFinite() && it > 0.0 }
                         val r = st.reps.coerceAtLeast(0)
                         if (w != null) {
@@ -602,7 +667,7 @@ object ActiveWorkoutEngine {
             var sessionMaxReps = 0
 
             for (s in ex.sets) {
-                if (!s.completed) continue
+                if (!s.completed || s.setType == SetType.WARMUP) continue
                 val rawW = s.weightKg?.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
                 val w = if (bwOnly) 0.0 else rawW
                 val r = s.reps.coerceAtLeast(0)
@@ -660,13 +725,24 @@ object ActiveWorkoutEngine {
         endTimestampMs: Long,
         endTimeFormatted: String,
     ): Result<WorkoutSession> {
+        val sanitizedExercises = draft.exercises.map { ex ->
+            ex.copy(
+                sets = ex.sets.mapIndexed { sIdx, st ->
+                    st.copy(
+                        setNumber = if (st.setNumber > 0) st.setNumber else sIdx + 1,
+                        rir = SetEffortMath.sanitizeRir(st.rir),
+                        rpe = SetEffortMath.sanitizeRpe(st.rpe),
+                    )
+                },
+            )
+        }
         val metrics = CoreMath.calculateWorkoutMetrics(
-            exercises = draft.exercises,
+            exercises = sanitizedExercises,
             userBodyWeightKg = profileWeightKg,
         )
         if (metrics.completedSets <= 0) {
             return Result.failure(
-                IllegalStateException("Отметьте хотя бы один выполненный подход перед завершением тренировки."),
+                IllegalStateException("Отметьте хотя бы один рабочий выполненный подход перед завершением тренировки."),
             )
         }
 
@@ -680,7 +756,7 @@ object ActiveWorkoutEngine {
         )
 
         val prs = detectPersonalRecords(
-            exercises = draft.exercises,
+            exercises = sanitizedExercises,
             historicalSessions = historicalSessions,
             workoutDate = draft.date,
             currentSessionId = draft.id,
@@ -696,12 +772,13 @@ object ActiveWorkoutEngine {
             pausedAtTimestamp = null,
             durationSeconds = timing.durationSeconds,
             durationMinutes = timing.durationMinutes,
+            exercises = sanitizedExercises,
             totalVolumeKg = metrics.totalVolumeKg.toDouble(),
             completedSets = metrics.completedSets,
             totalReps = metrics.totalReps,
             bodyWeightKgAtWorkout = safeBodyWeight,
             notes = notes?.takeIf { it.isNotBlank() },
-            sessionRpe = sessionRpe,
+            sessionRpe = SetEffortMath.sanitizeRpe(sessionRpe),
             status = WorkoutSessionStatus.COMPLETED,
             completedAt = endTimestampMs,
             personalRecords = prs,
@@ -725,6 +802,8 @@ object ActiveWorkoutEngine {
                     previousWeightKg = set.weightKg,
                     previousReps = set.reps.takeIf { it > 0 },
                     isAutoFilled = false,
+                    rir = null,
+                    rpe = null,
                     setId = "${newExId}_s${setIdx + 1}",
                 )
             }

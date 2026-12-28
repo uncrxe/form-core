@@ -39,6 +39,7 @@ import com.formcore.core.model.ProgramStatus
 import com.formcore.core.model.ProgramType
 import com.formcore.core.model.ProgramWorkoutDay
 import com.formcore.core.model.RestTimerState
+import com.formcore.core.model.SetType
 import com.formcore.core.model.UserProfile
 import com.formcore.core.model.WorkoutExercise
 import com.formcore.core.model.WorkoutProgram
@@ -1192,4 +1193,64 @@ class DefaultWorkoutsRepositoryTest {
         assertTrue(snapshot.appSettings.vibrateOnTimerEnd)
         assertEquals("draft_keep", snapshot.activeDraft?.id)
     }
+
+    @Test
+    fun `saveActiveDraft and completeWorkoutSession preserve SetTypes RIR RPE and exclude warmups from metrics`() = runTest {
+        val prefs = FakePreferencesGateway()
+        val sessionDao = FakeWorkoutSessionDao()
+        val repo = DefaultWorkoutsRepository(
+            workoutProgramDao = FakeWorkoutProgramDao(),
+            workoutSessionDao = sessionDao,
+            sportSessionDao = FakeSportSessionDao(),
+            weeklyScheduleDao = FakeWeeklyScheduleDao(),
+            userProfileDao = FakeUserProfileDao(),
+            profileDetailsDao = FakeProfileDetailsDao(),
+            exerciseCatalogDao = FakeExerciseCatalogDao(),
+            preferencesDataStore = prefs,
+            persistenceDispatcher = StandardTestDispatcher(testScheduler),
+        )
+
+        val draft = WorkoutSession(
+            id = "draft_effort_persist",
+            name = "Жимы",
+            date = "2026-11-25",
+            startTime = "10:00",
+            startTimestamp = 1_000_000L,
+            durationMinutes = 35,
+            status = WorkoutSessionStatus.IN_PROGRESS,
+            exercises = listOf(
+                WorkoutExercise(
+                    id = "ex_bench",
+                    exerciseId = "barbell_bench_press_flat",
+                    name = "Жим лёжа",
+                    targetMuscle = MuscleGroup.CHEST,
+                    sets = listOf(
+                        ExerciseSet(1, weightKg = 40.0, reps = 10, setType = SetType.WARMUP, rir = 5, rpe = 5, completed = true, setId = "s1"),
+                        ExerciseSet(2, weightKg = 80.0, reps = 8, setType = SetType.DROP_SET, rir = 1, rpe = 9, completed = true, setId = "s2"),
+                    ),
+                ),
+            ),
+        )
+
+        repo.saveActiveDraft(draft)
+        advanceUntilIdle()
+
+        val observedBeforeComplete = repo.observeWorkoutsSnapshot().first()
+        val savedDraftSets = observedBeforeComplete.activeDraft?.exercises?.single()?.sets.orEmpty()
+        assertEquals(2, savedDraftSets.size)
+        assertEquals(SetType.WARMUP, savedDraftSets[0].setType)
+        assertEquals(5, savedDraftSets[0].rir)
+        assertEquals(5, savedDraftSets[0].rpe)
+        assertEquals(SetType.DROP_SET, savedDraftSets[1].setType)
+        assertEquals(1, savedDraftSets[1].rir)
+        assertEquals(9, savedDraftSets[1].rpe)
+
+        val completed = repo.completeWorkoutSession(draft, notes = "Ок", sessionRpe = 9, nowMs = 3_100_000L).getOrThrow()
+        assertEquals(1, completed.completedSets)
+        assertEquals(8, completed.totalReps)
+        assertEquals(640.0, completed.totalVolumeKg, 0.01)
+        assertEquals(SetType.WARMUP, completed.exercises.single().sets[0].setType)
+        assertEquals(SetType.DROP_SET, completed.exercises.single().sets[1].setType)
+    }
 }
+

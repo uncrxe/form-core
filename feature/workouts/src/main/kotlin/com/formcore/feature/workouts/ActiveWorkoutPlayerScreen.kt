@@ -89,6 +89,7 @@ import com.formcore.core.model.AppSettings
 import com.formcore.core.model.ExerciseLibraryItem
 import com.formcore.core.model.MuscleDefinitions
 import com.formcore.core.model.RestTimerState
+import com.formcore.core.model.SetType
 import com.formcore.core.model.WorkoutExercise
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -122,6 +123,9 @@ fun ActiveWorkoutPlayerScreen(
     onRepsChanged: (Int, Int, Int) -> Unit,
     onAdjustReps: (Int, Int, Int) -> Unit,
     onSetNoteChanged: (Int, Int, String) -> Unit = { _, _, _ -> },
+    onSetRirChanged: (Int, Int, Int?) -> Unit = { _, _, _ -> },
+    onSetRpeChanged: (Int, Int, Int?) -> Unit = { _, _, _ -> },
+    onSetTypeChanged: (Int, Int, SetType) -> Unit = { _, _, _ -> },
     onToggleSetComplete: (Int, Int) -> Unit,
     onAddSet: (Int) -> Unit,
     onDeleteSet: (Int, Int) -> Unit,
@@ -427,6 +431,7 @@ fun ActiveWorkoutPlayerScreen(
                         appSettings = appSettings,
                         invalidSetIndex = invalidSetPair?.takeIf { it.first == idx }?.second,
                         canRemoveExercise = exercises.size > 1,
+                        conservativeMode = playerState.conservativeMode,
                         onOpenAnatomy = { anatomyExerciseIndex = idx },
                         onRemoveExercise = {
                             focusManager.clearFocus()
@@ -456,6 +461,18 @@ fun ActiveWorkoutPlayerScreen(
                         onAdjustReps = { setIdx, deltaReps ->
                             focusManager.clearFocus()
                             onAdjustReps(idx, setIdx, deltaReps)
+                        },
+                        onSetRirChanged = { setIdx, rir ->
+                            focusManager.clearFocus()
+                            onSetRirChanged(idx, setIdx, rir)
+                        },
+                        onSetRpeChanged = { setIdx, rpe ->
+                            focusManager.clearFocus()
+                            onSetRpeChanged(idx, setIdx, rpe)
+                        },
+                        onSetTypeChanged = { setIdx, setType ->
+                            focusManager.clearFocus()
+                            onSetTypeChanged(idx, setIdx, setType)
                         },
                         onAddSet = {
                             focusManager.clearFocus()

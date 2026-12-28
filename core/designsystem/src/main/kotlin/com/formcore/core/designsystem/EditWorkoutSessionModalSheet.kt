@@ -414,8 +414,16 @@ fun EditWorkoutSessionModalSheet(
                                     draft = EditWorkoutSessionEngine.toggleSetCompleted(currentDraft, exIdx, setIdx)
                                     localError = null
                                 },
-                                onToggleWarmup = { setIdx ->
-                                    draft = EditWorkoutSessionEngine.toggleSetWarmup(currentDraft, exIdx, setIdx)
+                                onUpdateSetType = { setIdx, setType ->
+                                    draft = EditWorkoutSessionEngine.updateSetType(currentDraft, exIdx, setIdx, setType)
+                                    localError = null
+                                },
+                                onUpdateRir = { setIdx, rir ->
+                                    draft = EditWorkoutSessionEngine.updateSetRir(currentDraft, exIdx, setIdx, rir)
+                                    localError = null
+                                },
+                                onUpdateRpe = { setIdx, rpe ->
+                                    draft = EditWorkoutSessionEngine.updateSetRpe(currentDraft, exIdx, setIdx, rpe)
                                     localError = null
                                 },
                                 onUpdateSetNote = { setIdx, note ->

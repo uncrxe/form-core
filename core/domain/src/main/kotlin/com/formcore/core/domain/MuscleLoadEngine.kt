@@ -555,7 +555,7 @@ object MuscleLoadEngine {
                     val isBw = resolveExerciseIsBodyweight(ex, customExercises)
 
                     for (st in ex.sets) {
-                        if (!CoreMath.isSetCompletedPure(st)) continue
+                        if (!CoreMath.isSetCompletedPure(st) || !CoreMath.isWorkingSet(st)) continue
                         totalSets++
                         sessionMuscleSets++
                         val load = CoreMath.calculateSetLoad(

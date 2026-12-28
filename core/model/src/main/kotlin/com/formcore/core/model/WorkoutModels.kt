@@ -52,9 +52,120 @@ data class UserFitnessParameters(
 )
 
 @Serializable
-enum class SetType {
-    @SerialName("warmup") WARMUP,
-    @SerialName("working") WORKING,
+enum class SetType(
+    val labelRu: String,
+    val shortBadgeRu: String,
+    val descriptionRu: String,
+    val isWarmup: Boolean,
+) {
+    @SerialName("warmup")
+    WARMUP(
+        labelRu = "Разминочный",
+        shortBadgeRu = "Р",
+        descriptionRu = "Разминка, не учитывается в рабочем объёме и рекордах",
+        isWarmup = true,
+    ),
+
+    @SerialName("working")
+    WORKING(
+        labelRu = "Рабочий",
+        shortBadgeRu = "Раб",
+        descriptionRu = "Основной рабочий подход",
+        isWarmup = false,
+    ),
+
+    @SerialName("drop_set")
+    DROP_SET(
+        labelRu = "Дроп-сет",
+        shortBadgeRu = "ДР",
+        descriptionRu = "Подход со снижением веса без отдыха",
+        isWarmup = false,
+    ),
+
+    @SerialName("failure")
+    FAILURE(
+        labelRu = "До отказа",
+        shortBadgeRu = "ОТК",
+        descriptionRu = "Предельное усилие до мышечного отказа (обычно RIR 0)",
+        isWarmup = false,
+    ),
+
+    @SerialName("amrap")
+    AMRAP(
+        labelRu = "AMRAP",
+        shortBadgeRu = "AMRAP",
+        descriptionRu = "Максимум качественных повторений с заданным весом",
+        isWarmup = false,
+    ),
+
+    @SerialName("back_off")
+    BACK_OFF(
+        labelRu = "Облегчённый",
+        shortBadgeRu = "ОЛ",
+        descriptionRu = "Облегчённый рабочий подход после основных тяжёлых",
+        isWarmup = false,
+    ),
+}
+
+fun SetType?.effectiveType(): SetType = this ?: SetType.WORKING
+
+fun SetType?.isWarmupSet(): Boolean = this == SetType.WARMUP
+
+fun SetType?.isWorkingSetType(): Boolean = this != SetType.WARMUP
+
+object SetEffortMath {
+    const val MIN_RIR: Int = 0
+    const val MAX_RIR: Int = 10
+    const val MIN_RPE: Int = 1
+    const val MAX_RPE: Int = 10
+
+    fun isValidRir(value: Int?): Boolean = value == null || value in MIN_RIR..MAX_RIR
+
+    fun isValidRpe(value: Int?): Boolean = value == null || value in MIN_RPE..MAX_RPE
+
+    fun sanitizeRir(value: Int?): Int? = value?.coerceIn(MIN_RIR, MAX_RIR)
+
+    fun sanitizeRpe(value: Int?): Int? = value?.coerceIn(MIN_RPE, MAX_RPE)
+
+    fun impliedRpeFromRir(rir: Int): Int =
+        (10 - rir.coerceIn(MIN_RIR, MAX_RIR)).coerceIn(MIN_RPE, MAX_RPE)
+
+    fun impliedRirFromRpe(rpe: Int): Int =
+        (10 - rpe.coerceIn(MIN_RPE, MAX_RPE)).coerceIn(MIN_RIR, MAX_RIR)
+
+    fun isSignificantMismatch(rir: Int?, rpe: Int?): Boolean {
+        if (rir == null || rpe == null) return false
+        val expectedRir = impliedRirFromRpe(rpe)
+        return kotlin.math.abs(rir - expectedRir) > 2
+    }
+
+    fun resolveEffectiveRir(rir: Int?, rpe: Int?): Int? = when {
+        rir != null && rir in MIN_RIR..MAX_RIR -> rir
+        rpe != null && rpe in MIN_RPE..MAX_RPE -> impliedRirFromRpe(rpe)
+        else -> null
+    }
+
+    fun resolveEffectiveRpe(rir: Int?, rpe: Int?): Int? = when {
+        rpe != null && rpe in MIN_RPE..MAX_RPE -> rpe
+        rir != null && rir in MIN_RIR..MAX_RIR -> impliedRpeFromRir(rir)
+        else -> null
+    }
+
+    fun consistencyHintRu(setType: SetType?, rir: Int?, rpe: Int?): String? {
+        if (isSignificantMismatch(rir, rpe) && rir != null && rpe != null) {
+            return "Обычно RIR $rir ≈ RPE ${impliedRpeFromRir(rir)} (указано RPE $rpe)"
+        }
+        if (setType == SetType.FAILURE && ((rir != null && rir > 0) || (rpe != null && rpe < 9))) {
+            return "Подход до отказа обычно соответствует RIR 0 / RPE 9–10"
+        }
+        if (rir != null && rpe == null) {
+            return "Ориентир: RIR $rir ≈ RPE ${impliedRpeFromRir(rir)}"
+        }
+        if (rpe != null && rir == null) {
+            return "Ориентир: RPE $rpe ≈ RIR ${impliedRirFromRpe(rpe)}"
+        }
+        return null
+    }
 }
 
 @Serializable
@@ -68,6 +179,7 @@ data class ExerciseSet(
     val note: String? = null,
     val isAutoFilled: Boolean? = null,
     val rir: Int? = null,
+    val rpe: Int? = null,
     val setType: SetType? = null,
     val setId: String? = null,
 )

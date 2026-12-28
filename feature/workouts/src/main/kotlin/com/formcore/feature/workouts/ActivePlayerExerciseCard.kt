@@ -1,5 +1,6 @@
 package com.formcore.feature.workouts
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,8 +63,11 @@ import com.formcore.core.model.AppSettings
 import com.formcore.core.model.EquipmentCategory
 import com.formcore.core.model.ExerciseLibraryItem
 import com.formcore.core.model.ProgramExerciseTemplate
+import com.formcore.core.model.SetEffortMath
+import com.formcore.core.model.SetType
 import com.formcore.core.model.WeightUnit
 import com.formcore.core.model.WorkoutExercise
+import com.formcore.core.model.effectiveType
 
 @Composable
 internal fun ActiveWorkoutExerciseCard(
@@ -76,6 +80,7 @@ internal fun ActiveWorkoutExerciseCard(
     appSettings: AppSettings,
     invalidSetIndex: Int?,
     canRemoveExercise: Boolean,
+    conservativeMode: Boolean = false,
     onOpenAnatomy: () -> Unit,
     onRemoveExercise: () -> Unit,
     onToggleSkip: () -> Unit,
@@ -85,6 +90,9 @@ internal fun ActiveWorkoutExerciseCard(
     onAdjustWeight: (Int, Double) -> Unit,
     onRepsChanged: (Int, Int) -> Unit,
     onAdjustReps: (Int, Int) -> Unit,
+    onSetRirChanged: (Int, Int?) -> Unit = { _, _ -> },
+    onSetRpeChanged: (Int, Int?) -> Unit = { _, _ -> },
+    onSetTypeChanged: (Int, SetType) -> Unit = { _, _ -> },
     onAddSet: () -> Unit,
     onOpenRestPicker: () -> Unit,
 ) {
@@ -135,12 +143,23 @@ internal fun ActiveWorkoutExerciseCard(
         ).takeIf { it > 0.0 } ?: appSettings.compoundWeightStepKg
     }
 
+    var manualSelectedSetIdx by remember(exercise.id) { mutableStateOf<Int?>(null) }
+    var expandedEffortPicker by remember(exercise.id) { mutableStateOf<ActiveEffortPicker?>(null) }
+    LaunchedEffect(exercise.sets.size) {
+        val current = manualSelectedSetIdx
+        if (current != null && current !in exercise.sets.indices) {
+            manualSelectedSetIdx = null
+        }
+    }
+
     val firstIncompleteIdx = remember(exercise.sets) {
         exercise.sets.indexOfFirst { !it.completed }
     }
-    val activeSetIdx = remember(exercise.sets, firstIncompleteIdx) {
+    val activeSetIdx = remember(exercise.sets, firstIncompleteIdx, manualSelectedSetIdx) {
+        val manual = manualSelectedSetIdx
         when {
             exercise.sets.isEmpty() -> -1
+            manual != null && manual in exercise.sets.indices -> manual
             firstIncompleteIdx >= 0 -> firstIncompleteIdx
             else -> exercise.sets.lastIndex
         }
@@ -517,7 +536,13 @@ internal fun ActiveWorkoutExerciseCard(
                                 current = isCurrent,
                                 invalid = isInvalid,
                                 setNumber = setIdx + 1,
-                                onClick = { onToggleSetComplete(setIdx) },
+                                setType = set.setType.effectiveType(),
+                                onClick = {
+                                    if (!set.completed) {
+                                        manualSelectedSetIdx = null
+                                    }
+                                    onToggleSetComplete(setIdx)
+                                },
                                 modifier = Modifier.testTag("workout_ex_${exerciseIndex}_set_${setIdx}_toggle"),
                             )
                         }
@@ -532,11 +557,23 @@ internal fun ActiveWorkoutExerciseCard(
                         .background(colors.borderSubtle),
                 )
 
-                // 3. Large Inline Controls: Weight (+/- step) | Reps + Add Set (+) | 1-Tap Complete
+                // 3. Large Inline Controls: Weight (+/- step) | Reps + Add Set (+) | SetType/RIR/RPE | 1-Tap Complete
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    if (exercise.sets.size > 1 || exercise.sets.any { it.completed }) {
+                        ActiveSetSelectorStrip(
+                            sets = exercise.sets,
+                            selectedIdx = activeSetIdx,
+                            exerciseIndex = exerciseIndex,
+                            onSelectSet = { chosenIdx ->
+                                focusManager.clearFocus()
+                                manualSelectedSetIdx = chosenIdx
+                            },
+                        )
+                    }
+
                     // Weight inline numeric input + configured step +/- buttons
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(
@@ -545,10 +582,12 @@ internal fun ActiveWorkoutExerciseCard(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = if (activeSetIdx >= 0) {
-                                    "Вес · Подход ${activeSetIdx + 1} ($weightUnitSublabel)"
-                                } else {
-                                    "Вес ($weightUnitSublabel)"
+                                text = when {
+                                    activeSetIdx >= 0 && activeSet?.completed == true ->
+                                        "Вес · Подход ${activeSetIdx + 1} (выполнен · $weightUnitSublabel)"
+                                    activeSetIdx >= 0 ->
+                                        "Вес · Подход ${activeSetIdx + 1} ($weightUnitSublabel)"
+                                    else -> "Вес ($weightUnitSublabel)"
                                 },
                                 color = colors.textSecondary,
                                 fontSize = 11.sp,
@@ -704,6 +743,7 @@ internal fun ActiveWorkoutExerciseCard(
                                         onClickLabel = "Добавить подход",
                                         onClick = {
                                             focusManager.clearFocus()
+                                            manualSelectedSetIdx = null
                                             onAddSet()
                                         },
                                     ),
@@ -723,8 +763,70 @@ internal fun ActiveWorkoutExerciseCard(
                         }
                     }
 
+                    if (activeSetIdx >= 0 && activeSet != null) {
+                        val activeSetType = activeSet.setType.effectiveType()
+                        ActiveEffortControlBar(
+                            setType = activeSetType,
+                            rir = activeSet.rir,
+                            rpe = activeSet.rpe,
+                            expandedPicker = expandedEffortPicker,
+                            exerciseIndex = exerciseIndex,
+                            enabled = true,
+                            onTogglePicker = { target ->
+                                focusManager.clearFocus()
+                                expandedEffortPicker = if (expandedEffortPicker == target) null else target
+                            },
+                        )
+
+                        AnimatedVisibility(visible = expandedEffortPicker != null) {
+                            expandedEffortPicker?.let { picker ->
+                                ActiveEffortPickerPanel(
+                                    expandedPicker = picker,
+                                    currentType = activeSetType,
+                                    currentRir = activeSet.rir,
+                                    currentRpe = activeSet.rpe,
+                                    exerciseIndex = exerciseIndex,
+                                    onSelectType = { chosen ->
+                                        onSetTypeChanged(activeSetIdx, chosen)
+                                        expandedEffortPicker = null
+                                    },
+                                    onSelectRir = { chosen ->
+                                        onSetRirChanged(activeSetIdx, chosen)
+                                        expandedEffortPicker = null
+                                    },
+                                    onSelectRpe = { chosen ->
+                                        onSetRpeChanged(activeSetIdx, chosen)
+                                        expandedEffortPicker = null
+                                    },
+                                    onClose = { expandedEffortPicker = null },
+                                )
+                            }
+                        }
+
+                        SetEffortMath.consistencyHintRu(activeSet.rir, activeSet.rpe)?.let { mismatchHint ->
+                            Text(
+                                text = mismatchHint,
+                                color = colors.warning,
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                                modifier = Modifier.testTag("workout_ex_${exerciseIndex}_effort_hint"),
+                            )
+                        }
+
+                        if (conservativeMode &&
+                            (activeSetType == SetType.FAILURE || activeSet.rir == 0 || activeSet.rpe == 10)
+                        ) {
+                            Text(
+                                text = "Консервативный режим: при дискомфорте оставляйте RIR 1–2.",
+                                color = colors.warning,
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                            )
+                        }
+                    }
+
                     // 1-Tap Complete Set + Auto-start Rest Timer button
-                    if (activeSetIdx >= 0 && !allSetsCompleted) {
+                    if (activeSetIdx >= 0 && activeSet?.completed == false) {
                         val isInvalidActive = invalidSetIndex == activeSetIdx
                         Surface(
                             modifier = Modifier
@@ -737,6 +839,7 @@ internal fun ActiveWorkoutExerciseCard(
                                     onClickLabel = "Отметить подход ${activeSetIdx + 1}",
                                     onClick = {
                                         focusManager.clearFocus()
+                                        manualSelectedSetIdx = null
                                         onToggleSetComplete(activeSetIdx)
                                     },
                                 ),
@@ -766,6 +869,31 @@ internal fun ActiveWorkoutExerciseCard(
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     softWrap = false,
+                                )
+                            }
+                        }
+                    } else if (activeSetIdx >= 0 && firstIncompleteIdx >= 0 && firstIncompleteIdx != activeSetIdx) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(ActivePlayerTokens.addSetButtonCornerRadius))
+                                .clickable {
+                                    focusManager.clearFocus()
+                                    manualSelectedSetIdx = null
+                                },
+                            shape = RoundedCornerShape(ActivePlayerTokens.addSetButtonCornerRadius),
+                            color = colors.activeMintPillBg,
+                            border = BorderStroke(ActivePlayerTokens.borderThickness, colors.mintGlowBorder),
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "Перейти к подходу ${firstIncompleteIdx + 1}",
+                                    color = colors.mintPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
                                 )
                             }
                         }

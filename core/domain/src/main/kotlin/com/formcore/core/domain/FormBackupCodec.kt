@@ -9,6 +9,7 @@ import com.formcore.core.model.EquipmentItem
 import com.formcore.core.model.ExerciseLibraryItem
 import com.formcore.core.model.ProgramEnginePlan
 import com.formcore.core.model.RestTimerState
+import com.formcore.core.model.SetEffortMath
 import com.formcore.core.model.SportSession
 import com.formcore.core.model.UserFitnessParameters
 import com.formcore.core.model.UserProfile
@@ -226,6 +227,9 @@ object FormBackupCodec {
                     val w = set.weightKg
                     if (set.setNumber < 1 || set.reps < 0 || (w != null && (!w.isFinite() || w < 0.0))) {
                         return "некорректный подход в упражнении «${ex.name}»"
+                    }
+                    if (!SetEffortMath.isValidRir(set.rir) || !SetEffortMath.isValidRpe(set.rpe)) {
+                        return "некорректный RIR/RPE подхода в упражнении «${ex.name}»"
                     }
                 }
             }

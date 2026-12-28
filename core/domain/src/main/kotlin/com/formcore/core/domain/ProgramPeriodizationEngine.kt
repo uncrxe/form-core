@@ -17,6 +17,7 @@ import com.formcore.core.model.ProgramType
 import com.formcore.core.model.ProgramWorkoutDay
 import com.formcore.core.model.ProgressionConfig
 import com.formcore.core.model.ProgressionStrategy
+import com.formcore.core.model.SetEffortMath
 import com.formcore.core.model.SetType
 import com.formcore.core.model.SportSession
 import com.formcore.core.model.WeekLoadTier
@@ -531,7 +532,7 @@ object ProgramPeriodizationEngine {
             .flatMap { it.exercises }
             .flatMap { it.sets }
             .filter { it.completed && it.setType != SetType.WARMUP }
-            .mapNotNull { it.rir }
+            .mapNotNull { SetEffortMath.resolveEffectiveRir(it.rir, it.rpe) }
             .takeIf { it.isNotEmpty() }
             ?.average()
 
@@ -1114,7 +1115,7 @@ object ProgramPeriodizationEngine {
             .flatMap { it.exercises }
             .flatMap { it.sets }
             .filter { it.completed && it.setType != SetType.WARMUP }
-            .mapNotNull { it.rir }
+            .mapNotNull { SetEffortMath.resolveEffectiveRir(it.rir, it.rpe) }
             .takeIf { it.isNotEmpty() }
             ?.average()
             ?.let { (it * 10.0).roundToInt() / 10.0 }

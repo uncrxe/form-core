@@ -9,6 +9,7 @@ import com.formcore.core.model.ProgramType
 import com.formcore.core.model.ProgramWeekPhase
 import com.formcore.core.model.ProgressionConfig
 import com.formcore.core.model.ProgressionStrategy
+import com.formcore.core.model.SetEffortMath
 import com.formcore.core.model.SetType
 import com.formcore.core.model.WeekLoadTier
 import com.formcore.core.model.WorkoutProgram
@@ -242,7 +243,7 @@ object ProgressionEngine {
             val topWeight = if (weights.isEmpty()) 0.0 else weights.maxOrNull() ?: 0.0
             val repsList = workingSets.map { it.reps }
             val avgReps = repsList.average()
-            val rirs = workingSets.mapNotNull { it.rir }
+            val rirs = workingSets.mapNotNull { SetEffortMath.resolveEffectiveRir(it.rir, it.rpe) }
             val avgRir = if (rirs.isNotEmpty()) rirs.average() else null
 
             logs += HistoricalExerciseSessionLog(
@@ -746,7 +747,6 @@ object ProgressionEngine {
         val allHitTarget = hasEnoughSets && setReps.all { it >= targetForComparison }
         val minCompletedReps = setReps.minOrNull() ?: targetForComparison
         val rirReady = latest.avgRir == null || latest.avgRir >= progression.targetRirMin
-        val extraEasy = latest.avgRir != null && latest.avgRir > progression.targetRirMax + 1
 
         if (isLightWaveWeek && !isBodyweightOnly && baseWeight > 0.0) {
             val lightRaw = max(baseWeight, exercise.targetWeight) * weekPrescription!!.intensityMultiplier
@@ -796,7 +796,7 @@ object ProgressionEngine {
             val effectiveStrategy = progression.strategy
             when (effectiveStrategy) {
                 ProgressionStrategy.DOUBLE_PROGRESSION -> {
-                    if ((allHitRepCeiling || extraEasy) && rirReady) {
+                    if (allHitRepCeiling && rirReady) {
                         val canBumpWeight = !exercise.isBodyweight || progression.autoApplyBodyweightExternalLoad
                         if (canBumpWeight && stepKg > 0.0) {
                             candidateWeight = quantizeWeightKg(
@@ -876,7 +876,7 @@ object ProgressionEngine {
                         candidateReps = (exercise.reps + (weekPrescription?.repShift ?: 0)).coerceIn(2, 30)
                         action = if (exercise.isBodyweight) ProgressionActionType.INCREASE_ADDED_WEIGHT else ProgressionActionType.INCREASE_WEIGHT
                         reasonRu = "Прошлый раз $historyText. Волновая неделя (${(mult * 100).roundToInt()}%): ${formatWeight(candidateWeight)} кг × $candidateReps."
-                    } else if ((allHitRepCeiling || extraEasy) && rirReady && stepKg > 0.0) {
+                    } else if (allHitRepCeiling && rirReady && stepKg > 0.0) {
                         candidateWeight = quantizeWeightKg(
                             rawWeightKg = baseWeight + stepKg,
                             stepKg = stepKg,

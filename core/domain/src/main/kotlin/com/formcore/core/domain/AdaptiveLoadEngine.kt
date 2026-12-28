@@ -10,6 +10,8 @@ import com.formcore.core.model.AdaptiveRecommendationSeverity
 import com.formcore.core.model.POST_WORKOUT_WELLBEING_LABELS
 import com.formcore.core.model.PostWorkoutWellbeingStatus
 import com.formcore.core.model.ProgramStatus
+import com.formcore.core.model.SetEffortMath
+import com.formcore.core.model.SetType
 import com.formcore.core.model.SportDefinitions
 import com.formcore.core.model.SportSession
 import com.formcore.core.model.SportSessionStatus
@@ -236,14 +238,21 @@ object AdaptiveLoadEngine {
             for (ex in session.exercises) {
                 if (ex.skipped == true) continue
                 for (st in ex.sets) {
-                    if (!CoreMath.isSetCompletedPure(st)) continue
+                    if (!CoreMath.isSetCompletedPure(st) || !CoreMath.isWorkingSet(st)) continue
                     completedSetsCount += 1
-                    val classified = CoreMath.classifySet(st)
-                    val rirVal = st.rir
-                    if (classified.status == SetClassificationStatus.COUNTED && rirVal != null) {
-                        rirRpeValues.add(minOf(10.0, maxOf(5.0, 9.5 - rirVal)))
-                    } else if (classified.status == SetClassificationStatus.TOO_EASY_WORKING) {
-                        rirRpeValues.add(5.0)
+                    val explicitRpe = SetEffortMath.sanitizeRpe(st.rpe)
+                    if (explicitRpe != null) {
+                        rirRpeValues.add(explicitRpe.toDouble())
+                    } else {
+                        val classified = CoreMath.classifySet(st)
+                        val rirVal = SetEffortMath.sanitizeRir(st.rir)
+                        if (classified.status == SetClassificationStatus.COUNTED && rirVal != null) {
+                            rirRpeValues.add(minOf(10.0, maxOf(5.0, 9.5 - rirVal)))
+                        } else if (classified.status == SetClassificationStatus.TOO_EASY_WORKING) {
+                            rirRpeValues.add(5.0)
+                        } else if (st.setType == SetType.FAILURE) {
+                            rirRpeValues.add(10.0)
+                        }
                     }
                 }
             }

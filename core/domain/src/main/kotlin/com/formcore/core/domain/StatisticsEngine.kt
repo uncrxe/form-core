@@ -110,6 +110,7 @@ data class ExerciseSetDetailPoint(
     val weightKg: Double,
     val reps: Int,
     val rir: Int?,
+    val rpe: Int? = null,
     val setType: SetType?,
     val isBodyweight: Boolean,
     val effectiveWeightKg: Double,
@@ -567,7 +568,7 @@ object StatisticsEngine {
         for (sess in completedSortedDesc) {
             for (ex in sess.exercises) {
                 if (ex.skipped == true || ex.name.isBlank()) continue
-                if (ex.sets.none { CoreMath.isSetCompletedPure(it) }) continue
+                if (ex.sets.none { CoreMath.isSetCompletedPure(it) && CoreMath.isWorkingSet(it) }) continue
                 val cleanName = ex.name.trim()
                 exerciseFreq[cleanName] = (exerciseFreq[cleanName] ?: 0) + 1
             }
@@ -748,7 +749,7 @@ object StatisticsEngine {
 
             for (ex in session.exercises) {
                 if (ex.skipped == true || ex.name.isBlank()) continue
-                val completedSets = ex.sets.filter { CoreMath.isSetCompletedPure(it) }
+                val completedSets = ex.sets.filter { CoreMath.isSetCompletedPure(it) && CoreMath.isWorkingSet(it) }
                 if (completedSets.isEmpty()) continue
 
                 val catalogEntry = UnifiedExerciseCatalog.findExerciseInUnifiedCatalog(
@@ -912,10 +913,12 @@ object StatisticsEngine {
                 var maxR = 0
                 var totalR = 0
                 var vol = 0.0
+                var workingSetsCount = 0
                 val setDetails = mutableListOf<ExerciseSetDetailPoint>()
 
                 ex.sets.forEachIndexed { idx, st ->
                     if (!CoreMath.isSetCompletedPure(st)) return@forEachIndexed
+                    val isWorking = CoreMath.isWorkingSet(st)
                     val rawW = st.weightKg?.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
                     val workingW = if (bwOnly) 0.0 else rawW
                     val reps = st.reps.coerceAtLeast(0)
@@ -926,15 +929,18 @@ object StatisticsEngine {
                         userBodyWeightKg = resolvedBw,
                     )
 
-                    if (workingW > maxW) maxW = workingW
-                    if (reps > maxR) maxR = reps
-                    totalR += reps
-                    vol += load.volumeKg
+                    if (isWorking) {
+                        workingSetsCount += 1
+                        if (workingW > maxW) maxW = workingW
+                        if (reps > maxR) maxR = reps
+                        totalR += reps
+                        vol += load.volumeKg
 
-                    if (!bwOnly && workingW > 0.0 && reps > 0) {
-                        val est = CoreMath.estimateEpley1RM(workingW, reps).valueKg
-                        if (est != null && (max1Rm == null || est > max1Rm!!)) {
-                            max1Rm = est
+                        if (!bwOnly && workingW > 0.0 && reps > 0) {
+                            val est = CoreMath.estimateEpley1RM(workingW, reps).valueKg
+                            if (est != null && (max1Rm == null || est > max1Rm!!)) {
+                                max1Rm = est
+                            }
                         }
                     }
 
@@ -944,6 +950,7 @@ object StatisticsEngine {
                             weightKg = workingW,
                             reps = reps,
                             rir = st.rir,
+                            rpe = st.rpe,
                             setType = st.setType,
                             isBodyweight = isBw,
                             effectiveWeightKg = load.effectiveWeightKg,
@@ -951,7 +958,7 @@ object StatisticsEngine {
                     )
                 }
 
-                if (setDetails.isNotEmpty()) {
+                if (workingSetsCount > 0) {
                     val parts = session.date.split("-")
                     val shortDate = if (parts.size == 3) "${parts[2]}.${parts[1]}" else session.date
                     points.add(
@@ -965,7 +972,7 @@ object StatisticsEngine {
                             maxReps = maxR,
                             totalReps = totalR,
                             volumeKg = vol.roundToInt(),
-                            setsCount = setDetails.size,
+                            setsCount = workingSetsCount,
                             setsDetails = setDetails,
                         ),
                     )

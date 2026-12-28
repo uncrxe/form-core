@@ -61,6 +61,7 @@ import com.formcore.core.model.POST_WORKOUT_WELLBEING_LABELS
 import com.formcore.core.model.PostWorkoutWellbeingStatus
 import com.formcore.core.model.SetType
 import com.formcore.core.model.SportDefinitions
+import com.formcore.core.model.effectiveType
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -464,10 +465,17 @@ internal fun StrengthSessionDetailsSheetContent(
                                     fontSize = 11.sp,
                                     style = TabularMetricStyle.copy(fontWeight = FontWeight.Bold),
                                 )
-                                if (st.setType == SetType.WARMUP) {
+                                val resolvedType = st.setType.effectiveType()
+                                if (resolvedType != SetType.WORKING) {
+                                    val badgeColor = when (resolvedType) {
+                                        SetType.WARMUP -> colors.warning
+                                        SetType.FAILURE -> colors.danger
+                                        SetType.DROP_SET, SetType.AMRAP -> colors.mintPrimary
+                                        SetType.BACK_OFF, SetType.WORKING -> colors.textSecondary
+                                    }
                                     Text(
-                                        text = "Разминка",
-                                        color = colors.warning,
+                                        text = resolvedType.labelRu,
+                                        color = badgeColor,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.SemiBold,
                                     )
@@ -477,6 +485,7 @@ internal fun StrengthSessionDetailsSheetContent(
                                 text = buildString {
                                     append("$weightText × ${st.reps}")
                                     if (st.rir != null) append(" · RIR ${st.rir}")
+                                    if (st.rpe != null) append(" · RPE ${st.rpe}")
                                     if (!st.completed) append(" (не отм.)")
                                 },
                                 color = if (st.completed) colors.textPrimary else colors.textSecondary,

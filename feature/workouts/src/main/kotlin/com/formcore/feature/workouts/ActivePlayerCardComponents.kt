@@ -9,6 +9,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +19,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -60,6 +64,10 @@ import com.formcore.core.designsystem.FormTheme
 import com.formcore.core.designsystem.TabularMetricStyle
 import com.formcore.core.designsystem.pressScale
 import com.formcore.core.designsystem.rememberEffectiveReducedMotion
+import com.formcore.core.model.ExerciseSet
+import com.formcore.core.model.SetEffortMath
+import com.formcore.core.model.SetType
+import com.formcore.core.model.effectiveType
 import androidx.compose.runtime.getValue
 
 @Composable
@@ -209,6 +217,7 @@ internal fun SetStatusCircle(
     current: Boolean,
     invalid: Boolean,
     setNumber: Int,
+    setType: SetType = SetType.WORKING,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -226,6 +235,8 @@ internal fun SetStatusCircle(
         targetValue = when {
             invalid -> colors.danger
             completed || current -> colors.mintPrimary
+            setType == SetType.WARMUP -> colors.warning.copy(alpha = 0.75f)
+            setType == SetType.FAILURE -> colors.danger.copy(alpha = 0.75f)
             else -> colors.activeRingTrack
         },
         animationSpec = FormMotion.springOrSnap(effectiveReduced, FormMotion.SpringStandardColor),
@@ -269,6 +280,27 @@ internal fun SetStatusCircle(
                             .size(ActivePlayerTokens.setCurrentDotSize)
                             .clip(CircleShape)
                             .background(if (invalid) colors.danger else colors.mintPrimary),
+                    )
+                }
+                setType != SetType.WORKING -> {
+                    val miniCode = when (setType) {
+                        SetType.WARMUP -> "Р"
+                        SetType.DROP_SET -> "Д"
+                        SetType.FAILURE -> "!"
+                        SetType.AMRAP -> "A"
+                        SetType.BACK_OFF -> "О"
+                        SetType.WORKING -> ""
+                    }
+                    Text(
+                        text = miniCode,
+                        color = when (setType) {
+                            SetType.WARMUP -> colors.warning
+                            SetType.FAILURE -> colors.danger
+                            else -> colors.textSecondary
+                        },
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
                     )
                 }
             }
@@ -436,4 +468,367 @@ internal fun InlineNumericStepperField(
         }
     }
 }
+
+internal enum class ActiveEffortPicker {
+    TYPE,
+    RIR,
+    RPE,
+}
+
+@Composable
+internal fun ActiveSetSelectorStrip(
+    sets: List<ExerciseSet>,
+    selectedIdx: Int,
+    exerciseIndex: Int,
+    onSelectSet: (Int) -> Unit,
+) {
+    val colors = FormTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        sets.forEachIndexed { idx, st ->
+            val selected = idx == selectedIdx
+            val type = st.setType.effectiveType()
+            val chipBg = when {
+                selected -> colors.activeMintPillBg
+                st.completed -> colors.inspectorCompletedBg
+                else -> colors.activeInsetBg
+            }
+            val chipBorder = when {
+                selected -> colors.mintPrimary
+                st.completed -> colors.inspectorCompletedBorder
+                type == SetType.WARMUP -> colors.warning.copy(alpha = 0.55f)
+                else -> colors.activeInsetBorder
+            }
+            val label = buildString {
+                if (st.completed) append("✓ ")
+                append("#${idx + 1}")
+                if (type != SetType.WORKING) {
+                    append(" · ${type.shortBadgeRu}")
+                }
+            }
+            Surface(
+                modifier = Modifier
+                    .testTag("workout_ex_${exerciseIndex}_select_set_$idx")
+                    .pressScale(targetScale = 0.95f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(
+                        onClickLabel = "Выбрать подход ${idx + 1}",
+                        onClick = { onSelectSet(idx) },
+                    ),
+                shape = RoundedCornerShape(10.dp),
+                color = chipBg,
+                border = BorderStroke(1.dp, chipBorder),
+            ) {
+                Text(
+                    text = label,
+                    color = when {
+                        selected -> colors.mintPrimary
+                        type == SetType.WARMUP -> colors.warning
+                        st.completed -> colors.textPrimary
+                        else -> colors.textSecondary
+                    },
+                    fontSize = 11.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ActiveEffortControlBar(
+    setType: SetType,
+    rir: Int?,
+    rpe: Int?,
+    expandedPicker: ActiveEffortPicker?,
+    exerciseIndex: Int,
+    enabled: Boolean,
+    onTogglePicker: (ActiveEffortPicker) -> Unit,
+) {
+    val colors = FormTheme.colors
+    val typeAccent = when (setType) {
+        SetType.WARMUP -> colors.warning
+        SetType.FAILURE -> colors.danger
+        SetType.DROP_SET, SetType.AMRAP -> colors.mintPrimary
+        SetType.BACK_OFF -> colors.textSecondary
+        SetType.WORKING -> colors.textPrimary
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        EffortSegmentedButton(
+            label = setType.labelRu,
+            highlighted = expandedPicker == ActiveEffortPicker.TYPE || setType != SetType.WORKING,
+            accentColor = typeAccent,
+            enabled = enabled,
+            testTag = "workout_ex_${exerciseIndex}_set_type_pill",
+            onClick = { onTogglePicker(ActiveEffortPicker.TYPE) },
+            modifier = Modifier.weight(1.25f),
+        )
+        EffortSegmentedButton(
+            label = "RIR ${rir?.toString() ?: "—"}",
+            highlighted = expandedPicker == ActiveEffortPicker.RIR || rir != null,
+            accentColor = if (rir != null || expandedPicker == ActiveEffortPicker.RIR) colors.mintPrimary else colors.textSecondary,
+            enabled = enabled,
+            testTag = "workout_ex_${exerciseIndex}_rir_pill",
+            onClick = { onTogglePicker(ActiveEffortPicker.RIR) },
+            modifier = Modifier.weight(0.95f),
+        )
+        EffortSegmentedButton(
+            label = "RPE ${rpe?.toString() ?: "—"}",
+            highlighted = expandedPicker == ActiveEffortPicker.RPE || rpe != null,
+            accentColor = if (rpe != null || expandedPicker == ActiveEffortPicker.RPE) colors.mintPrimary else colors.textSecondary,
+            enabled = enabled,
+            testTag = "workout_ex_${exerciseIndex}_rpe_pill",
+            onClick = { onTogglePicker(ActiveEffortPicker.RPE) },
+            modifier = Modifier.weight(0.95f),
+        )
+    }
+}
+
+@Composable
+private fun EffortSegmentedButton(
+    label: String,
+    highlighted: Boolean,
+    accentColor: Color,
+    enabled: Boolean,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = FormTheme.colors
+    Surface(
+        modifier = modifier
+            .height(36.dp)
+            .testTag(testTag)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
+            .pressScale(enabled = enabled, targetScale = 0.96f)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(enabled = enabled, onClick = onClick),
+        shape = RoundedCornerShape(10.dp),
+        color = if (highlighted) colors.activeMintPillBg else colors.activeInsetBg,
+        border = BorderStroke(
+            width = ActivePlayerTokens.borderThickness,
+            color = if (highlighted) colors.mintGlowBorder else colors.activeInsetBorder,
+        ),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                color = accentColor,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ActiveEffortPickerPanel(
+    expandedPicker: ActiveEffortPicker,
+    currentType: SetType,
+    currentRir: Int?,
+    currentRpe: Int?,
+    exerciseIndex: Int,
+    onSelectType: (SetType) -> Unit,
+    onSelectRir: (Int?) -> Unit,
+    onSelectRpe: (Int?) -> Unit,
+    onClose: () -> Unit,
+) {
+    val colors = FormTheme.colors
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = colors.activeInsetBg,
+        border = BorderStroke(ActivePlayerTokens.borderThickness, colors.activeInsetBorder),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = when (expandedPicker) {
+                        ActiveEffortPicker.TYPE -> "Тип подхода"
+                        ActiveEffortPicker.RIR -> "RIR · повторов в запасе (0–10)"
+                        ActiveEffortPicker.RPE -> "RPE · субъективная тяжесть (1–10)"
+                    },
+                    color = colors.textSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (expandedPicker == ActiveEffortPicker.RIR && currentRir != null) {
+                        Text(
+                            text = "Сбросить",
+                            color = colors.danger,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .testTag("workout_ex_${exerciseIndex}_rir_clear")
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { onSelectRir(null) }
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                        )
+                    } else if (expandedPicker == ActiveEffortPicker.RPE && currentRpe != null) {
+                        Text(
+                            text = "Сбросить",
+                            color = colors.danger,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .testTag("workout_ex_${exerciseIndex}_rpe_clear")
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { onSelectRpe(null) }
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                        )
+                    }
+                    Text(
+                        text = "Готово",
+                        color = colors.mintPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(onClick = onClose)
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                    )
+                }
+            }
+
+            when (expandedPicker) {
+                ActiveEffortPicker.TYPE -> {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        SetType.entries.forEach { type ->
+                            val selected = type == currentType
+                            val activeAccent = when (type) {
+                                SetType.WARMUP -> colors.warning
+                                SetType.FAILURE -> colors.danger
+                                else -> colors.mintPrimary
+                            }
+                            Surface(
+                                modifier = Modifier
+                                    .testTag("workout_ex_${exerciseIndex}_set_type_option_${type.name}")
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .clickable { onSelectType(type) },
+                                shape = RoundedCornerShape(9.dp),
+                                color = if (selected) colors.activeMintPillBg else colors.surfaceCard,
+                                border = BorderStroke(1.dp, if (selected) activeAccent else colors.borderSubtle),
+                            ) {
+                                Text(
+                                    text = type.labelRu,
+                                    color = if (selected) activeAccent else colors.textPrimary,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = currentType.descriptionRu,
+                        color = colors.textSecondary,
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp,
+                    )
+                }
+
+                ActiveEffortPicker.RIR -> {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        for (value in SetEffortMath.MIN_RIR..SetEffortMath.MAX_RIR) {
+                            val selected = currentRir == value
+                            Surface(
+                                modifier = Modifier
+                                    .testTag("workout_ex_${exerciseIndex}_rir_option_$value")
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .clickable { onSelectRir(if (selected) null else value) },
+                                shape = RoundedCornerShape(9.dp),
+                                color = if (selected) colors.mintPrimary else colors.surfaceCard,
+                                border = BorderStroke(1.dp, if (selected) colors.mintPrimary else colors.borderSubtle),
+                            ) {
+                                Text(
+                                    text = value.toString(),
+                                    color = if (selected) colors.canvasBg else colors.textPrimary,
+                                    style = TabularMetricStyle.copy(
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                ActiveEffortPicker.RPE -> {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        for (value in SetEffortMath.MIN_RPE..SetEffortMath.MAX_RPE) {
+                            val selected = currentRpe == value
+                            Surface(
+                                modifier = Modifier
+                                    .testTag("workout_ex_${exerciseIndex}_rpe_option_$value")
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .clickable { onSelectRpe(if (selected) null else value) },
+                                shape = RoundedCornerShape(9.dp),
+                                color = if (selected) colors.mintPrimary else colors.surfaceCard,
+                                border = BorderStroke(1.dp, if (selected) colors.mintPrimary else colors.borderSubtle),
+                            ) {
+                                Text(
+                                    text = value.toString(),
+                                    color = if (selected) colors.canvasBg else colors.textPrimary,
+                                    style = TabularMetricStyle.copy(
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 

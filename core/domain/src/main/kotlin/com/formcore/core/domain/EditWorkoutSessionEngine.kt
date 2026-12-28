@@ -2,6 +2,7 @@ package com.formcore.core.domain
 
 import com.formcore.core.model.ExerciseLibraryItem
 import com.formcore.core.model.ExerciseSet
+import com.formcore.core.model.SetEffortMath
 import com.formcore.core.model.SetType
 import com.formcore.core.model.WorkoutExercise
 import com.formcore.core.model.WorkoutSession
@@ -85,7 +86,9 @@ object EditWorkoutSessionEngine {
                         dSet.reps != oSet.reps ||
                         dSet.completed != oSet.completed ||
                         dSet.note.orEmpty().trim() != oSet.note.orEmpty().trim() ||
-                        dSet.setType != oSet.setType
+                        dSet.setType != oSet.setType ||
+                        dSet.rir != oSet.rir ||
+                        dSet.rpe != oSet.rpe
                 }
         }
     }
@@ -174,12 +177,19 @@ object EditWorkoutSessionEngine {
         val ex = draft.exercises.getOrNull(exerciseIndex) ?: return draft
         val bwOnly = ActiveWorkoutEngine.isExerciseBodyweightOnly(ex, customExercises)
         val lastSet = ex.sets.lastOrNull()
+        val inheritedType = if (lastSet?.setType == SetType.WARMUP) {
+            SetType.WORKING
+        } else {
+            lastSet?.setType ?: SetType.WORKING
+        }
         val nextSet = ExerciseSet(
             setNumber = ex.sets.size + 1,
             weightKg = if (bwOnly) 0.0 else (lastSet?.weightKg ?: 0.0),
             reps = lastSet?.reps?.takeIf { it > 0 } ?: 10,
             completed = true,
-            setType = lastSet?.setType ?: SetType.WORKING,
+            rir = null,
+            rpe = null,
+            setType = inheritedType,
             setId = ActiveWorkoutEngine.newSetId(),
         )
         return draft.copy(
@@ -292,6 +302,68 @@ object EditWorkoutSessionEngine {
         )
     }
 
+    fun updateSetType(
+        draft: EditWorkoutSessionDraft,
+        exerciseIndex: Int,
+        setIndex: Int,
+        setType: SetType,
+    ): EditWorkoutSessionDraft {
+        val ex = draft.exercises.getOrNull(exerciseIndex) ?: return draft
+        if (setIndex !in ex.sets.indices) return draft
+        return draft.copy(
+            exercises = draft.exercises.mapIndexed { idx, item ->
+                if (idx != exerciseIndex) item
+                else item.copy(
+                    sets = item.sets.mapIndexed { sIdx, s ->
+                        if (sIdx != setIndex) s else s.copy(setType = setType)
+                    },
+                )
+            },
+        )
+    }
+
+    fun updateSetRir(
+        draft: EditWorkoutSessionDraft,
+        exerciseIndex: Int,
+        setIndex: Int,
+        rir: Int?,
+    ): EditWorkoutSessionDraft {
+        val ex = draft.exercises.getOrNull(exerciseIndex) ?: return draft
+        if (setIndex !in ex.sets.indices) return draft
+        val sanitized = SetEffortMath.sanitizeRir(rir)
+        return draft.copy(
+            exercises = draft.exercises.mapIndexed { idx, item ->
+                if (idx != exerciseIndex) item
+                else item.copy(
+                    sets = item.sets.mapIndexed { sIdx, s ->
+                        if (sIdx != setIndex) s else s.copy(rir = sanitized)
+                    },
+                )
+            },
+        )
+    }
+
+    fun updateSetRpe(
+        draft: EditWorkoutSessionDraft,
+        exerciseIndex: Int,
+        setIndex: Int,
+        rpe: Int?,
+    ): EditWorkoutSessionDraft {
+        val ex = draft.exercises.getOrNull(exerciseIndex) ?: return draft
+        if (setIndex !in ex.sets.indices) return draft
+        val sanitized = SetEffortMath.sanitizeRpe(rpe)
+        return draft.copy(
+            exercises = draft.exercises.mapIndexed { idx, item ->
+                if (idx != exerciseIndex) item
+                else item.copy(
+                    sets = item.sets.mapIndexed { sIdx, s ->
+                        if (sIdx != setIndex) s else s.copy(rpe = sanitized)
+                    },
+                )
+            },
+        )
+    }
+
     fun toggleSetWarmup(
         draft: EditWorkoutSessionDraft,
         exerciseIndex: Int,
@@ -300,16 +372,7 @@ object EditWorkoutSessionEngine {
         val ex = draft.exercises.getOrNull(exerciseIndex) ?: return draft
         val st = ex.sets.getOrNull(setIndex) ?: return draft
         val nextType = if (st.setType == SetType.WARMUP) SetType.WORKING else SetType.WARMUP
-        return draft.copy(
-            exercises = draft.exercises.mapIndexed { idx, item ->
-                if (idx != exerciseIndex) item
-                else item.copy(
-                    sets = item.sets.mapIndexed { sIdx, s ->
-                        if (sIdx != setIndex) s else s.copy(setType = nextType)
-                    },
-                )
-            },
-        )
+        return updateSetType(draft, exerciseIndex, setIndex, nextType)
     }
 
     fun previewMetrics(
@@ -372,6 +435,8 @@ object EditWorkoutSessionEngine {
                     setNumber = sIdx + 1,
                     weightKg = cleanWeight,
                     reps = st.reps.coerceIn(0, 999),
+                    rir = SetEffortMath.sanitizeRir(st.rir),
+                    rpe = SetEffortMath.sanitizeRpe(st.rpe),
                     note = st.note?.trim()?.takeIf { it.isNotEmpty() },
                     setId = st.setId?.takeIf { it.isNotBlank() } ?: ActiveWorkoutEngine.newSetId(),
                 )

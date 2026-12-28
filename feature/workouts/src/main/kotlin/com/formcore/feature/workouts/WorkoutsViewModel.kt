@@ -20,6 +20,8 @@ import com.formcore.core.model.ProgramCompletionStats
 import com.formcore.core.model.ProgramStatus
 import com.formcore.core.model.ProgramWorkoutDay
 import com.formcore.core.model.RestTimerState
+import com.formcore.core.model.SetEffortMath
+import com.formcore.core.model.SetType
 import com.formcore.core.model.UserFitnessParameters
 import com.formcore.core.model.WorkoutProgram
 import com.formcore.core.model.WorkoutSession
@@ -1295,6 +1297,47 @@ class WorkoutsViewModel private constructor(
                     exerciseIndex = exerciseIndex,
                     setIndex = setIndex,
                     note = note.trim().takeIf { it.isNotEmpty() },
+                ),
+            )
+        }
+    }
+
+    fun onSetRirChanged(exerciseIndex: Int, setIndex: Int, newRir: Int?) {
+        val sanitized = SetEffortMath.sanitizeRir(newRir)
+        updateDraft(flushImmediately = true) { session ->
+            session.copy(
+                exercises = ActiveWorkoutEngine.updateSetRir(
+                    exercises = session.exercises,
+                    exerciseIndex = exerciseIndex,
+                    setIndex = setIndex,
+                    newRir = sanitized,
+                ),
+            )
+        }
+    }
+
+    fun onSetRpeChanged(exerciseIndex: Int, setIndex: Int, newRpe: Int?) {
+        val sanitized = SetEffortMath.sanitizeRpe(newRpe)
+        updateDraft(flushImmediately = true) { session ->
+            session.copy(
+                exercises = ActiveWorkoutEngine.updateSetRpe(
+                    exercises = session.exercises,
+                    exerciseIndex = exerciseIndex,
+                    setIndex = setIndex,
+                    newRpe = sanitized,
+                ),
+            )
+        }
+    }
+
+    fun onSetTypeChanged(exerciseIndex: Int, setIndex: Int, setType: SetType) {
+        updateDraft(flushImmediately = true) { session ->
+            session.copy(
+                exercises = ActiveWorkoutEngine.updateSetType(
+                    exercises = session.exercises,
+                    exerciseIndex = exerciseIndex,
+                    setIndex = setIndex,
+                    setType = setType,
                 ),
             )
         }
