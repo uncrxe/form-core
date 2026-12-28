@@ -96,16 +96,27 @@ class SetTypeRirRpeIntegrationTest {
             SetEffortMath.consistencyHintRu(SetType.FAILURE, rir = 1, rpe = null),
         )
         assertNull(SetEffortMath.consistencyHintRu(SetType.FAILURE, rir = 0, rpe = 10))
+        assertNull(SetEffortMath.consistencyHintRu(SetType.FAILURE, rir = 0, rpe = 9))
+        assertNull(SetEffortMath.consistencyHintRu(SetType.FAILURE, rir = null, rpe = 10))
+        assertNull(SetEffortMath.consistencyHintRu(SetType.FAILURE, rir = null, rpe = 9))
+        assertNull(SetEffortMath.consistencyHintRu(SetType.FAILURE, rir = 0, rpe = null))
         assertNull(SetEffortMath.consistencyHintRu(SetType.FAILURE, rir = -1, rpe = 10))
+        assertNull(SetEffortMath.consistencyHintRu(SetType.FAILURE, rir = 11, rpe = 10))
+        assertNull(SetEffortMath.consistencyHintRu(SetType.FAILURE, rir = 0, rpe = 0))
+        assertNull(SetEffortMath.consistencyHintRu(SetType.FAILURE, rir = 0, rpe = 11))
         assertNull(SetEffortMath.consistencyHintRu(SetType.FAILURE, rir = null, rpe = null))
 
         // Out-of-range values are ignored rather than coerced into spurious hints
         assertFalse(SetEffortMath.isSignificantMismatch(rir = -1, rpe = 10))
         assertFalse(SetEffortMath.isSignificantMismatch(rir = 11, rpe = 1))
         assertNull(SetEffortMath.consistencyHintRu(SetType.WORKING, rir = -1, rpe = null))
+        assertNull(SetEffortMath.consistencyHintRu(SetType.WORKING, rir = -1, rpe = 10))
         assertNull(SetEffortMath.consistencyHintRu(SetType.WORKING, rir = 11, rpe = null))
+        assertNull(SetEffortMath.consistencyHintRu(SetType.WORKING, rir = 11, rpe = 8))
         assertNull(SetEffortMath.consistencyHintRu(SetType.WORKING, rir = null, rpe = 0))
+        assertNull(SetEffortMath.consistencyHintRu(SetType.WORKING, rir = 2, rpe = 0))
         assertNull(SetEffortMath.consistencyHintRu(SetType.WORKING, rir = null, rpe = 11))
+        assertNull(SetEffortMath.consistencyHintRu(SetType.WORKING, rir = 2, rpe = 11))
     }
 
     @Test

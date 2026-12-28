@@ -153,19 +153,22 @@ object SetEffortMath {
     }
 
     fun consistencyHintRu(setType: SetType?, rir: Int?, rpe: Int?): String? {
-        val cleanRir = sanitizeRir(rir)
-        val cleanRpe = sanitizeRpe(rpe)
-        if (setType == SetType.FAILURE && ((cleanRir != null && cleanRir > 0) || (cleanRpe != null && cleanRpe < 9))) {
-            return "Подход до отказа обычно соответствует RIR 0 / RPE 9–10"
+        if (!isValidRir(rir) || !isValidRpe(rpe)) return null
+        if (setType == SetType.FAILURE) {
+            return if ((rir != null && rir > 0) || (rpe != null && rpe < 9)) {
+                "Подход до отказа обычно соответствует RIR 0 / RPE 9–10"
+            } else {
+                null
+            }
         }
-        if (isSignificantMismatch(cleanRir, cleanRpe) && cleanRir != null && cleanRpe != null) {
-            return "Обычно RIR $cleanRir ≈ RPE ${impliedRpeFromRir(cleanRir)} (указано RPE $cleanRpe)"
+        if (isSignificantMismatch(rir, rpe) && rir != null && rpe != null) {
+            return "Обычно RIR $rir ≈ RPE ${impliedRpeFromRir(rir)} (указано RPE $rpe)"
         }
-        if (cleanRir != null && cleanRpe == null) {
-            return "Ориентир: RIR $cleanRir ≈ RPE ${impliedRpeFromRir(cleanRir)}"
+        if (rir != null && rpe == null) {
+            return "Ориентир: RIR $rir ≈ RPE ${impliedRpeFromRir(rir)}"
         }
-        if (cleanRpe != null && cleanRir == null) {
-            return "Ориентир: RPE $cleanRpe ≈ RIR ${impliedRirFromRpe(cleanRpe)}"
+        if (rpe != null && rir == null) {
+            return "Ориентир: RPE $rpe ≈ RIR ${impliedRirFromRpe(rpe)}"
         }
         return null
     }
