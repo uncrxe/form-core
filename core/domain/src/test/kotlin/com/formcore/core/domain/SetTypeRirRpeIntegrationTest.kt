@@ -4,6 +4,7 @@ import com.formcore.core.model.AppSettings
 import com.formcore.core.model.DEFAULT_EQUIPMENT_LIST
 import com.formcore.core.model.EquipmentCategory
 import com.formcore.core.model.ExerciseSet
+import com.formcore.core.model.MesocyclePhase
 import com.formcore.core.model.MuscleGroup
 import com.formcore.core.model.MusclePeriod
 import com.formcore.core.model.ProgramExerciseTemplate
@@ -14,6 +15,7 @@ import com.formcore.core.model.SetEffortMath
 import com.formcore.core.model.SetType
 import com.formcore.core.model.UserFitnessParameters
 import com.formcore.core.model.UserProfile
+import com.formcore.core.model.WeekLoadTier
 import com.formcore.core.model.WorkoutExercise
 import com.formcore.core.model.WorkoutSession
 import com.formcore.core.model.WorkoutSessionStatus
@@ -259,7 +261,7 @@ class SetTypeRirRpeIntegrationTest {
         )
         assertEquals(6, stats.strengthSummary.completedSetsCount)
         assertEquals(3480, stats.strengthSummary.totalVolumeKg)
-        assertEquals(100.0, stats.personalRecords.single().maxWeightKg, 0.01)
+        assertEquals(100.0, stats.personalRecords.single().bestWeightKg!!, 0.01)
 
         val progression = StatisticsEngine.getExerciseProgression(
             exerciseName = "Жим штанги лёжа",
@@ -285,10 +287,13 @@ class SetTypeRirRpeIntegrationTest {
         assertEquals(3480, chest.weeklyTonnageKg)
         assertEquals(6, chest.setsCount)
 
-        // AdaptiveLoadEngine skips warmup and averages RPE cleanly
+        // AdaptiveLoadEngine skips warmup (RPE 6) and averages working set RPEs (8,9,10,10,7 -> 8.8)
         val norm = AdaptiveLoadEngine.normalizeStrengthSessionLoad(finalized, today)
         assertNotNull(norm)
-        assertEquals(6, norm!!.completedSetsCount)
+        assertEquals(8.8, norm!!.effectiveRpe!!, 0.01)
+        assertFalse(norm.isEstimatedEffort)
+        assertTrue(norm.isHighIntensity)
+        assertTrue(norm.normalizedUnits > 0)
     }
 
     @Test
@@ -349,12 +354,26 @@ class SetTypeRirRpeIntegrationTest {
         assertEquals(80.0, doubleRec.recommendedWeightKg, 0.001)
         assertFalse(doubleRec.actionType == ProgressionActionType.INCREASE_WEIGHT)
 
+        val moderateWaveWeek = MesocycleWeekPrescription(
+            weekNumber = 1,
+            phase = MesocyclePhase.ACCUMULATION,
+            intensityMultiplier = 1.0,
+            volumeMultiplier = 1.0,
+            repShift = 0,
+            restMultiplier = 1.0,
+            targetRir = 2,
+            isDeload = false,
+            headlineRu = "Волна 1",
+            notesRu = "Накопление",
+            loadTier = WeekLoadTier.MEDIUM,
+        )
         val waveRec = ProgressionEngine.recommendExercise(
             dayId = "d1",
             dayName = "День 1",
             exerciseIndex = 0,
             exercise = template,
             progression = ProgressionConfig(strategy = ProgressionStrategy.WAVE_PERCENT),
+            weekPrescription = moderateWaveWeek,
             compoundStepKg = 2.5,
             isolationStepKg = 1.25,
             snapshot = snapshot,
@@ -362,6 +381,32 @@ class SetTypeRirRpeIntegrationTest {
         )
         assertEquals(80.0, waveRec.recommendedWeightKg, 0.001)
         assertFalse(waveRec.actionType == ProgressionActionType.INCREASE_WEIGHT)
+
+        val underRepMinSnapshot = snapshot.copy(
+            sessions = listOf(
+                historySession.copy(
+                    id = "s2",
+                    exercises = listOf(
+                        historySession.exercises.single().copy(
+                            sets = historySession.exercises.single().sets.map { it.copy(reps = 7) },
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val waveUnderRepMinRec = ProgressionEngine.recommendExercise(
+            dayId = "d1",
+            dayName = "День 1",
+            exerciseIndex = 0,
+            exercise = template,
+            progression = ProgressionConfig(strategy = ProgressionStrategy.WAVE_PERCENT),
+            compoundStepKg = 2.5,
+            isolationStepKg = 1.25,
+            snapshot = underRepMinSnapshot,
+            now = now,
+        )
+        assertEquals(80.0, waveUnderRepMinRec.recommendedWeightKg, 0.001)
+        assertFalse(waveUnderRepMinRec.actionType == ProgressionActionType.INCREASE_WEIGHT)
     }
 
     @Test
