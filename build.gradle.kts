@@ -1,3 +1,8 @@
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.Sync
+import org.gradle.api.tasks.testing.Test
+import org.gradle.process.CommandLineArgumentProvider
+
 plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.android.library) apply false
@@ -67,4 +72,54 @@ tasks.register("verifyFeatureArchitecture") {
         logger.lifecycle("verifyFeatureArchitecture: checked ${featureModuleSnapshots.get().size} feature module(s), 0 violations.")
     }
 }
+
+val robolectricPreinstrumentedSdks by configurations.creating {
+    description = "Pre-instrumented Android SDK JARs resolved via Gradle for offline Robolectric tests."
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+}
+
+dependencies {
+    robolectricPreinstrumentedSdks(libs.robolectric.android.all.sdk34)
+    robolectricPreinstrumentedSdks(libs.robolectric.android.all.sdk28)
+}
+
+val robolectricSdkDir = layout.buildDirectory.dir("robolectric-sdks")
+
+val prepareRobolectricSdks by tasks.registering(Sync::class) {
+    group = "verification"
+    description = "Syncs Gradle-cached Robolectric android-all-instrumented SDK JARs for offline test execution."
+    from(robolectricPreinstrumentedSdks)
+    into(robolectricSdkDir)
+}
+
+val robolectricModules = setOf(
+    ":app",
+    ":core:database",
+    ":feature:workouts",
+    ":feature:profile",
+    ":feature:onboarding",
+)
+
+subprojects {
+    if (path in robolectricModules) {
+        tasks.withType<Test>().configureEach {
+            dependsOn(prepareRobolectricSdks)
+            inputs.dir(robolectricSdkDir)
+                .withPropertyName("robolectricSdkDir")
+                .withPathSensitivity(PathSensitivity.RELATIVE)
+            val sdkDirProvider = robolectricSdkDir
+            jvmArgumentProviders.add(
+                CommandLineArgumentProvider {
+                    listOf(
+                        "-Drobolectric.offline=true",
+                        "-Drobolectric.dependency.dir=${sdkDirProvider.get().asFile.absolutePath}",
+                    )
+                },
+            )
+        }
+    }
+}
+
 

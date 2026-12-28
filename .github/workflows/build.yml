@@ -74,6 +74,9 @@ jobs:
             exit 1
           }
 
+      - name: Pre-fetch Robolectric SDKs via Gradle
+        run: ./gradlew :prepareRobolectricSdks --no-daemon
+
       - name: Run Architecture Check, Unit Tests & Lint
         run: >-
           ./gradlew verifyFeatureArchitecture
