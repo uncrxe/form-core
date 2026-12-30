@@ -17,6 +17,7 @@ work = "2.10.0"
 junit = "4.13.2"
 robolectric = "4.14.1"
 robolectricSdk34 = "14-robolectric-10818077-i7"
+robolectricSdk35 = "15-robolectric-12650502-i7"
 robolectricSdk28 = "9-robolectric-4913185-2-i7"
 androidxTestCore = "1.6.1"
 androidxTestExtJunit = "1.2.1"
@@ -61,6 +62,7 @@ kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-cor
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 robolectric-android-all-sdk34 = { group = "org.robolectric", name = "android-all-instrumented", version.ref = "robolectricSdk34" }
+robolectric-android-all-sdk35 = { group = "org.robolectric", name = "android-all-instrumented", version.ref = "robolectricSdk35" }
 robolectric-android-all-sdk28 = { group = "org.robolectric", name = "android-all-instrumented", version.ref = "robolectricSdk28" }
 androidx-test-core-ktx = { group = "androidx.test", name = "core-ktx", version.ref = "androidxTestCore" }
 androidx-test-ext-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxTestExtJunit" }
