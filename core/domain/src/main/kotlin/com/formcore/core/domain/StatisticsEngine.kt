@@ -544,7 +544,13 @@ object StatisticsEngine {
             nowMs = nowMs,
         )
 
-        val muscleCategories = buildMuscleCategories(rawMuscleStats)
+        val muscleCategories = buildMuscleCategories(
+            filteredWorkouts = filteredWorkouts,
+            filteredSports = filteredSports,
+            userProfile = userProfile,
+            customExercises = customExercises,
+            rawMuscleStats = rawMuscleStats,
+        )
         val detailedMuscleStats = rawMuscleStats.values
             .filter { it.hasData }
             .sortedWith(
@@ -661,26 +667,93 @@ object StatisticsEngine {
     }
 
     private fun buildMuscleCategories(
+        filteredWorkouts: List<WorkoutSession>,
+        filteredSports: List<SportSession>,
+        userProfile: UserProfile?,
+        customExercises: List<ExerciseLibraryItem>,
         rawMuscleStats: Map<MuscleGroup, MuscleLoadStats>,
     ): List<MuscleCategorySummary> {
+        val fallbackWeight = userProfile?.weightKg
         var totalAllVolume = 0
         val rawList = MAJOR_CATEGORIES.map { cat ->
-            var catVol = 0
+            val catMuscleSet = cat.muscles.toSet()
+            var catStrengthVol = 0.0
             var catSets = 0
             val distinctEx = LinkedHashSet<String>()
+
+            for (session in filteredWorkouts) {
+                val sessionBodyWeight = MuscleLoadEngine.resolveSessionBodyWeightKg(session, fallbackWeight)
+                for (ex in session.exercises) {
+                    if (ex.skipped == true) continue
+                    var isPrimary = false
+                    var isSecondary = false
+                    for (m in cat.muscles) {
+                        val p = MuscleLoadEngine.resolveMuscleParticipation(m, ex, customExercises)
+                        if (p.isPrimary) {
+                            isPrimary = true
+                            break
+                        }
+                        if (p.isSecondary) {
+                            isSecondary = true
+                        }
+                    }
+                    if (!isPrimary && !isSecondary) continue
+
+                    val multiplier = if (isPrimary) 1.0 else 0.45
+                    val isBw = MuscleLoadEngine.resolveExerciseIsBodyweight(ex, customExercises)
+                    var countedSet = false
+                    for (st in ex.sets) {
+                        if (!CoreMath.isSetCompletedPure(st) || !CoreMath.isWorkingSet(st)) continue
+                        countedSet = true
+                        catSets++
+                        val load = CoreMath.calculateSetLoad(
+                            isBodyweight = isBw,
+                            weightKg = st.weightKg,
+                            reps = st.reps,
+                            userBodyWeightKg = sessionBodyWeight,
+                        )
+                        catStrengthVol += load.volumeKg * multiplier
+                    }
+                    if (countedSet) {
+                        distinctEx.add(ex.name)
+                    }
+                }
+            }
+
+            var catSportPoints = 0.0
+            for (sp in filteredSports) {
+                val spDef = SportDefinitions.of(sp.sportType)
+                val isPrimary = spDef.primaryMuscles.any { normalizeCategoryMuscle(it) in catMuscleSet } ||
+                    sp.manualMuscles.any { normalizeCategoryMuscle(it) in catMuscleSet }
+                val isSecondary = !isPrimary &&
+                    spDef.secondaryMuscles.any { normalizeCategoryMuscle(it) in catMuscleSet }
+                if (!isPrimary && !isSecondary) continue
+
+                val rawDuration = sp.actualDurationMinutes ?: sp.plannedDurationMinutes
+                val duration = if (rawDuration > 0) rawDuration else 45
+                val intensityMult = sp.rpe
+                    ?.takeIf { it in 1..10 }
+                    ?.let { rpe -> rpe / 4.0 }
+                    ?: when (sp.intensity.name) {
+                        "HIGH" -> 2.2
+                        "MEDIUM" -> 1.5
+                        else -> 1.0
+                    }
+                val weight = if (isPrimary) 1.0 else 0.5
+                catSportPoints += duration * intensityMult * weight
+                distinctEx.add(sp.title.ifBlank { spDef.nameRu })
+            }
+
             var isFatigued = false
             var isRecovering = false
-
             for (m in cat.muscles) {
                 val stat = rawMuscleStats[m] ?: continue
                 if (!stat.hasData) continue
-                catVol += stat.weeklyTonnageKg
-                catSets += stat.setsCount
                 if (stat.status == MuscleRecoveryStatus.FATIGUED) isFatigued = true
                 if (stat.status == MuscleRecoveryStatus.RECOVERING) isRecovering = true
-                stat.history.forEach { distinctEx.add(it.exerciseName) }
             }
 
+            val catVol = (catStrengthVol + catSportPoints * 20.0).roundToInt()
             totalAllVolume += catVol
             val status = when {
                 isFatigued -> MuscleRecoveryStatus.FATIGUED
@@ -709,6 +782,9 @@ object StatisticsEngine {
             )
         }
     }
+
+    private fun normalizeCategoryMuscle(muscle: MuscleGroup): MuscleGroup =
+        if (muscle == MuscleGroup.REAR_DELTS_CAMEL) MuscleGroup.REAR_DELTS else muscle
 
     fun computePersonalRecords(
         workoutSessions: List<WorkoutSession>,

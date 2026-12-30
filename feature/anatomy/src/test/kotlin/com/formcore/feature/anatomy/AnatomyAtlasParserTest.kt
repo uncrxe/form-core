@@ -11,7 +11,7 @@ import java.io.File
 class AnatomyAtlasParserTest {
 
     @Test
-    fun `real bundled atlas_mapping_json parses 118 regions with valid muscle keys`() {
+    fun `real bundled atlas_mapping_json parses 121 regions with valid muscle keys`() {
         val candidates = listOf(
             File("src/main/assets/atlas/atlas_mapping.json"),
             File("feature/anatomy/src/main/assets/atlas/atlas_mapping.json"),
@@ -23,6 +23,9 @@ class AnatomyAtlasParserTest {
         assertEquals(1266, mapping.width)
         assertEquals(1243, mapping.height)
         assertEquals(121, mapping.regions.size)
+        val assignedCount = mapping.regions.count { !it.assignedMuscle.isNullOrBlank() && it.assignedMuscle != "background" }
+        assertEquals(105, assignedCount)
+        assertEquals(16, mapping.regions.size - assignedCount)
 
         mapping.regions.forEach { region ->
             val raw = region.assignedMuscle

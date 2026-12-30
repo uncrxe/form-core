@@ -5,6 +5,8 @@ import android.database.sqlite.SQLiteDatabase
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.charset.StandardCharsets
+import java.util.logging.Level
+import java.util.logging.Logger
 
 interface DatabaseSafetyBackupGateway {
     fun capturePhysicalSafetyBackup(reason: String)
@@ -22,6 +24,7 @@ class FormDatabaseBackupManager(
 ) : DatabaseSafetyBackupGateway {
 
     private companion object {
+        val logger: Logger = Logger.getLogger(FormDatabaseBackupManager::class.java.name)
         const val SAFETY_DIR_NAME = "db_safety_backup"
         const val AUTO_BACKUP_DIR_NAME = "auto_backups"
         const val MAX_AUTO_BACKUP_FILES = 3
@@ -54,8 +57,9 @@ class FormDatabaseBackupManager(
                 }
             }
             pruneOldFiles(dir, MAX_AUTO_BACKUP_FILES)
-        } catch (_: Throwable) {
-            // Best-effort safety copy: do not block user actions on low disk warnings here.
+        } catch (t: Throwable) {
+            // Best-effort safety copy: do not block user actions on low disk warnings, but record the failure.
+            logger.log(Level.WARNING, "Failed to save internal auto-backup JSON (reason=$reason)", t)
         }
     }
 
@@ -63,6 +67,7 @@ class FormDatabaseBackupManager(
         try {
             val dbFile = context.getDatabasePath(databaseName)
             if (!dbFile.exists() || dbFile.length() == 0L) return
+            checkpointWalBestEffort(dbFile)
             val dir = File(context.filesDir, SAFETY_DIR_NAME).apply { mkdirs() }
             val timestamp = System.currentTimeMillis()
             val suffixes = listOf("", "-wal", "-shm")
@@ -74,8 +79,27 @@ class FormDatabaseBackupManager(
                 }
             }
             pruneOldFiles(dir, MAX_AUTO_BACKUP_FILES * 3)
-        } catch (_: Throwable) {
-            // Best-effort physical copy before migration or restore.
+        } catch (t: Throwable) {
+            // Best-effort physical copy before migration or restore, logged for diagnostics.
+            logger.log(Level.WARNING, "Failed to copy physical DB backup (tag=$tag)", t)
+        }
+    }
+
+    private fun checkpointWalBestEffort(dbFile: File) {
+        val walFile = File("${dbFile.absolutePath}-wal")
+        if (!walFile.exists() || walFile.length() == 0L) return
+        try {
+            SQLiteDatabase.openDatabase(
+                dbFile.absolutePath,
+                null,
+                SQLiteDatabase.OPEN_READWRITE,
+            ).use { sqlite ->
+                sqlite.rawQuery("PRAGMA wal_checkpoint(PASSIVE)", null).use { cursor ->
+                    cursor.moveToFirst()
+                }
+            }
+        } catch (t: Throwable) {
+            logger.log(Level.WARNING, "WAL PASSIVE checkpoint skipped before backup copy", t)
         }
     }
 
@@ -89,7 +113,8 @@ class FormDatabaseBackupManager(
             ).use { sqlite ->
                 sqlite.version
             }
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            logger.log(Level.WARNING, "Failed to read SQLite user_version from ${dbFile.name}", t)
             -1
         }
     }
@@ -109,7 +134,8 @@ class FormDatabaseBackupManager(
                     ((header[62].toInt() and 0xFF) shl 8) or
                     (header[63].toInt() and 0xFF)
             }
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            logger.log(Level.WARNING, "Failed to read SQLite header user_version from ${dbFile.name}", t)
             null
         }
     }

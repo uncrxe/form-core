@@ -75,7 +75,9 @@ jobs:
           }
 
       - name: Pre-fetch Robolectric SDKs via Gradle
-        run: ./gradlew :prepareRobolectricSdks --no-daemon
+        run: |
+          ./gradlew :prepareRobolectricSdks --no-daemon
+          ls -lh build/robolectric-sdks
 
       - name: Run Architecture Check, Unit Tests & Lint
         run: >-

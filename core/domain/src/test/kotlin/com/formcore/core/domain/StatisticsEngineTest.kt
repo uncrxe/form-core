@@ -428,4 +428,72 @@ class StatisticsEngineTest {
         assertEquals(1, points.size)
         assertEquals("s_short", points.single().sessionId)
     }
+
+    @Test
+    fun `muscle category summaries do not double-count parent and child muscles or rear delt aliases`() {
+        val session = WorkoutSession(
+            id = "s_dedup",
+            name = "Верх тела",
+            date = "2026-11-24",
+            startTime = "18:00",
+            durationMinutes = 45,
+            bodyWeightKgAtWorkout = 80.0,
+            status = WorkoutSessionStatus.COMPLETED,
+            completedAt = nowMs - 1_000L,
+            exercises = listOf(
+                WorkoutExercise(
+                    id = "ex_bench",
+                    exerciseId = "bench_press",
+                    name = "Жим лёжа",
+                    targetMuscle = MuscleGroup.CHEST_MID,
+                    secondaryMuscles = listOf("triceps", "front_delts"),
+                    sets = listOf(
+                        ExerciseSet(setNumber = 1, weightKg = 100.0, reps = 10, completed = true),
+                        ExerciseSet(setNumber = 2, weightKg = 100.0, reps = 10, completed = true),
+                    ),
+                ),
+                WorkoutExercise(
+                    id = "ex_face_pull",
+                    exerciseId = "cable_face_pull",
+                    name = "Тяга каната к лицу (Face Pull)",
+                    targetMuscle = MuscleGroup.REAR_DELTS_CAMEL,
+                    secondaryMuscles = listOf("traps", "shoulders"),
+                    sets = listOf(
+                        ExerciseSet(setNumber = 1, weightKg = 30.0, reps = 10, completed = true),
+                    ),
+                ),
+            ),
+        )
+
+        val snap = StatisticsEngine.computeStatistics(
+            workoutSessions = listOf(session),
+            sportSessions = emptyList(),
+            userProfile = UserProfile(weightKg = 80.0),
+            period = StatisticsPeriod.DAYS_7,
+            today = today,
+            nowMs = nowMs,
+        )
+
+        val chest = snap.muscleCategorySummaries.first { it.id == "chest" }
+        val shoulders = snap.muscleCategorySummaries.first { it.id == "shoulders" }
+        val arms = snap.muscleCategorySummaries.first { it.id == "arms" }
+        val back = snap.muscleCategorySummaries.first { it.id == "back" }
+
+        // Bench press (2000 kg, 2 sets) must NOT be doubled by CHEST + CHEST_MID
+        assertEquals(2000, chest.totalVolumeKg)
+        assertEquals(2, chest.totalSets)
+
+        // Shoulders: bench secondary (2000 * 0.45 = 900, 2 sets) + face pull primary (300, 1 set) = 1200, 3 sets
+        // Previously inflated to ~2700+ due to SHOULDERS + REAR_DELTS + REAR_DELTS_CAMEL
+        assertEquals(1200, shoulders.totalVolumeKg)
+        assertEquals(3, shoulders.totalSets)
+
+        // Arms: bench secondary triceps (2000 * 0.45 = 900, 2 sets)
+        assertEquals(900, arms.totalVolumeKg)
+        assertEquals(2, arms.totalSets)
+
+        // Back: face pull secondary traps (300 * 0.45 = 135, 1 set) counted once
+        assertEquals(135, back.totalVolumeKg)
+        assertEquals(1, back.totalSets)
+    }
 }

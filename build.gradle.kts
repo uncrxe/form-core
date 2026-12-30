@@ -73,25 +73,49 @@ tasks.register("verifyFeatureArchitecture") {
     }
 }
 
-val robolectricPreinstrumentedSdks by configurations.creating {
-    description = "Pre-instrumented Android SDK JARs resolved via Gradle for offline Robolectric tests."
+val robolectricSdk34 by configurations.creating {
+    description = "Pre-instrumented Android 14 (SDK 34) JAR resolved via Gradle for offline Robolectric tests."
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+}
+
+val robolectricSdk28 by configurations.creating {
+    description = "Pre-instrumented Android 9 (SDK 28) JAR resolved via Gradle for offline Robolectric tests."
     isCanBeConsumed = false
     isCanBeResolved = true
     isTransitive = false
 }
 
 dependencies {
-    robolectricPreinstrumentedSdks(libs.robolectric.android.all.sdk34)
-    robolectricPreinstrumentedSdks(libs.robolectric.android.all.sdk28)
+    robolectricSdk34(libs.robolectric.android.all.sdk34)
+    robolectricSdk28(libs.robolectric.android.all.sdk28)
 }
 
 val robolectricSdkDir = layout.buildDirectory.dir("robolectric-sdks")
 
+val expectedRobolectricJars = listOf(
+    "android-all-instrumented-${libs.versions.robolectricSdk34.get()}.jar",
+    "android-all-instrumented-${libs.versions.robolectricSdk28.get()}.jar",
+)
+
 val prepareRobolectricSdks by tasks.registering(Sync::class) {
     group = "verification"
     description = "Syncs Gradle-cached Robolectric android-all-instrumented SDK JARs for offline test execution."
-    from(robolectricPreinstrumentedSdks)
+    from(robolectricSdk34)
+    from(robolectricSdk28)
     into(robolectricSdkDir)
+    inputs.property("expectedRobolectricJars", expectedRobolectricJars)
+    doLast {
+        val dir = destinationDir
+        val missing = expectedRobolectricJars.filterNot { dir.resolve(it).isFile }
+        if (missing.isNotEmpty()) {
+            val found = dir.list()?.sorted()?.joinToString(", ").orEmpty()
+            throw org.gradle.api.GradleException(
+                "Missing Robolectric SDK JAR(s) in ${dir.absolutePath}: ${missing.joinToString(", ")}. Found: [$found]",
+            )
+        }
+    }
 }
 
 val robolectricModules = setOf(

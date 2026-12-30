@@ -99,6 +99,8 @@ import com.formcore.core.designsystem.isOff
 import com.formcore.core.designsystem.miuixOverscroll
 import com.formcore.core.designsystem.pressScale
 import com.formcore.core.designsystem.staggeredAppear
+import com.formcore.core.domain.CsvWorkoutImporter
+import com.formcore.core.domain.FormBackupCodec
 import com.formcore.core.domain.OnboardingEngine
 import com.formcore.core.domain.ProfileAvatarCropMath
 import com.formcore.core.domain.ProfileEngine
@@ -107,6 +109,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.InputStream
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -154,7 +157,11 @@ fun ProfileScreen(
                 runCatching {
                     val stream = context.contentResolver.openInputStream(uri)
                         ?: error("Не удалось открыть выбранный файл.")
-                    stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    readTextWithLimit(
+                        stream = stream,
+                        maxChars = FormBackupCodec.MAX_BACKUP_JSON_CHARS,
+                        limitErrorMessage = "Файл резервной копии слишком большой (максимум ${FormBackupCodec.MAX_BACKUP_JSON_CHARS / (1024 * 1024)} МБ).",
+                    )
                 }
             }
             readResult
@@ -174,7 +181,11 @@ fun ProfileScreen(
                 runCatching {
                     val stream = context.contentResolver.openInputStream(uri)
                         ?: error("Не удалось открыть выбранный CSV-файл.")
-                    stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    readTextWithLimit(
+                        stream = stream,
+                        maxChars = CsvWorkoutImporter.MAX_CSV_CHARS,
+                        limitErrorMessage = "CSV-файл слишком большой (максимум ${CsvWorkoutImporter.MAX_CSV_CHARS / (1024 * 1024)} МБ).",
+                    )
                 }
             }
             readResult
@@ -1255,3 +1266,23 @@ private fun loadDownsampledAvatarBitmap(path: String): ImageBitmap? = runCatchin
     }
     BitmapFactory.decodeFile(file.absolutePath, decodeOpts)?.asImageBitmap()
 }.getOrNull()
+
+private fun readTextWithLimit(
+    stream: InputStream,
+    maxChars: Int,
+    limitErrorMessage: String,
+): String {
+    stream.bufferedReader(Charsets.UTF_8).use { reader ->
+        val sb = StringBuilder()
+        val buffer = CharArray(8192)
+        while (true) {
+            val read = reader.read(buffer)
+            if (read < 0) break
+            if (sb.length + read > maxChars) {
+                throw IllegalArgumentException(limitErrorMessage)
+            }
+            sb.append(buffer, 0, read)
+        }
+        return sb.toString()
+    }
+}

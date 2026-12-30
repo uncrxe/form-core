@@ -1,6 +1,7 @@
 package com.formcore.core.data
 
 import com.formcore.core.database.DatabaseResetGateway
+import com.formcore.core.database.FormDatabase
 import com.formcore.core.database.dao.ActivityDayDao
 import com.formcore.core.database.dao.ExerciseCatalogDao
 import com.formcore.core.database.dao.ProfileDetailsDao
@@ -26,6 +27,8 @@ import com.formcore.core.database.entity.WorkoutProgramEntity
 import com.formcore.core.database.entity.WorkoutSessionEntity
 import com.formcore.core.datastore.ProfilePreferencesGateway
 import com.formcore.core.domain.EquipmentPreset
+import com.formcore.core.domain.FormBackupCodec
+import com.formcore.core.domain.FormBackupPayload
 import com.formcore.core.domain.ProfileAvatarStorage
 import com.formcore.core.model.AccentColorMode
 import com.formcore.core.model.AppSettings
@@ -647,6 +650,40 @@ class DefaultProfileRepositoryTest {
             assertTrue(repo.resetAllData().isSuccess)
             assertFalse(File(thirdPath).exists())
             assertNull(repo.observeProfileWorkspace().first().userProfile.avatarPath)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `importing cross-device backup with unreadable avatarPath preserves local avatar file`() = runTest {
+        val tempDir = Files.createTempDirectory("form_avatar_backup_test").toFile()
+        try {
+            val avatarStorage = FakeProfileAvatarStorage(tempDir)
+            val (repo, _, _) = createSut(avatarStorage = avatarStorage)
+
+            val localAvatarPath = repo.updateProfileAvatarFromUri("content://picker/local_avatar").getOrThrow()
+            assertTrue(File(localAvatarPath).isFile)
+
+            val foreignPayload = FormBackupPayload(
+                userProfile = UserProfile(
+                    name = "Импорт",
+                    age = 25,
+                    heightCm = 180,
+                    weightKg = 78.0,
+                    avatarPath = "/data/user/0/other.device/files/avatars/missing.jpg",
+                ),
+            )
+            val backupJson = FormBackupCodec.encode(
+                payload = foreignPayload,
+                dbSchemaVersion = FormDatabase.SCHEMA_VERSION,
+            )
+
+            assertTrue(repo.importBackupJson(backupJson).isSuccess)
+            // Profile path is cleared in DB because the foreign path is unreadable locally,
+            // but the existing local avatar file must NOT be deleted on disk.
+            assertNull(repo.observeProfileWorkspace().first().userProfile.avatarPath)
+            assertTrue(File(localAvatarPath).isFile)
         } finally {
             tempDir.deleteRecursively()
         }

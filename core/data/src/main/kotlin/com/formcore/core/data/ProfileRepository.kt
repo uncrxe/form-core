@@ -634,11 +634,13 @@ class DefaultProfileRepository @Inject constructor(
                 throw err
             }
 
-            val restoredAvatarPath = payload.userProfile?.avatarPath?.takeIf { path ->
+            val importedRawAvatarPath = payload.userProfile?.avatarPath
+            val restoredAvatarPath = importedRawAvatarPath?.takeIf { path ->
                 profileAvatarStorage.isReadableAvatarFile(path)
             }
             val oldAvatarPath = preImportPayload.userProfile?.avatarPath
-            if (!oldAvatarPath.isNullOrBlank() && oldAvatarPath != restoredAvatarPath) {
+            val importedExplicitlyClearedAvatar = importedRawAvatarPath.isNullOrBlank()
+            if (!oldAvatarPath.isNullOrBlank() && oldAvatarPath != restoredAvatarPath && importedExplicitlyClearedAvatar) {
                 runCatching { profileAvatarStorage.deleteAvatarFile(oldAvatarPath) }
             }
 

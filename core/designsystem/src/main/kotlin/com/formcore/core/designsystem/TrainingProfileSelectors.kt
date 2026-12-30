@@ -16,11 +16,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DirectionsBike
+import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.DirectionsBike
-import androidx.compose.material.icons.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Home
@@ -31,7 +32,6 @@ import androidx.compose.material.icons.rounded.SportsGymnastics
 import androidx.compose.material.icons.rounded.SportsMartialArts
 import androidx.compose.material.icons.rounded.SportsSoccer
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -469,7 +469,7 @@ private fun goalIcon(goal: TrainingGoal): ImageVector = when (goal) {
 
 private fun experienceIcon(experience: TrainingExperience): ImageVector = when (experience) {
     TrainingExperience.BEGINNER -> Icons.Rounded.SportsGymnastics
-    TrainingExperience.INTERMEDIATE -> Icons.Rounded.TrendingUp
+    TrainingExperience.INTERMEDIATE -> Icons.AutoMirrored.Rounded.TrendingUp
     TrainingExperience.ADVANCED -> Icons.Rounded.WorkspacePremium
 }
 
@@ -500,9 +500,9 @@ private fun equipmentIcon(category: EquipmentCategory): ImageVector = when (cate
 }
 
 private fun sportIcon(type: SportType): ImageVector = when (type) {
-    SportType.RUNNING -> Icons.Rounded.DirectionsRun
+    SportType.RUNNING -> Icons.AutoMirrored.Rounded.DirectionsRun
     SportType.SWIMMING -> Icons.Rounded.Pool
-    SportType.CYCLING -> Icons.Rounded.DirectionsBike
+    SportType.CYCLING -> Icons.AutoMirrored.Rounded.DirectionsBike
     SportType.BOXING -> Icons.Rounded.SportsMartialArts
     SportType.BASKETBALL -> Icons.Rounded.SportsSoccer
     SportType.OTHER_SPORT -> Icons.Rounded.SportsGymnastics

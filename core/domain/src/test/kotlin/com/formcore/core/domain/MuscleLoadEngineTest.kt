@@ -587,7 +587,68 @@ class MuscleLoadEngineTest {
             zoneId = zone,
         )
         assertEquals(1000, activeSymmetry.leftTonnageKg + activeSymmetry.rightTonnageKg)
-        assertFalse(activeSymmetry.diffPercentText == "0.0")
+        assertEquals(50.0, activeSymmetry.leftPercent, 0.01)
+        assertEquals(50.0, activeSymmetry.rightPercent, 0.01)
+        assertEquals("0.0", activeSymmetry.diffPercentText)
+        assertFalse(activeSymmetry.isMeasured)
+        assertFalse(emptySymmetry.isMeasured)
+    }
+
+    @Test
+    fun `isSessionAfterReset prioritizes occurredAtEpochMs over stale completedAt`() {
+        val resetMs = nowMs - 10_000L
+        assertTrue(
+            MuscleLoadEngine.isSessionAfterReset(
+                completedAt = nowMs - 60_000L,
+                id = "s_1",
+                endTime = null,
+                startTime = null,
+                date = "2026-11-25",
+                resetTimeMs = resetMs,
+                zoneId = zone,
+                occurredAtEpochMs = nowMs - 1_000L,
+            ),
+        )
+        assertFalse(
+            MuscleLoadEngine.isSessionAfterReset(
+                completedAt = nowMs - 1_000L,
+                id = "s_2",
+                endTime = null,
+                startTime = null,
+                date = "2026-11-25",
+                resetTimeMs = resetMs,
+                zoneId = zone,
+                occurredAtEpochMs = nowMs - 60_000L,
+            ),
+        )
+    }
+
+    @Test
+    fun `session period symmetry uses latest workout date when not today`() {
+        val ex = WorkoutExercise(
+            id = "e1",
+            exerciseId = "bench",
+            name = "Жим лёжа",
+            targetMuscle = MuscleGroup.CHEST_MID,
+            sets = listOf(ExerciseSet(setNumber = 1, weightKg = 100.0, reps = 10, completed = true)),
+        )
+        val yesterdaySession = makeSession(
+            id = "s_yest",
+            date = "2026-11-24",
+            completedAt = nowMs - 86_400_000L,
+            exercises = listOf(ex),
+        )
+        val symmetry = MuscleLoadEngine.calculateSymmetry(
+            workoutSessions = listOf(yesterdaySession),
+            stats = emptyMap(),
+            userProfile = null,
+            period = MusclePeriod.SESSION,
+            resetTimeMs = null,
+            today = today,
+            zoneId = zone,
+        )
+        assertEquals(1000, symmetry.leftTonnageKg + symmetry.rightTonnageKg)
+        assertFalse(symmetry.isMeasured)
     }
 
     @Test

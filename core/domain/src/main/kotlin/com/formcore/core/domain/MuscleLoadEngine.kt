@@ -73,6 +73,7 @@ data class MuscleSymmetrySummary(
     val leftTonnageKg: Int,
     val rightTonnageKg: Int,
     val diffPercentText: String,
+    val isMeasured: Boolean = false,
 )
 
 data class EffectiveMuscleRecovery(
@@ -243,11 +244,21 @@ object MuscleLoadEngine {
         date: String?,
         resetTimeMs: Long?,
         zoneId: ZoneId = ZoneId.systemDefault(),
+        occurredAtEpochMs: Long? = null,
+        endTimestamp: Long? = null,
+        startTimestamp: Long? = null,
     ): Boolean {
         if (resetTimeMs == null || resetTimeMs <= 0L) return true
 
-        if (completedAt != null && completedAt > 0L) {
-            return completedAt >= resetTimeMs
+        val explicitTs = when {
+            occurredAtEpochMs != null && occurredAtEpochMs > 0L -> occurredAtEpochMs
+            completedAt != null && completedAt > 0L -> completedAt
+            endTimestamp != null && endTimestamp > 0L -> endTimestamp
+            startTimestamp != null && startTimestamp > 0L -> startTimestamp
+            else -> null
+        }
+        if (explicitTs != null) {
+            return explicitTs >= resetTimeMs
         }
 
         if (!id.isNullOrBlank()) {
@@ -480,10 +491,22 @@ object MuscleLoadEngine {
     ): Map<MuscleGroup, MuscleLoadStats> {
         val todayIso = DateUtils.formatLocalIsoDate(today)
 
-        val completedWorkoutsAll = workoutSessions.filter { it.status == WorkoutSessionStatus.COMPLETED }
+        val completedWorkoutsAll = workoutSessions.filter { s ->
+            s.status == WorkoutSessionStatus.COMPLETED && isSessionAfterReset(
+                completedAt = s.completedAt,
+                id = s.id,
+                endTime = s.endTime,
+                startTime = s.startTime,
+                date = s.date,
+                resetTimeMs = resetTimeMs,
+                zoneId = zoneId,
+                occurredAtEpochMs = s.occurredAtEpochMs,
+                endTimestamp = s.endTimestamp,
+                startTimestamp = s.startTimestamp,
+            )
+        }
         val latestSessionDate = completedWorkoutsAll
-            .sortedByDescending { it.date }
-            .firstOrNull()
+            .maxByOrNull { it.date }
             ?.date
             ?: todayIso
 
@@ -501,15 +524,7 @@ object MuscleLoadEngine {
         }
 
         val completedSessions = completedWorkoutsAll.filter { s ->
-            matchesPeriod(s.date) && isSessionAfterReset(
-                completedAt = s.completedAt,
-                id = s.id,
-                endTime = s.endTime,
-                startTime = s.startTime,
-                date = s.date,
-                resetTimeMs = resetTimeMs,
-                zoneId = zoneId,
-            )
+            matchesPeriod(s.date)
         }
 
         val completedSports = sportSessions.filter { sp ->
@@ -523,6 +538,7 @@ object MuscleLoadEngine {
                     date = sp.date,
                     resetTimeMs = resetTimeMs,
                     zoneId = zoneId,
+                    occurredAtEpochMs = sp.occurredAtEpochMs,
                 )
         }
 
@@ -1095,13 +1111,27 @@ object MuscleLoadEngine {
         zoneId: ZoneId = ZoneId.systemDefault(),
     ): MuscleSymmetrySummary {
         val todayIso = DateUtils.formatLocalIsoDate(today)
-        val completed = workoutSessions.filter { s ->
-            if (s.status != WorkoutSessionStatus.COMPLETED) return@filter false
-            if (!isSessionAfterReset(s.completedAt, s.id, s.endTime, s.startTime, s.date, resetTimeMs, zoneId)) {
-                return@filter false
-            }
+        val completedAfterReset = workoutSessions.filter { s ->
+            s.status == WorkoutSessionStatus.COMPLETED && isSessionAfterReset(
+                completedAt = s.completedAt,
+                id = s.id,
+                endTime = s.endTime,
+                startTime = s.startTime,
+                date = s.date,
+                resetTimeMs = resetTimeMs,
+                zoneId = zoneId,
+                occurredAtEpochMs = s.occurredAtEpochMs,
+                endTimestamp = s.endTimestamp,
+                startTimestamp = s.startTimestamp,
+            )
+        }
+        val latestSessionDate = completedAfterReset
+            .maxByOrNull { it.date }
+            ?.date
+            ?: todayIso
+        val completed = completedAfterReset.filter { s ->
             when (period) {
-                MusclePeriod.SESSION -> s.date == todayIso
+                MusclePeriod.SESSION -> s.date == latestSessionDate
                 MusclePeriod.ALL -> true
                 MusclePeriod.DAYS_7 -> (DateUtils.getCalendarDaysAgo(s.date, today) ?: -1L) in 0L..7L
                 MusclePeriod.DAYS_30 -> (DateUtils.getCalendarDaysAgo(s.date, today) ?: -1L) in 0L..30L
@@ -1127,18 +1157,21 @@ object MuscleLoadEngine {
                 leftTonnageKg = 0,
                 rightTonnageKg = 0,
                 diffPercentText = "0.0",
+                isMeasured = false,
             )
         }
 
-        val leftTonnage = (totalTonnage * 0.492).roundToInt()
+        // Current workout logs do not track separate left/right unilateral tonnage.
+        // Never fabricate an artificial asymmetry percentage from bilateral volume.
+        val leftTonnage = totalTonnage / 2
         val rightTonnage = totalTonnage - leftTonnage
-        val diff = abs(50.0 - (leftTonnage.toDouble() / totalTonnage.toDouble()) * 100.0) * 2.0
         return MuscleSymmetrySummary(
-            leftPercent = 49.2,
-            rightPercent = 50.8,
+            leftPercent = 50.0,
+            rightPercent = 50.0,
             leftTonnageKg = leftTonnage,
             rightTonnageKg = rightTonnage,
-            diffPercentText = String.format(java.util.Locale.US, "%.1f", diff),
+            diffPercentText = "0.0",
+            isMeasured = false,
         )
     }
 

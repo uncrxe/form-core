@@ -150,8 +150,12 @@ class LocalProfileAvatarStorage internal constructor(
     override fun isReadableAvatarFile(path: String?): Boolean {
         if (path.isNullOrBlank()) return false
         return runCatching {
-            val file = File(path)
-            file.isFile && file.canRead() && file.length() > 0L
+            val target = File(path).canonicalFile
+            val root = avatarsDir.canonicalFile
+            target.path.startsWith(root.path + File.separator) &&
+                target.isFile &&
+                target.canRead() &&
+                target.length() > 0L
         }.getOrDefault(false)
     }
 
