@@ -80,6 +80,13 @@ val robolectricSdk34 by configurations.creating {
     isTransitive = false
 }
 
+val robolectricSdk35 by configurations.creating {
+    description = "Pre-instrumented Android 15 (SDK 35) JAR resolved via Gradle for offline Robolectric tests."
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+}
+
 val robolectricSdk28 by configurations.creating {
     description = "Pre-instrumented Android 9 (SDK 28) JAR resolved via Gradle for offline Robolectric tests."
     isCanBeConsumed = false
@@ -89,6 +96,7 @@ val robolectricSdk28 by configurations.creating {
 
 dependencies {
     robolectricSdk34(libs.robolectric.android.all.sdk34)
+    robolectricSdk35(libs.robolectric.android.all.sdk35)
     robolectricSdk28(libs.robolectric.android.all.sdk28)
 }
 
@@ -96,6 +104,7 @@ val robolectricSdkDir = layout.buildDirectory.dir("robolectric-sdks")
 
 val expectedRobolectricJars = listOf(
     "android-all-instrumented-${libs.versions.robolectricSdk34.get()}.jar",
+    "android-all-instrumented-${libs.versions.robolectricSdk35.get()}.jar",
     "android-all-instrumented-${libs.versions.robolectricSdk28.get()}.jar",
 )
 
@@ -103,6 +112,7 @@ val prepareRobolectricSdks by tasks.registering(Sync::class) {
     group = "verification"
     description = "Syncs Gradle-cached Robolectric android-all-instrumented SDK JARs for offline test execution."
     from(robolectricSdk34)
+    from(robolectricSdk35)
     from(robolectricSdk28)
     into(robolectricSdkDir)
     inputs.property("expectedRobolectricJars", expectedRobolectricJars)
